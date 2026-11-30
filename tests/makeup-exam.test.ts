@@ -288,3 +288,25 @@ it('ชุดข้อสอบ: ข้อที่ไม่ใส่เฉล�
   expect(examSetInputSchema.safeParse({ kind: 'pages', title: 'ก', pageKeys: ['exam/abc.jpg'], choiceCount: 4, answers: [0, -1, 3] }).success).toBe(true)
   expect(examSetInputSchema.safeParse({ kind: 'pages', title: 'ก', pageKeys: ['exam/abc.jpg'], choiceCount: 4, answers: [-2] }).success).toBe(false)
 })
+
+it('ชุดข้อสอบไม่มีเฉลยในระบบ (ตรวจด้วย ZipGrade): ส่งแล้วไม่ตรวจอัตโนมัติ · ครูได้คำตอบตามลำดับต้นฉบับไปฝนกระดาษ · กรอกคะแนนเอง', async () => {
+  const { teacher, sc, itemId } = await setup()
+  const noKey = QUESTIONS.map((q) => ({ ...q, answer: -1 }))
+  const { id: setId } = await json(await postJson('/api/teacher/exam-sets', { kind: 'typed', title: 'ชุด ZipGrade', questions: noKey }, { cookie: teacher }))
+  const sets = await json(await getJson('/api/teacher/exam-sets', teacher))
+  expect(sets.find((x: { id: string }) => x.id === setId).zipgrade).toBe(true)
+  expect(sets.find((x: { id: string }) => x.id !== setId).zipgrade).toBe(false)
+  const { id } = await json(await postJson('/api/student/makeups', { scoreItemId: itemId, reason: 'ป่วย' }, { cookie: sc }))
+  const { code } = await json(await putJson(`/api/teacher/makeup-exams/${id}/approve`, { mode: 'online', ...window(), capPct: 80, examSetId: setId, shuffle: true, proctor: false }, teacher))
+  const paper = await json(await postJson(`/api/student/makeups/${id}/start`, { code, deviceId: DEV }, { cookie: sc }))
+  // ตอบตัวเลือกที่เขียนว่า '2' / '4' / '6' / 'นิวตัน' (ลำดับถูกสลับ)
+  const want = ['2', '4', '6', 'นิวตัน']
+  const answers = paper.questions.map((q: { q: string; choices: string[] }) => q.choices.indexOf(want[QUESTIONS.findIndex((x) => x.q === q.q)]))
+  await req('PUT', `/api/student/makeups/${id}/answers`, { answers }, dev(sc))
+  await req('POST', `/api/student/makeups/${id}/submit`, {}, dev(sc))
+  const d = await json(await getJson(`/api/teacher/makeup-exams/${id}`, teacher))
+  expect(d.graded).toBeNull()
+  expect(d.autoScore).toBeNull()
+  expect(d.answers).toEqual([1, 0, 1, 2]) // ลำดับข้อ/ตัวเลือกต้นฉบับ = ตรงกับกระดาษ ZipGrade
+  expect((await putJson(`/api/teacher/makeup-exams/${id}/grade`, { score: 16, note: '' }, teacher)).status).toBe(200)
+})

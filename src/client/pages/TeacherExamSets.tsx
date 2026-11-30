@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { EXAM_LETTERS, MAX_EXAM_QUESTIONS, type ExamQuestion, type ExamSet, type ExamSetSummary } from '../../shared/makeupExam'
+import { EXAM_LETTERS, MAX_EXAM_QUESTIONS, answerKey, hasKey, type ExamQuestion, type ExamSet, type ExamSetSummary } from '../../shared/makeupExam'
 import Icon from '../components/Icon'
 import VideoQuestionsEditor from '../components/VideoQuestionsEditor'
 import { resizeImage } from '../lib/image'
@@ -11,8 +11,15 @@ import { Button, Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 
-type Draft = { id: string | null; kind: 'typed' | 'pages'; title: string; questions: ExamQuestion[]; pageKeys: string[]; answers: number[]; choiceCount: number }
-const blank = (kind: Draft['kind']): Draft => ({ id: null, kind, title: '', questions: [{ q: '', choices: ['', '', '', ''], answer: 0 }], pageKeys: [], answers: Array.from({ length: 10 }, () => -1), choiceCount: 4 })
+/** zipgrade = ไม่ต้องใส่เฉลย ระบบฝนกระดาษคำตอบให้ครูไปสแกนใน ZipGrade · system = ใส่เฉลย ระบบตรวจให้ */
+type Grader = 'zipgrade' | 'system'
+type Draft = { id: string | null; kind: 'typed' | 'pages'; grader: Grader; title: string; questions: ExamQuestion[]; pageKeys: string[]; answers: number[]; choiceCount: number }
+const blank = (kind: Draft['kind']): Draft => ({ id: null, kind, grader: 'zipgrade', title: '', questions: [{ q: '', choices: ['', '', '', ''], answer: -1 }], pageKeys: [], answers: Array.from({ length: 10 }, () => -1), choiceCount: 4 })
+/** เปลี่ยนวิธีตรวจ: ZipGrade ล้างเฉลยทั้งหมด · ระบบตรวจ ให้ข้อพิมพ์เริ่มที่ตัวเลือกแรก (ครูแก้ได้) */
+const withGrader = (d: Draft, grader: Grader): Draft =>
+  grader === 'zipgrade'
+    ? { ...d, grader, questions: d.questions.map((q) => ({ ...q, answer: -1 })), answers: d.answers.map(() => -1) }
+    : { ...d, grader, questions: d.questions.map((q) => ({ ...q, answer: q.answer < 0 ? 0 : q.answer })) }
 const input = 'w-full border-2 border-line rounded-xl px-3 py-1.5 bg-white'
 
 /** ชุดข้อสอบปรนัยสำหรับสอบย้อนหลังออนไลน์ */
@@ -32,7 +39,7 @@ export default function TeacherExamSets() {
   async function edit(id: string) {
     try {
       const s = await api<ExamSet>(`/api/teacher/exam-sets/${id}`)
-      setDraft({ id: s.id, kind: s.kind, title: s.title, questions: s.questions, pageKeys: s.pageKeys, answers: s.answers, choiceCount: s.choiceCount })
+      setDraft({ id: s.id, kind: s.kind, grader: hasKey(answerKey(s)) ? 'system' : 'zipgrade', title: s.title, questions: s.questions, pageKeys: s.pageKeys, answers: s.answers, choiceCount: s.choiceCount })
     } catch (e) {
       setError(handle(e))
     }
@@ -44,10 +51,12 @@ export default function TeacherExamSets() {
       draft.kind === 'typed'
         ? { kind: 'typed', title: draft.title, questions: draft.questions }
         : { kind: 'pages', title: draft.title, pageKeys: draft.pageKeys, choiceCount: draft.choiceCount, answers: draft.answers }
+    if (draft.grader === 'system') {
     const free = (draft.kind === 'typed' ? draft.questions.map((q) => q.answer) : draft.answers).filter((a) => a < 0).length
     const total = draft.kind === 'typed' ? draft.questions.length : draft.answers.length
     if (free === total) return setError('ต้องมีเฉลยอย่างน้อย 1 ข้อ (ข้อที่ไม่ใส่เฉลย = ให้คะแนนฟรี)')
     if (free > 0 && !confirm(`มี ${free} ข้อที่ไม่ใส่เฉลย → ให้คะแนนฟรี (ทุกคนได้ข้อนี้) ใช่ไหม?`)) return
+    }
     setBusy('กำลังบันทึก…')
     try {
       if (draft.id) await api(`/api/teacher/exam-sets/${draft.id}`, { method: 'PUT', body })
@@ -110,7 +119,7 @@ export default function TeacherExamSets() {
           </>
         )}
       </div>
-      <p className="text-xs text-stone-500">พิมพ์ในระบบ = สลับข้อ/ตัวเลือกให้แต่ละคนได้ · จาก PDF = ใช้ข้อสอบกระดาษเดิม + ใส่เฉลย (ไม่สลับ) · ชุดที่มีคนสอบแล้วแก้ไม่ได้</p>
+      <p className="text-xs text-stone-500">พิมพ์ในระบบ = สลับข้อ/ตัวเลือกให้แต่ละคนได้ · จาก PDF = ใช้ข้อสอบกระดาษเดิม (ไม่สลับ) · ไม่ต้องใส่เฉลยก็ได้ ระบบฝนกระดาษคำตอบ ZipGrade ให้ · ชุดที่มีคนสอบแล้วแก้ไม่ได้</p>
       <ErrorBox message={error} />
       {draft ? (
         <Card className="p-4 flex flex-col gap-3">
@@ -118,6 +127,23 @@ export default function TeacherExamSets() {
             ชื่อชุดข้อสอบ
             <input aria-label="ชื่อชุดข้อสอบ" className={input} value={draft.title} maxLength={120} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="เช่น สอบย่อยบทที่ 3 ชุด B" />
           </label>
+          <fieldset className="flex flex-col gap-1.5 text-sm" data-testid="grader">
+            <legend className="font-semibold">วิธีตรวจ</legend>
+            {(
+              [
+                ['zipgrade', '📄 ตรวจด้วย ZipGrade — ไม่ต้องใส่เฉลยในระบบ', 'ระบบฝนกระดาษคำตอบตามที่นักเรียนตอบให้ครูดาวน์โหลด (PDF) ไปสแกนใน ZipGrade แล้วกรอกคะแนน'],
+                ['system', '✅ ระบบตรวจให้ — ใส่เฉลยในระบบ', 'ได้คะแนนทันทีที่นักเรียนส่ง (ยังดาวน์โหลดกระดาษคำตอบที่ฝนแล้วได้เหมือนเดิม)'],
+              ] as const
+            ).map(([g, label, sub]) => (
+              <label key={g} className={`flex gap-2 rounded-xl border-2 px-3 py-2 cursor-pointer ${draft.grader === g ? 'border-board bg-board-soft' : 'border-line bg-white'}`}>
+                <input type="radio" name="grader" checked={draft.grader === g} onChange={() => setDraft(withGrader(draft, g))} aria-label={label} />
+                <span>
+                  <b>{label}</b>
+                  <span className="block text-xs text-stone-500">{sub}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
           {draft.kind === 'typed' ? (
             <VideoQuestionsEditor
               value={draft.questions}
@@ -126,8 +152,9 @@ export default function TeacherExamSets() {
               letters={EXAM_LETTERS}
               allowImage
               allowFree
+              noAnswer={draft.grader === 'zipgrade'}
               legend={`ข้อสอบ (สูงสุด ${MAX_EXAM_QUESTIONS} ข้อ · ตัวเลือก 2–4)`}
-              hint="ติ๊กวงกลมหน้าตัวเลือกที่ถูก · ข้อที่ไม่มีข้อถูก/ผิด ติ๊ก 🎁 ให้คะแนนฟรี · นักเรียนแต่ละคนเห็นลำดับข้อ/ตัวเลือกต่างกัน (ถ้าครูเลือกสลับตอนอนุมัติ)"
+              hint={(draft.grader === 'zipgrade' ? 'ไม่ต้องใส่เฉลย · ลำดับข้อในกระดาษคำตอบ = ลำดับข้อที่พิมพ์ตรงนี้ (ตั้งเฉลยใน ZipGrade ตามลำดับนี้) · ' : 'ติ๊กวงกลมหน้าตัวเลือกที่ถูก · ข้อที่ไม่มีข้อถูก/ผิด ติ๊ก 🎁 ให้คะแนนฟรี · ') + "นักเรียนแต่ละคนเห็นลำดับข้อ/ตัวเลือกต่างกัน (ถ้าครูเลือกสลับตอนอนุมัติ)"}
             />
           ) : (
             <>
@@ -175,6 +202,7 @@ export default function TeacherExamSets() {
                   </select>
                 </label>
               </div>
+              {draft.grader === 'system' && (<>
               <p className="text-xs text-stone-500">
                 แตะตัวอักษรที่ถูก (แตะซ้ำเพื่อเอาออก) · <b className="text-amber-800">ข้อที่ไม่แตะ = 🎁 ให้คะแนนฟรี</b> ทุกคนได้ข้อนี้ · ใส่แล้ว {draft.answers.filter((a) => a >= 0).length}/{draft.answers.length} ข้อ
               </p>
@@ -191,6 +219,7 @@ export default function TeacherExamSets() {
                   </div>
                 ))}
               </fieldset>
+              </>)}
             </>
           )}
           <div className="flex gap-2">
@@ -212,7 +241,7 @@ export default function TeacherExamSets() {
               <div className="flex-1">
                 <b>{s.title}</b>
                 <div className="text-xs text-stone-500">
-                  {s.count} ข้อ · {s.kind === 'typed' ? 'พิมพ์ในระบบ (สลับข้อได้)' : 'จาก PDF/รูป'}
+                  {s.count} ข้อ · {s.kind === 'typed' ? 'พิมพ์ในระบบ (สลับข้อได้)' : 'จาก PDF/รูป'} · {s.zipgrade ? 'ตรวจด้วย ZipGrade' : 'ระบบตรวจให้'}
                 </div>
               </div>
               <Button variant="ghost" onClick={() => void edit(s.id)}>

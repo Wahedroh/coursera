@@ -57,6 +57,8 @@ export function leftText(ms: number): string {
 /** เฉลย -1 = ข้อให้คะแนนฟรี (ไม่มีข้อถูก/ผิด ทุกคนได้คะแนนข้อนี้ ตอบหรือไม่ตอบก็ได้) */
 export const FREE_ANSWER = -1
 export const isFree = (k: number) => k < 0
+/** มีเฉลยในระบบไหม · ไม่มีเลย = ตรวจด้วย ZipGrade (ระบบฝนกระดาษคำตอบให้ครูไปสแกน) */
+export const hasKey = (key: number[]) => key.some((k) => k >= 0)
 
 export const examQuestionSchema = z
   .object({
@@ -84,7 +86,7 @@ export const examSetInputSchema = z.discriminatedUnion('kind', [
 ])
 export type ExamSetInput = z.infer<typeof examSetInputSchema>
 export type ExamSet = { id: string; title: string; kind: 'typed' | 'pages'; questions: ExamQuestion[]; pageKeys: string[]; answers: number[]; choiceCount: number; updatedAt: number }
-export type ExamSetSummary = { id: string; title: string; kind: 'typed' | 'pages'; count: number; updatedAt: number }
+export type ExamSetSummary = { id: string; title: string; kind: 'typed' | 'pages'; count: number; updatedAt: number; /** ไม่มีเฉลยในระบบ ตรวจด้วย ZipGrade */ zipgrade: boolean }
 
 /** เฉลยต่อข้อ (ลำดับต้นฉบับ) */
 export const answerKey = (s: Pick<ExamSet, 'kind' | 'questions' | 'answers'>) => (s.kind === 'typed' ? s.questions.map((q) => q.answer) : s.answers)
