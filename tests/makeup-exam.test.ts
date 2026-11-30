@@ -28,6 +28,8 @@ describe('หลักการ', () => {
   it('ตรวจ + เพดานคะแนน', () => {
     expect(gradeMakeup([0, 1, -1, 3], [0, 1, 2, 3], 20, 100)).toEqual({ correct: 3, total: 4, raw: 15, capped: 15 })
     expect(gradeMakeup([0, 1, 2, 3], [0, 1, 2, 3], 20, 80)).toEqual({ correct: 4, total: 4, raw: 20, capped: 16 })
+    // ข้อฟรี (-1): ทุกคนได้ ตอบอะไรหรือไม่ตอบก็ได้
+    expect(gradeMakeup([-1, 2, 0, 3], [-1, -1, 2, 3], 20, 100)).toEqual({ correct: 3, total: 4, raw: 15, capped: 15 })
   })
 })
 
@@ -278,4 +280,11 @@ it('คุมสอบด้วยกล้องใช้ได้เฉพา�
   const { SELF } = await import('cloudflare:test')
   const r = await SELF.fetch(`http://x/api/student/makeups/${g.id}/photo?kind=face`, { method: 'POST', headers: { cookie: sc, 'content-type': 'image/jpeg', 'x-exam-device': DEV }, body: TINY_JPEG })
   expect(r.status).toBe(400)
+})
+
+it('ชุดข้อสอบ: ข้อที่ไม่ใส่เฉลย (-1) = ข้อให้คะแนนฟรี บันทึกได้ทั้งแบบพิมพ์และแบบรูปหน้า', async () => {
+  const { examSetInputSchema } = await import('../src/shared/makeupExam')
+  expect(examSetInputSchema.safeParse({ kind: 'typed', title: 'ก', questions: [{ q: 'ข้อฟรี', choices: ['a', 'b'], answer: -1 }] }).success).toBe(true)
+  expect(examSetInputSchema.safeParse({ kind: 'pages', title: 'ก', pageKeys: ['exam/abc.jpg'], choiceCount: 4, answers: [0, -1, 3] }).success).toBe(true)
+  expect(examSetInputSchema.safeParse({ kind: 'pages', title: 'ก', pageKeys: ['exam/abc.jpg'], choiceCount: 4, answers: [-2] }).success).toBe(false)
 })

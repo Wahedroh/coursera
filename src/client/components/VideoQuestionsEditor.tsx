@@ -18,6 +18,7 @@ export default function VideoQuestionsEditor({
   letters,
   allowImage = false,
   allowTimer = false,
+  allowFree = false,
   hint = 'ถ้ามีคำถาม นักเรียนต้องดูถึง 70% และตอบถูกทุกข้อจึงได้ EXP (ตอบผิดลองใหม่ได้ ระบบไม่บอกว่าข้อไหนผิด)',
 }: {
   value: Q[]
@@ -26,6 +27,8 @@ export default function VideoQuestionsEditor({
   allowImage?: boolean
   /** ตั้งเวลาตอบรายข้อ (เกมการ์ด) */
   allowTimer?: boolean
+  /** ข้อให้คะแนนฟรีได้ (เฉลย -1 · ชุดข้อสอบย้อนหลัง) */
+  allowFree?: boolean
   max?: number
   legend?: string
   hint?: string
@@ -87,6 +90,12 @@ export default function VideoQuestionsEditor({
               {q.image && <span className="text-xs text-stone-500">ตัวเลือกอยู่ในรูปแล้ว เว้นช่องตัวเลือกว่างได้</span>}
             </div>
           )}
+          {allowFree && (
+            <label className="pl-5 flex items-center gap-2 text-xs font-semibold text-amber-800">
+              <input type="checkbox" checked={q.answer < 0} onChange={(e) => set(i, { answer: e.target.checked ? -1 : 0 })} aria-label={`ข้อ ${i + 1} ให้คะแนนฟรี`} />
+              🎁 ข้อนี้ให้คะแนนฟรี (ไม่มีข้อถูก/ผิด ทุกคนได้)
+            </label>
+          )}
           {q.choices.map((c, k) => (
             <label key={k} className="flex gap-2 items-center pl-5">
               <input type="radio" name={`${uid}-answer-${i}`} checked={q.answer === k} onChange={() => set(i, { answer: k })} aria-label={`ข้อ ${i + 1} คำตอบที่ถูกคือ ${(letters ?? LETTERS_TH)[k]}`} />
@@ -104,7 +113,7 @@ export default function VideoQuestionsEditor({
                   type="button"
                   aria-label={`ลบตัวเลือก ${(letters ?? LETTERS_TH)[k]} ข้อ ${i + 1}`}
                   className="text-stone-400 text-xs px-1"
-                  onClick={() => set(i, { choices: q.choices.filter((_, m) => m !== k), answer: q.answer === k ? 0 : q.answer > k ? q.answer - 1 : q.answer })}
+                  onClick={() => set(i, { choices: q.choices.filter((_, m) => m !== k), answer: q.answer < 0 ? q.answer : q.answer === k ? 0 : q.answer > k ? q.answer - 1 : q.answer })}
                 >
                   ✕
                 </button>

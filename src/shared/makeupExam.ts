@@ -54,12 +54,17 @@ export function leftText(ms: number): string {
 }
 
 // ---------- ชุดข้อสอบ ----------
+/** เฉลย -1 = ข้อให้คะแนนฟรี (ไม่มีข้อถูก/ผิด ทุกคนได้คะแนนข้อนี้ ตอบหรือไม่ตอบก็ได้) */
+export const FREE_ANSWER = -1
+export const isFree = (k: number) => k < 0
+
 export const examQuestionSchema = z
   .object({
     q: z.string().trim().max(1000),
     image: z.string().regex(/^quiz\/[A-Za-z0-9]+\.(jpg|png|webp)$/).optional(),
     choices: z.array(z.string().trim().max(300)).min(2).max(5),
-    answer: z.number().int().min(0).max(4),
+    /** FREE_ANSWER (-1) = ข้อให้คะแนนฟรี ทุกคนได้ */
+    answer: z.number().int().min(-1).max(4),
   })
   .refine((x) => x.answer < x.choices.length, { message: 'เฉลยต้องเป็นหนึ่งในตัวเลือก' })
   .refine((x) => x.q.length > 0 || !!x.image, { message: 'ต้องมีโจทย์เป็นข้อความหรือรูป' })
@@ -73,7 +78,7 @@ export const examSetInputSchema = z.discriminatedUnion('kind', [
       title: z.string().trim().min(1).max(120),
       pageKeys: z.array(z.string().regex(/^exam\/[A-Za-z0-9]+\.(jpg|png|webp)$/)).min(1).max(40),
       choiceCount: z.number().int().min(2).max(5),
-      answers: z.array(z.number().int().min(0).max(4)).min(1).max(MAX_EXAM_QUESTIONS),
+      answers: z.array(z.number().int().min(-1).max(4)).min(1).max(MAX_EXAM_QUESTIONS),
     })
     .refine((x) => x.answers.every((a) => a < x.choiceCount), { message: 'เฉลยเกินจำนวนตัวเลือก' }),
 ])
@@ -111,9 +116,9 @@ export function examLayout(questions: { choices: string[] }[], seed: number | nu
   return { order, choices: order.map((qi) => shuffled(questions[qi].choices.length, rand)) }
 }
 
-/** ตรวจ: คะแนน = ถูก/ทั้งหมด × คะแนนเต็ม (ทศนิยม 2 ตำแหน่ง) แล้วไม่เกินเพดาน */
+/** ตรวจ: คะแนน = ถูก/ทั้งหมด × คะแนนเต็ม (ทศนิยม 2 ตำแหน่ง) แล้วไม่เกินเพดาน · ข้อฟรีนับว่าถูกทุกคน */
 export function gradeMakeup(answers: number[], key: number[], maxScore: number, capPct: number): { correct: number; total: number; raw: number; capped: number } {
-  const correct = key.filter((k, i) => answers[i] === k).length
+  const correct = key.filter((k, i) => isFree(k) || answers[i] === k).length
   const raw = Math.round((correct / key.length) * maxScore * 100) / 100
   const cap = Math.round(((maxScore * capPct) / 100) * 100) / 100
   return { correct, total: key.length, raw, capped: Math.min(raw, cap) }

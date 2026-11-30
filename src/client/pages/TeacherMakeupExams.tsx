@@ -388,6 +388,7 @@ export function TeacherMakeupExamDetail() {
                 <p className="text-lg" data-testid="auto-score">
                   ตรวจอัตโนมัติ: ถูก <b>{d.graded.correct}</b>/{d.graded.total} ข้อ = <b>{d.graded.raw}</b>
                   {d.graded.capped < d.graded.raw && <> → เพดาน {d.capPct}% = <b>{d.graded.capped}</b></>} / {d.item.maxScore}
+                  {d.key.some((k) => k < 0) && <span className="block text-xs text-amber-800">รวมข้อให้คะแนนฟรี 🎁 {d.key.filter((k) => k < 0).length} ข้อ (ทุกคนได้)</span>}
                 </p>
               )}
               <div className="flex flex-wrap items-end gap-2">
@@ -418,6 +419,12 @@ export function TeacherMakeupExamDetail() {
                 <div className="grid grid-cols-5 gap-1 text-sm" aria-label="คำตอบเทียบเฉลย">
                   {d.key.map((k, i) => {
                     const a = d.answers[i] ?? -1
+                    if (k < 0)
+                      return (
+                        <span key={i} className="rounded-lg bg-amber-50 px-1.5 py-0.5 text-amber-800" title="ข้อให้คะแนนฟรี">
+                          {i + 1}. {a < 0 ? '–' : EXAM_LETTERS[a]} <span className="text-xs">🎁ฟรี</span>
+                        </span>
+                      )
                     return (
                       <span key={i} className={`rounded-lg px-1.5 py-0.5 ${a === k ? 'bg-board-soft text-board' : 'bg-red-50 text-red-700'}`}>
                         {i + 1}. {a < 0 ? '–' : EXAM_LETTERS[a]}

@@ -44,7 +44,10 @@ export default function TeacherExamSets() {
       draft.kind === 'typed'
         ? { kind: 'typed', title: draft.title, questions: draft.questions }
         : { kind: 'pages', title: draft.title, pageKeys: draft.pageKeys, choiceCount: draft.choiceCount, answers: draft.answers }
-    if (draft.kind === 'pages' && draft.answers.some((a) => a < 0)) return setError('ใส่เฉลยให้ครบทุกข้อ')
+    const free = (draft.kind === 'typed' ? draft.questions.map((q) => q.answer) : draft.answers).filter((a) => a < 0).length
+    const total = draft.kind === 'typed' ? draft.questions.length : draft.answers.length
+    if (free === total) return setError('ต้องมีเฉลยอย่างน้อย 1 ข้อ (ข้อที่ไม่ใส่เฉลย = ให้คะแนนฟรี)')
+    if (free > 0 && !confirm(`มี ${free} ข้อที่ไม่ใส่เฉลย → ให้คะแนนฟรี (ทุกคนได้ข้อนี้) ใช่ไหม?`)) return
     setBusy('กำลังบันทึก…')
     try {
       if (draft.id) await api(`/api/teacher/exam-sets/${draft.id}`, { method: 'PUT', body })
@@ -122,8 +125,9 @@ export default function TeacherExamSets() {
               max={MAX_EXAM_QUESTIONS}
               letters={EXAM_LETTERS}
               allowImage
+              allowFree
               legend={`ข้อสอบ (สูงสุด ${MAX_EXAM_QUESTIONS} ข้อ · ตัวเลือก 2–4)`}
-              hint="ติ๊กวงกลมหน้าตัวเลือกที่ถูก · นักเรียนแต่ละคนเห็นลำดับข้อ/ตัวเลือกต่างกัน (ถ้าครูเลือกสลับตอนอนุมัติ)"
+              hint="ติ๊กวงกลมหน้าตัวเลือกที่ถูก · ข้อที่ไม่มีข้อถูก/ผิด ติ๊ก 🎁 ให้คะแนนฟรี · นักเรียนแต่ละคนเห็นลำดับข้อ/ตัวเลือกต่างกัน (ถ้าครูเลือกสลับตอนอนุมัติ)"
             />
           ) : (
             <>
@@ -171,15 +175,19 @@ export default function TeacherExamSets() {
                   </select>
                 </label>
               </div>
+              <p className="text-xs text-stone-500">
+                แตะตัวอักษรที่ถูก (แตะซ้ำเพื่อเอาออก) · <b className="text-amber-800">ข้อที่ไม่แตะ = 🎁 ให้คะแนนฟรี</b> ทุกคนได้ข้อนี้ · ใส่แล้ว {draft.answers.filter((a) => a >= 0).length}/{draft.answers.length} ข้อ
+              </p>
               <fieldset className="grid gap-1 sm:grid-cols-2 lg:grid-cols-4" aria-label="เฉลย">
                 {draft.answers.map((a, i) => (
                   <div key={i} className="flex items-center gap-1 text-sm">
                     <b className="w-7 text-right">{i + 1}</b>
                     {EXAM_LETTERS.slice(0, draft.choiceCount).map((l, k) => (
-                      <button key={l} type="button" aria-label={`เฉลยข้อ ${i + 1} ${l}`} aria-pressed={a === k} onClick={() => setDraft({ ...draft, answers: draft.answers.map((x, j) => (j === i ? k : x)) })} className={`h-7 w-7 rounded-full border-2 text-xs font-bold ${a === k ? 'border-board bg-board text-white' : 'border-line bg-white'}`}>
+                      <button key={l} type="button" aria-label={`เฉลยข้อ ${i + 1} ${l}`} aria-pressed={a === k} onClick={() => setDraft({ ...draft, answers: draft.answers.map((x, j) => (j === i ? (x === k ? -1 : k) : x)) })} className={`h-7 w-7 rounded-full border-2 text-xs font-bold ${a === k ? 'border-board bg-board text-white' : 'border-line bg-white'}`}>
                         {l}
                       </button>
                     ))}
+                    {a < 0 && <span className="text-xs font-bold text-amber-800">🎁 ฟรี</span>}
                   </div>
                 ))}
               </fieldset>
