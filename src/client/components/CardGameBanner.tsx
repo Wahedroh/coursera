@@ -5,22 +5,15 @@ import type { StudentActiveGame } from '../../shared/cardgame'
 import Icon from './Icon'
 
 /** หน้าแรกนักเรียน: ครูเริ่มเกมการ์ดในห้องนี้ → แตะเพื่อตอบในเครื่องตัวเอง
- *  เช็กเองทุก 10 วินาที (เฉพาะตอนเปิดหน้าอยู่) + ปุ่มรีเฟรช เผื่อครูเพิ่งเริ่มเกม */
+ *  เช็กเองทุก 10 วินาที (เฉพาะตอนเปิดหน้าอยู่) · ปุ่ม "รีเฟรช" ของหน้าแรกโหลดใหม่ทั้งหมด */
 export default function CardGameBanner() {
   const [game, setGame] = useState<StudentActiveGame>(null)
-  const [checking, setChecking] = useState(false)
-  const [none, setNone] = useState(false)
-  const check = useCallback(async (manual = false) => {
-    if (!manual && document.visibilityState !== 'visible') return
-    if (manual) setChecking(true)
+  const check = useCallback(async () => {
+    if (document.visibilityState !== 'visible') return
     try {
-      const g = await api<StudentActiveGame>('/api/student/card-games/active')
-      setGame(g)
-      if (manual) setNone(!g)
+      setGame(await api<StudentActiveGame>('/api/student/card-games/active'))
     } catch {
       // ลองใหม่รอบหน้า
-    } finally {
-      if (manual) setChecking(false)
     }
   }, [])
   useEffect(() => {
@@ -33,15 +26,7 @@ export default function CardGameBanner() {
       document.removeEventListener('visibilitychange', auto)
     }
   }, [check])
-  if (!game)
-    return (
-      <div className="mx-4 mt-3 flex items-center justify-end gap-2 text-xs text-stone-500">
-        {none && <span role="status">ยังไม่มีเกมการ์ด — ถ้าครูเพิ่งเริ่ม กดอีกครั้ง</span>}
-        <button type="button" onClick={() => void check(true)} disabled={checking} className="rounded-full border-2 border-line bg-white px-3 py-1 font-semibold text-stone-600 disabled:opacity-60">
-          <span className={`inline-block ${checking ? 'animate-spin' : ''}`}>⟳</span> เช็กเกมการ์ด
-        </button>
-      </div>
-    )
+  if (!game) return null
   return (
     <Link
       to={`/me/card-game/${game.id}`}
