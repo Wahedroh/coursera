@@ -391,6 +391,22 @@ export function TeacherMakeupExamDetail() {
                   {d.key.some((k) => k < 0) && <span className="block text-xs text-amber-800">รวมข้อให้คะแนนฟรี 🎁 {d.key.filter((k) => k < 0).length} ข้อ (ทุกคนได้)</span>}
                 </p>
               )}
+              {!d.graded && d.capPct < 100 && (
+                <label className="text-sm font-semibold">
+                  คะแนนดิบจาก ZipGrade / กระดาษ{' '}
+                  <input
+                    aria-label="คะแนนดิบ"
+                    inputMode="decimal"
+                    className="w-24 rounded-xl border-2 border-line px-3 py-1.5"
+                    onChange={(e) => {
+                      const raw = Number(e.target.value)
+                      if (e.target.value === '' || Number.isNaN(raw)) return
+                      setScore(String(Math.min(raw, Math.round(((d.item.maxScore * d.capPct) / 100) * 100) / 100)))
+                    }}
+                  />
+                  <span className="ml-1 text-xs font-normal text-stone-500">→ ระบบคิดเพดาน {d.capPct}% (สูงสุด {Math.round(((d.item.maxScore * d.capPct) / 100) * 100) / 100}) ลงช่องด้านล่างให้</span>
+                </label>
+              )}
               <div className="flex flex-wrap items-end gap-2">
                 <label className="text-sm font-semibold">
                   คะแนนที่บันทึก
@@ -415,7 +431,12 @@ export function TeacherMakeupExamDetail() {
                 </ul>
                 {d.startedAt && d.submittedAt && <p className="text-xs text-stone-500">ใช้เวลา {Math.round((d.submittedAt - d.startedAt) / 60_000)} นาที</p>}
               </div>
-              {d.key.length > 0 && d.startedAt && (
+              {d.examSet && !d.key.some((k) => k >= 0) && d.startedAt && (
+                <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900" data-testid="zipgrade-mode">
+                  📄 ชุดนี้ไม่มีเฉลยในระบบ — ดาวน์โหลด <b>กระดาษคำตอบที่ฝนให้แล้ว</b> (ด้านล่าง) ไปสแกนใน ZipGrade แล้วกรอกคะแนนดิบ ระบบคิดเพดาน {d.capPct}% ให้
+                </p>
+              )}
+              {d.key.some((k) => k >= 0) && d.startedAt && (
                 <div className="grid grid-cols-5 gap-1 text-sm" aria-label="คำตอบเทียบเฉลย">
                   {d.key.map((k, i) => {
                     const a = d.answers[i] ?? -1

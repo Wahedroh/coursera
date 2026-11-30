@@ -7,6 +7,9 @@ test('ชุดข้อสอบย้อนหลัง: ข้อที่ไ
   await expect(t.getByRole('heading', { name: /สวัสดีครับครู/ })).toBeVisible()
   await t.goto('/teacher/exam-sets')
   await t.getByRole('button', { name: '+ พิมพ์ข้อสอบในระบบ' }).click()
+  // ค่าเริ่มต้น: ตรวจด้วย ZipGrade ไม่ต้องใส่เฉลย · ข้อฟรีใช้กับ "ระบบตรวจให้"
+  await expect(t.getByLabel('📄 ตรวจด้วย ZipGrade — ไม่ต้องใส่เฉลยในระบบ')).toBeChecked()
+  await t.getByLabel('✅ ระบบตรวจให้ — ใส่เฉลยในระบบ').check()
   await t.getByLabel('ชื่อชุดข้อสอบ').fill('ชุดมีข้อฟรี')
   await t.getByLabel('คำถามข้อ 1', { exact: true }).fill('ข้อนี้ไม่มีถูกผิด')
   for (const [k, v] of [['A', 'หนึ่ง'], ['B', 'สอง'], ['C', 'สาม'], ['D', 'สี่']]) await t.getByLabel(`ข้อ 1 ตัวเลือก ${k}`).fill(v)

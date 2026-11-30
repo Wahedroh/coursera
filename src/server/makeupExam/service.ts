@@ -4,6 +4,7 @@ import {
   answerKey,
   examLayout,
   gradeMakeup,
+  hasKey,
   MAKEUP_LEAVE_LIMIT,
   makeupDeadline,
   MAX_PROCTOR_PHOTOS,
@@ -40,7 +41,7 @@ const seed32 = () => crypto.getRandomValues(new Uint32Array(1))[0]
 // ---------- ชุดข้อสอบ ----------
 export async function listExamSets(db: Db): Promise<ExamSetSummary[]> {
   const rows = await db.select().from(examSets).orderBy(desc(examSets.updatedAt))
-  return rows.map((r) => ({ id: r.id, title: r.title, kind: r.kind, count: r.kind === 'typed' ? r.questions.length : r.answers.length, updatedAt: r.updatedAt }))
+  return rows.map((r) => ({ id: r.id, title: r.title, kind: r.kind, count: r.kind === 'typed' ? r.questions.length : r.answers.length, updatedAt: r.updatedAt, zipgrade: !hasKey(answerKey(r)) }))
 }
 export async function getExamSet(db: Db, id: string): Promise<ExamSet> {
   const [r] = await db.select().from(examSets).where(eq(examSets.id, id))
@@ -335,7 +336,7 @@ export async function teacherMakeupDetail(db: Db, id: string, t: number): Promis
     examSet: set,
     key,
     answers: full.answers,
-    graded: set && full.startedAt ? gradeMakeup(full.answers, key, row.item.maxScore, row.capPct) : null,
+    graded: set && full.startedAt && hasKey(key) ? gradeMakeup(full.answers, key, row.item.maxScore, row.capPct) : null,
     events,
     photos,
   }
@@ -363,8 +364,9 @@ async function finish(db: Db, r: Row, kind: 'submit' | 'auto-submit' | 'timeout'
   const item = await itemOf(db, r.scoreItemId)
   if (r.examSetId) {
     const set = await getExamSet(db, r.examSetId)
-    const g = gradeMakeup(r.answers, answerKey(set), item.maxScore, r.capPct)
-    await db.update(makeupExams).set({ autoScore: g.capped }).where(eq(makeupExams.id, r.id))
+    const key = answerKey(set)
+    // ไม่มีเฉลยในระบบ = ครูตรวจด้วย ZipGrade จากกระดาษคำตอบที่ระบบฝนให้
+    if (hasKey(key)) await db.update(makeupExams).set({ autoScore: gradeMakeup(r.answers, key, item.maxScore, r.capPct).capped }).where(eq(makeupExams.id, r.id))
   }
   await event(db, r.id, kind, t)
   const [st] = await db.select().from(students).where(eq(students.id, r.studentId))

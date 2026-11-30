@@ -19,6 +19,7 @@ export default function VideoQuestionsEditor({
   allowImage = false,
   allowTimer = false,
   allowFree = false,
+  noAnswer = false,
   hint = 'ถ้ามีคำถาม นักเรียนต้องดูถึง 70% และตอบถูกทุกข้อจึงได้ EXP (ตอบผิดลองใหม่ได้ ระบบไม่บอกว่าข้อไหนผิด)',
 }: {
   value: Q[]
@@ -29,6 +30,8 @@ export default function VideoQuestionsEditor({
   allowTimer?: boolean
   /** ข้อให้คะแนนฟรีได้ (เฉลย -1 · ชุดข้อสอบย้อนหลัง) */
   allowFree?: boolean
+  /** ไม่ต้องใส่เฉลย (ตรวจด้วย ZipGrade) — ซ่อนวงกลมเฉลย */
+  noAnswer?: boolean
   max?: number
   legend?: string
   hint?: string
@@ -90,7 +93,7 @@ export default function VideoQuestionsEditor({
               {q.image && <span className="text-xs text-stone-500">ตัวเลือกอยู่ในรูปแล้ว เว้นช่องตัวเลือกว่างได้</span>}
             </div>
           )}
-          {allowFree && (
+          {allowFree && !noAnswer && (
             <label className="pl-5 flex items-center gap-2 text-xs font-semibold text-amber-800">
               <input type="checkbox" checked={q.answer < 0} onChange={(e) => set(i, { answer: e.target.checked ? -1 : 0 })} aria-label={`ข้อ ${i + 1} ให้คะแนนฟรี`} />
               🎁 ข้อนี้ให้คะแนนฟรี (ไม่มีข้อถูก/ผิด ทุกคนได้)
@@ -98,7 +101,7 @@ export default function VideoQuestionsEditor({
           )}
           {q.choices.map((c, k) => (
             <label key={k} className="flex gap-2 items-center pl-5">
-              <input type="radio" name={`${uid}-answer-${i}`} checked={q.answer === k} onChange={() => set(i, { answer: k })} aria-label={`ข้อ ${i + 1} คำตอบที่ถูกคือ ${(letters ?? LETTERS_TH)[k]}`} />
+              {!noAnswer && <input type="radio" name={`${uid}-answer-${i}`} checked={q.answer === k} onChange={() => set(i, { answer: k })} aria-label={`ข้อ ${i + 1} คำตอบที่ถูกคือ ${(letters ?? LETTERS_TH)[k]}`} />}
               <span className="text-xs w-3">{(letters ?? LETTERS_TH)[k]}</span>
               <input
                 aria-label={`ข้อ ${i + 1} ตัวเลือก ${(letters ?? LETTERS_TH)[k]}`}
@@ -128,7 +131,7 @@ export default function VideoQuestionsEditor({
         </div>
       ))}
       {value.length < max && (
-        <button type="button" className="self-start rounded-lg border border-line bg-white px-2 py-1 text-xs font-semibold" onClick={() => onChange([...value, { q: '', choices: ['', ''], answer: 0 }])}>
+        <button type="button" className="self-start rounded-lg border border-line bg-white px-2 py-1 text-xs font-semibold" onClick={() => onChange([...value, { q: '', choices: ['', ''], answer: noAnswer ? -1 : 0 }])}>
           + เพิ่มคำถาม
         </button>
       )}
