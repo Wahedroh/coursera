@@ -7,6 +7,8 @@ import { apiError, parseBody } from '../http'
 import { z } from 'zod'
 import { todayBangkok } from '../../shared/attendance'
 import { attendanceRange, currentQr, getDay, getDayByDate, openDay, setSelfCheckin, setStatus } from './service'
+import { clearDayBonus, dayBonus, giveDayBonus } from './bonus'
+import { now } from '../db/client'
 
 export const teacherAttendanceRoutes = new Hono<AppEnv>()
 teacherAttendanceRoutes.use('*', requireTeacher)
@@ -45,3 +47,14 @@ teacherAttendanceRoutes.put('/attendance/:dayId/self-checkin', async (c) => {
 teacherAttendanceRoutes.get('/attendance/:dayId/qr', async (c) => c.json(await currentQr(getDb(c.env), c.env.SESSION_SECRET, c.req.param('dayId'))))
 
 teacherAttendanceRoutes.get('/attendance/:dayId', async (c) => c.json(await getDay(getDb(c.env), c.req.param('dayId'))))
+
+// คะแนนพิเศษ (คะแนนเก็บ) ให้ทั้งห้อง เฉพาะคนที่มาเรียนวันนั้น
+teacherAttendanceRoutes.get('/attendance/:dayId/bonus', async (c) => c.json(await dayBonus(getDb(c.env), c.req.param('dayId'))))
+teacherAttendanceRoutes.put('/attendance/:dayId/bonus', async (c) => {
+  const body = await parseBody(c, z.object({ points: z.number().int().min(1).max(20), includeLate: z.boolean().default(true) }))
+  return c.json(await giveDayBonus(getDb(c.env), c.req.param('dayId'), body, now()))
+})
+teacherAttendanceRoutes.delete('/attendance/:dayId/bonus', async (c) => {
+  await clearDayBonus(getDb(c.env), c.req.param('dayId'))
+  return c.json({ ok: true })
+})

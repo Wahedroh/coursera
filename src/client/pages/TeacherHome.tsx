@@ -18,7 +18,23 @@ type School = {
   classes: { id: string; name: string; grade: number | null; joinCode: string; studentCount: number; pinSetCount: number }[]
 }
 
-export default function TeacherHome() {
+/** ปุ่ม "รีเฟรช" = โหลดหน้าแรกครูใหม่ทั้งหมด (งานรอตรวจ · ใบลา · สอบย้อนหลัง · ปฏิทิน · แจ้งเตือน) */
+export default function TeacherHomePage() {
+  const [round, setRound] = useState(0)
+  const [at, setAt] = useState<number | null>(null)
+  return (
+    <TeacherHome
+      key={round}
+      refreshedAt={at}
+      onRefresh={() => {
+        setRound((n) => n + 1)
+        setAt(Date.now())
+      }}
+    />
+  )
+}
+
+function TeacherHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refreshedAt: number | null }) {
   const handle = useTeacherErrorHandler()
   const [schools, setSchools] = useState<School[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -48,9 +64,19 @@ export default function TeacherHome() {
             </p>
           )}
         </div>
-        <Link to="/teacher/import" className="rounded-2xl border-2 border-line bg-white px-4 py-2.5 font-bold">
-          นำเข้ารายชื่อ
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {refreshedAt && (
+            <span role="status" className="text-xs text-stone-500">
+              อัปเดตแล้ว {new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(refreshedAt)}
+            </span>
+          )}
+          <button type="button" onClick={onRefresh} aria-label="รีเฟรช" className="rounded-2xl border-2 border-line bg-white px-4 py-2.5 font-bold">
+            ⟳ รีเฟรช
+          </button>
+          <Link to="/teacher/import" className="rounded-2xl border-2 border-line bg-white px-4 py-2.5 font-bold">
+            นำเข้ารายชื่อ
+          </Link>
+        </div>
       </div>
       <ErrorBox message={error} />
       {storage && storage.bytes / storage.freeBytes >= 0.75 && (

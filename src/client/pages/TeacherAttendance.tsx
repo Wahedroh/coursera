@@ -142,6 +142,7 @@ export default function TeacherAttendance() {
           ))}
         </Card>
       )}
+      {data?.day && <DayBonus dayId={data.day.id} present={counts.present} late={counts.late} onError={(e) => setError(handle(e))} />}
       <Card className="p-3 flex flex-wrap items-end gap-2">
         <label className="text-sm">
           ตั้งแต่
@@ -157,5 +158,95 @@ export default function TeacherAttendance() {
       </Card>
       <p className="text-xs text-stone-500">ทุกคนเริ่มต้นเป็น "มา" แตะเพื่อเปลี่ยน · บันทึกอัตโนมัติ · มาหรือสายได้ +{EXP_RULES.attendance} EXP</p>
     </TeacherLayout>
+  )
+}
+
+type Bonus = { itemId: string | null; points: number; includeLate: boolean; count: number }
+/** คะแนนพิเศษ (คะแนนเก็บ) ให้ทั้งห้อง: คนที่มาวันนี้ได้เต็ม คนอื่นได้ 0 · เป็นรายการในสมุดคะแนน */
+function DayBonus({ dayId, present, late, onError }: { dayId: string; present: number; late: number; onError: (e: unknown) => void }) {
+  const [b, setB] = useState<Bonus | null>(null)
+  const [points, setPoints] = useState(1)
+  const [includeLate, setIncludeLate] = useState(true)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let live = true
+    api<Bonus>(`/api/teacher/attendance/${dayId}/bonus`)
+      .then((x) => {
+        if (!live) return
+        setB(x)
+        if (x.itemId) {
+          setPoints(x.points)
+          setIncludeLate(x.includeLate)
+        }
+      })
+      .catch(onError)
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayId])
+  async function give() {
+    setBusy(true)
+    try {
+      const r = await api<{ itemId: string; count: number }>(`/api/teacher/attendance/${dayId}/bonus`, { method: 'PUT', body: { points, includeLate } })
+      setB({ itemId: r.itemId, points, includeLate, count: r.count })
+    } catch (e) {
+      onError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function cancel() {
+    if (!window.confirm('ยกเลิกคะแนนพิเศษของวันนี้? (ลบรายการนี้ออกจากสมุดคะแนน)')) return
+    setBusy(true)
+    try {
+      await api(`/api/teacher/attendance/${dayId}/bonus`, { method: 'DELETE' })
+      setB({ itemId: null, points: 0, includeLate, count: 0 })
+    } catch (e) {
+      onError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!b) return null
+  const willGet = present + (includeLate ? late : 0)
+  return (
+    <div data-testid="day-bonus">
+      <Card className="p-3 flex flex-col gap-2 bg-amber-50 border-amber-200">
+        <b>⭐ คะแนนพิเศษสำหรับคนที่มาวันนี้ (คะแนนเก็บ)</b>
+        {b.itemId ? (
+          <p className="text-sm">
+            ให้แล้ว <b>{b.count} คน</b> คนละ <b>{b.points}</b> คะแนน ·{' '}
+            <Link to={`/teacher/score-items/${b.itemId}`} className="font-semibold text-board underline">
+              ดูในสมุดคะแนน
+            </Link>
+          </p>
+        ) : (
+          <p className="text-xs text-stone-600">สร้างรายการ “คะแนนพิเศษ มาเรียน (วันที่)” ในสมุดคะแนน · มา{includeLate ? '/สาย' : ''} ได้เต็ม · ขาด/ลา/ป่วย ได้ 0 · นับรวมในคะแนนเก็บและเกรด</p>
+        )}
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>คนละ</span>
+          {[1, 2, 3, 5].map((n) => (
+            <button key={n} type="button" aria-pressed={points === n} onClick={() => setPoints(n)} className={`h-8 w-8 rounded-full border-2 font-bold ${points === n ? 'border-board bg-board text-white' : 'border-line bg-white'}`}>
+              {n}
+            </button>
+          ))}
+          <span>คะแนน</span>
+          <label className="flex items-center gap-1">
+            <input type="checkbox" checked={includeLate} onChange={(e) => setIncludeLate(e.target.checked)} /> รวมคนมาสาย
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy || willGet === 0} onClick={() => void give()} className="rounded-xl bg-amber-400 px-4 py-1.5 font-bold text-amber-950 disabled:opacity-50">
+            {b.itemId ? `อัปเดตตามเช็กชื่อล่าสุด (${willGet} คน)` : `ให้คะแนนพิเศษ ${willGet} คน`}
+          </button>
+          {b.itemId && (
+            <button type="button" disabled={busy} onClick={() => void cancel()} className="rounded-xl border-2 border-line bg-white px-3 py-1.5 text-sm font-semibold">
+              ยกเลิก
+            </button>
+          )}
+        </div>
+      </Card>
+    </div>
   )
 }
