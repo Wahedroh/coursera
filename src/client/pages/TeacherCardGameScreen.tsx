@@ -108,7 +108,7 @@ export default function TeacherCardGameScreen() {
             {startIn}
           </span>
           <p className="text-xl">
-            <Icon n="phone" /> มีมือถือ/iPad: เปิดแอป → แตะแบนเนอร์ <Icon n="cards" /> (หรือกด ⟳ เช็กเกมการ์ด) · ไม่มี → เตรียมชูการ์ด QR
+            <Icon n="phone" /> มีมือถือ/iPad: เปิดแอป → แตะแบนเนอร์ <Icon n="cards" /> (หรือกด ⟳ รีเฟรช) · ไม่มี → เตรียมชูการ์ด QR
           </p>
           <button type="button" onClick={() => void startNow()} className="rounded-2xl bg-white px-6 py-3 text-lg font-extrabold text-board">
             เริ่มเลย ▶

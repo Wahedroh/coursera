@@ -407,9 +407,9 @@ test('เกมการ์ด: นักเรียนที่เปิดแ
       data: { title: 'ตอบในเครื่อง', questions: [{ q: 'ขนาดของ 3i + 4j', choices: ['5', '7', '12', '25'], answer: 0 }, { q: 'หน่วยของแรง', choices: ['จูล', 'นิวตัน'], answer: 1 }] },
     })
   ).json()
-  // นักเรียนเปิดหน้าแรกไว้ก่อนครูเริ่มเกม → กด "เช็กเกมการ์ด" แล้วแบนเนอร์ขึ้นทันที (ไม่ต้องรอรอบเช็กอัตโนมัติ)
+  // นักเรียนเปิดหน้าแรกไว้ก่อนครูเริ่มเกม → กด "รีเฟรช" แล้วแบนเนอร์ขึ้นทันที (ไม่ต้องรอรอบเช็กอัตโนมัติ)
   const s = await studentPage(browser)
-  const refresh = s.getByRole('button', { name: /เช็กเกมการ์ด/ })
+  const refresh = s.getByRole('button', { name: 'รีเฟรช' })
   await expect(refresh).toBeVisible()
   const { id: gameId } = await (await t.request.post('/api/teacher/card-games', { data: { quizId, classId } })).json()
   await t.goto(`/teacher/card-games/${gameId}`)

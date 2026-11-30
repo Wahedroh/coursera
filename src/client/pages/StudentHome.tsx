@@ -25,7 +25,23 @@ import StudentMakeupCards from '../components/StudentMakeupCards'
 
 type StudentMe = Extract<Me, { kind: 'student' }>
 
-export default function StudentHome() {
+/** ปุ่ม "รีเฟรช" = โหลดหน้าแรกใหม่ทั้งหมด (งานใหม่ · เกมการ์ด · ประกาศ · คะแนน …) โดยไม่ต้องปิดแอป */
+export default function StudentHomePage() {
+  const [round, setRound] = useState(0)
+  const [at, setAt] = useState<number | null>(null)
+  return (
+    <StudentHome
+      key={round}
+      refreshedAt={at}
+      onRefresh={() => {
+        setRound((n) => n + 1)
+        setAt(Date.now())
+      }}
+    />
+  )
+}
+
+function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refreshedAt: number | null }) {
   const navigate = useNavigate()
   const [me, setMe] = useState<StudentMe | null>(null)
   const [items, setItems] = useState<StudentAssignment[] | null>(null)
@@ -178,6 +194,16 @@ export default function StudentHome() {
           </Link>
         </div>
       </header>
+      <div className="mx-4 mt-3 flex items-center justify-end gap-2 text-xs text-stone-500">
+        {refreshedAt && (
+          <span role="status">
+            อัปเดตแล้ว {new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(refreshedAt)}
+          </span>
+        )}
+        <button type="button" onClick={onRefresh} className="rounded-full border-2 border-line bg-white px-3 py-1 font-semibold text-stone-600" aria-label="รีเฟรช" title="โหลดงานใหม่ เกมการ์ด ประกาศ และคะแนนล่าสุด">
+          ⟳ รีเฟรช
+        </button>
+      </div>
       <CardGameBanner />
       <StudentTotals exp={exp} />
       <section className="p-5 flex flex-col gap-3">
