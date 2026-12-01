@@ -1,4 +1,5 @@
 import type { IconName } from './Icon'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { OverviewKind } from '../../shared/overview'
 
@@ -32,15 +33,51 @@ export const CLASS_MENU: MenuEntry[] = [
   { label: 'ค่าเอกสาร', kind: 'fees', empty: 'ยังไม่มีรายการค่าเอกสาร', path: (id) => `/teacher/classes/${id}/fees` },
 ]
 
-/** เมนูหน้าแรกครู: แต่ละปุ่มเปิดภาพรวมทุกห้อง (แยกโรงเรียน/ชั้น) */
+/** เมนูหน้าแรกครู (ปุ่ม dropdown บนหัวหน้า): แต่ละปุ่มเปิดภาพรวมทุกห้อง (แยกโรงเรียน/ชั้น) */
 export function OverviewMenu() {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
   return (
-    <div className="flex flex-wrap gap-2">
-      {CLASS_MENU.map((m) => (
-        <Link key={m.label} to={`/teacher/menu/${m.kind}`} className={`rounded-2xl px-4 py-2 font-bold ${m.primary ? 'bg-board text-white' : 'border-2 border-line bg-white'}`}>
-          {m.label}
-        </Link>
-      ))}
+    // แผงเมนูยึดกับแถวหัวหน้า (parent ต้องเป็น relative) จะได้ไม่ล้นขอบจอมือถือ
+    <div ref={box}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="overview-menu"
+        onClick={() => setOpen((o) => !o)}
+        className={`rounded-2xl border-2 px-4 py-2.5 font-bold ${open ? 'border-board bg-board text-white' : 'border-line bg-white'}`}
+      >
+        เมนูห้องเรียน {open ? '▴' : '▾'}
+      </button>
+      {open && (
+        <div id="overview-menu" role="menu" aria-label="เมนูห้องเรียน" className="absolute inset-x-0 top-full z-30 mt-2 rounded-2xl sm:left-auto sm:w-[30rem] border-2 border-line bg-white p-3 shadow-xl">
+          <p className="mb-2 text-xs text-stone-500">เลือกเมนู → เห็นทุกห้องแยกโรงเรียน/ชั้น แล้วเลือกห้องที่จะจัดการ</p>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {CLASS_MENU.map((m) => (
+              <Link
+                key={m.label}
+                role="menuitem"
+                to={`/teacher/menu/${m.kind}`}
+                onClick={() => setOpen(false)}
+                className={`rounded-xl px-3 py-2 text-sm font-bold ${m.primary ? 'bg-board text-white' : 'bg-stone-50 hover:bg-board-soft'}`}
+              >
+                {m.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -6,7 +6,7 @@ async function teacherPage(browser: Browser): Promise<Page> {
   await t.goto('/teacher/login')
   await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
   await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
-  await expect(t.getByRole('heading', { name: 'เมนูห้องเรียน' })).toBeVisible()
+  await expect(t.getByRole('button', { name: /^เมนูห้องเรียน/ })).toBeVisible()
   return t
 }
 const hhmm = (t: number) => new Date(t + 7 * 3600_000).toISOString().slice(11, 16)
@@ -242,7 +242,7 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await t.goto('/teacher/login')
   await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
   await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
-  await expect(t.getByRole('heading', { name: 'เมนูห้องเรียน' })).toBeVisible()
+  await expect(t.getByRole('button', { name: /^เมนูห้องเรียน/ })).toBeVisible()
   const schools = await (await t.request.get('/api/teacher/classes')).json()
   const cls = schools.flatMap((s: { classes: { id: string; name: string }[] }) => s.classes).find((c: { name: string }) => c.name === 'โรงเรียนทดสอบ ชั้น 1')
   const { id: slotId } = await (await t.request.post('/api/teacher/timetable', { data: { classId: cls.id, weekday: 1, start: '06:00', end: '07:40' } })).json()

@@ -55,7 +55,7 @@ function TeacherHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
 
   return (
     <TeacherLayout>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="relative flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold">สวัสดีครับครู 👋</h1>
           {schools && (
@@ -73,6 +73,7 @@ function TeacherHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
           <button type="button" onClick={onRefresh} aria-label="รีเฟรช" className="rounded-2xl border-2 border-line bg-white px-4 py-2.5 font-bold">
             ⟳ รีเฟรช
           </button>
+          {classCount > 0 && <OverviewMenu />}
           <Link to="/teacher/import" className="rounded-2xl border-2 border-line bg-white px-4 py-2.5 font-bold">
             นำเข้ารายชื่อ
           </Link>
@@ -90,15 +91,6 @@ function TeacherHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
       {classCount > 0 && <TeacherWeek />}
       {classCount > 0 && <TeacherInsightRows />}
       {classCount > 0 && <TeacherToday />}
-      {classCount > 0 && (
-        <Card className="p-4 flex flex-col gap-3">
-          <div>
-            <h2 className="font-bold">เมนูห้องเรียน</h2>
-            <p className="text-xs text-stone-500">แตะเมนูเพื่อดูทุกห้อง แยกโรงเรียน/ชั้น แล้วเลือกห้องที่จะจัดการ</p>
-          </div>
-          <OverviewMenu />
-        </Card>
-      )}
       {!schools && !error && <Loading />}
       {schools && schools.length === 0 && (
         <Card className="p-6 text-center">
