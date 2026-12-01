@@ -20,8 +20,8 @@ export default function ZipgradeImport({ sheet, onDone, onError }: { sheet: Scor
     if (!f) return setFile(null)
     const parsed = parseZipgradeResults(await f.text())
     setFile({ name: f.name, parsed })
-    // คะแนนเต็มในไฟล์ไม่ตรงกับรายการ → เสนอเทียบสัดส่วนไว้ก่อน
-    setScale(parsed.rows.some((r) => r.possible !== null && r.possible !== max))
+    // ค่าเริ่มต้น: ใช้คะแนนดิบ (EarnedPoints) ตามไฟล์ · เทียบสัดส่วนเฉพาะเมื่อคะแนนดิบเกินคะแนนเต็มของรายการ
+    setScale(parsed.rows.some((r) => r.earned > max && r.possible !== null))
   }
 
   const roster = new Map(sheet.students.map((s) => [canonicalZipgradeId(s.zipgradeId), s]))
@@ -104,7 +104,7 @@ export default function ZipgradeImport({ sheet, onDone, onError }: { sheet: Scor
                 คะแนนเต็มในไฟล์ {possibles.join(', ')} · คะแนนเต็มของรายการนี้ {max}
               </legend>
               <label className="flex gap-2 items-center">
-                <input type="radio" name="scale" checked={!scale} onChange={() => setScale(false)} /> ใช้คะแนนดิบตามไฟล์
+                <input type="radio" name="scale" checked={!scale} onChange={() => setScale(false)} /> ใช้คะแนนดิบตามไฟล์ (EarnedPoints)
               </label>
               <label className="flex gap-2 items-center">
                 <input type="radio" name="scale" checked={scale} onChange={() => setScale(true)} /> เทียบสัดส่วนเป็นคะแนนเต็ม {max} (เช่น {possibles[0]}/{possibles[0]} → {max})

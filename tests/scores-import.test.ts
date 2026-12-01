@@ -23,6 +23,16 @@ describe('parseZipgradeResults', () => {
     expect(parseZipgradeResults('Name,Score\nก,3\n').errors).toHaveLength(1)
     expect(parseZipgradeResults('ZipGrade ID,Earned Points\n1,�\n').errors[0]).toContain('UTF-8')
   })
+  it('ไฟล์ export รุ่นใหม่ (หัวคอลัมน์ไม่มีช่องว่าง: ZipGradeID, EarnedPoints) · ExternalID ไม่ถูกใช้แทนรหัส', () => {
+    const csv =
+      'QuizName,Class,FirstName,LastName,ZipGradeID,ExternalID,EarnedPoints,PossiblePoints,PercentCorrect,QuizCreated,DataExported,KeyVersion\n' +
+      'สอบตัวอย่าง,โรงเรียนตัวอย่าง ชั้น 5,นายทดสอบ,หนึ่ง,101,โรงเรียนตัวอย่าง ชั้น 5,33,40,82.5,28/11/2569 12:00,1/12/2569 9:32,\n' +
+      'สอบตัวอย่าง,โรงเรียนตัวอย่าง ชั้น 5,นางสาวทดสอบ,สอง,102,โรงเรียนตัวอย่าง ชั้น 5,9,40,22.5,28/11/2569 12:00,1/12/2569 9:32,\n'
+    const r = parseZipgradeResults(csv)
+    expect(r.errors).toEqual([])
+    expect(r.rows).toEqual([expect.objectContaining({ zipgradeId: '101', earned: 33, possible: 40 }), expect.objectContaining({ zipgradeId: '102', earned: 9, possible: 40 })])
+  })
+
   it('เทียบสัดส่วนคะแนนเต็ม', () => {
     expect(toItemScore({ earned: 8, possible: 10 }, 20, true)).toBe(16)
     expect(toItemScore({ earned: 1, possible: 3 }, 10, true)).toBe(3.33)

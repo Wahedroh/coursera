@@ -33,7 +33,9 @@ test('นำเข้าคะแนนจาก ZipGrade แบบเทีย�
   await t.getByLabel('ไฟล์ผลสอบ (CSV)').setInputFiles({ name: 'quiz.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await expect(t.getByTestId('import-summary')).toContainText('พบในห้องนี้2 คน')
   await expect(t.getByText(/ไม่อยู่ในห้องนี้ \(จะข้าม\): 999/)).toBeVisible()
-  await expect(t.getByLabel(/เทียบสัดส่วนเป็นคะแนนเต็ม 20/)).toBeChecked()
+  // ค่าเริ่มต้น = คะแนนดิบ (EarnedPoints) · ครูเลือกเทียบสัดส่วนเอง
+  await expect(t.getByLabel(/ใช้คะแนนดิบตามไฟล์/)).toBeChecked()
+  await t.getByLabel(/เทียบสัดส่วนเป็นคะแนนเต็ม 20/).check()
   await t.getByLabel(/ติ๊ก "ขาดสอบ" ให้คนที่ไม่มีในไฟล์/).check()
   await t.getByRole('button', { name: /ยืนยันนำเข้า 2 คน/ }).click()
   await expect(t.getByText(/นำเข้าคะแนน 2 คน · ติ๊กขาดสอบ 1 คน/)).toBeVisible()

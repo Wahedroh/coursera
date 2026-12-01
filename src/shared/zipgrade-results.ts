@@ -6,12 +6,13 @@ import { canonicalZipgradeId } from './zipgrade'
 export type ZipgradeResult = { line: number; zipgradeId: string; earned: number; possible: number | null }
 export type ZipgradeResultsParse = { rows: ZipgradeResult[]; duplicates: string[]; errors: string[] }
 
-const norm = (h: string) => h.trim().toLowerCase().replace(/\s+/g, ' ')
+/** ไม่สนช่องว่าง/ขีด/ตัวพิมพ์: "Earned Points" = "EarnedPoints" = "earned_points" */
+const norm = (h: string) => h.trim().toLowerCase().replace(/[\s_-]+/g, '')
 // ชื่อคอลัมน์ต่างกันตามรุ่น/ภาษาของ ZipGrade — เรียงจากที่น่าเชื่อถือที่สุด
-const ID_COLS = ['zipgrade id', 'student id', 'external id', 'id', 'รหัสนักเรียน']
-const EARNED_COLS = ['earned points', 'points earned', 'earned', 'score', 'คะแนนที่ได้', 'คะแนน']
-const POSSIBLE_COLS = ['possible points', 'points possible', 'possible', 'คะแนนเต็ม']
-const PERCENT_COLS = ['percent correct', 'percent', 'percentage']
+const ID_COLS = ['zipgradeid', 'studentid', 'externalid', 'id', 'รหัสนักเรียน']
+const EARNED_COLS = ['earnedpoints', 'pointsearned', 'earned', 'score', 'คะแนนที่ได้', 'คะแนน']
+const POSSIBLE_COLS = ['possiblepoints', 'pointspossible', 'possible', 'คะแนนเต็ม']
+const PERCENT_COLS = ['percentcorrect', 'percent', 'percentage']
 
 const pick = (fields: string[], names: string[]) => names.map((n) => fields.find((f) => norm(f) === n)).find(Boolean)
 const num = (v: string | undefined) => {
