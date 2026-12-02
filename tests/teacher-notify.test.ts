@@ -8,7 +8,12 @@ import { getJson, json, loginTeacher, postJson, putJson, resetDb, seedAssignment
 
 const db = () => getDb(env)
 beforeEach(resetDb)
-const at = (hhmm: string) => Date.parse(`2026-11-18T${hhmm}:00+07:00`) // พุธ
+/** พุธที่ผ่านมาล่าสุด (กล่องแจ้งเตือนแสดงแค่ 14 วัน — วันที่ตายตัวจะหมดอายุเอง) · WED2 = พุธถัดไป */
+const ymd = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10)
+const todayMs = Date.now()
+const WED = ymd(todayMs - (((new Date(todayMs + 7 * 3600_000).getUTCDay() - 3 + 7) % 7) + 7) * 86400_000)
+const WED2 = ymd(Date.parse(`${WED}T12:00:00+07:00`) + 7 * 86400_000)
+const at = (hhmm: string) => Date.parse(`${WED}T${hhmm}:00+07:00`) // พุธ
 const titles = async (cookie: string) => (await json(await getJson('/api/teacher/notifications', cookie))).items.map((n: { title: string }) => n.title)
 
 async function setup() {
@@ -36,8 +41,8 @@ it('ก่อนเข้าคาบ 10 นาที · เริ่มคา�
   expect(inbox.unread).toBe(2)
 
   // เช็กชื่อแล้ว → วันถัดไป(สัปดาห์หน้า)ไม่เตือนลืม
-  await openDay(db(), classId, '2026-11-25')
-  await generateTeacherNotifications(db(), Date.parse('2026-11-25T09:40:00+07:00'))
+  await openDay(db(), classId, WED2)
+  await generateTeacherNotifications(db(), Date.parse(`${WED2}T09:40:00+07:00`))
   expect((await titles(cookie)).filter((x: string) => x === '📋 ยังไม่เช็กชื่อ')).toHaveLength(1)
 
   // อ่านแล้ว
@@ -47,7 +52,7 @@ it('ก่อนเข้าคาบ 10 นาที · เริ่มคา�
 
 it('กด “ยืนยันแล้ว” ก่อน → ไม่เตือนเซลฟี · ปิดเรื่องไหนไม่เตือนเรื่องนั้น · เปลี่ยนลิงก์ได้', async () => {
   const { cookie, slotId } = await setup()
-  await putJson('/api/teacher/selfie-done', { slotId, date: '2026-11-18', done: true }, cookie)
+  await putJson('/api/teacher/selfie-done', { slotId, date: WED, done: true }, cookie)
   await generateTeacherNotifications(db(), at('08:35'))
   expect(await titles(cookie)).toEqual([])
   const s = await json(await getJson('/api/teacher/notify-settings', cookie))
@@ -56,7 +61,7 @@ it('กด “ยืนยันแล้ว” ก่อน → ไม่เต
   await putJson('/api/teacher/notify-settings', { ...s, beforeClass: { on: false, minutes: 10 }, selfie: { on: true, url: 'https://example.org/checkin' } }, cookie)
   await generateTeacherNotifications(db(), at('08:22'))
   expect(await titles(cookie)).toEqual([])
-  await putJson('/api/teacher/selfie-done', { slotId, date: '2026-11-18', done: false }, cookie)
+  await putJson('/api/teacher/selfie-done', { slotId, date: WED, done: false }, cookie)
   await generateTeacherNotifications(db(), at('08:40'))
   expect((await json(await getJson('/api/teacher/notifications', cookie))).items[0].url).toBe('https://example.org/checkin')
 })
@@ -103,7 +108,7 @@ it('ช่วงห้ามรบกวน: ไม่ส่ง push แต่�
   await generateTeacherNotifications(db(), at('08:22'))
   const sent: string[] = []
   const sender = async (endpoint: string) => (sent.push(endpoint), endpoint.endsWith('old') ? 410 : 201)
-  expect(await drainTeacher(db(), Date.parse('2026-11-18T22:00:00+07:00'), sender)).toBe(0)
+  expect(await drainTeacher(db(), Date.parse(`${WED}T22:00:00+07:00`), sender)).toBe(0)
   expect(sent).toEqual([])
   expect(await drainTeacher(db(), at('08:23'), sender)).toBe(2)
   expect(sent).toHaveLength(2)
@@ -142,12 +147,12 @@ it('นำทางไปสอน: ก่อนถึงโรงเรีย�
 
   // ปิดรายโรงเรียน · ปิดทั้งเรื่องในตั้งค่า
   await putJson(`/api/teacher/schools/${a.schoolId}/nav-lead`, { navLeadMinutes: null }, cookie)
-  await generateTeacherNotifications(db(), Date.parse('2026-11-25T07:40:00+07:00'))
+  await generateTeacherNotifications(db(), Date.parse(`${WED2}T07:40:00+07:00`))
   expect(await nav()).toHaveLength(2)
   const s = await json(await getJson('/api/teacher/notify-settings', cookie))
   expect(s.navigate).toEqual({ on: true })
   await putJson('/api/teacher/notify-settings', { ...s, navigate: { on: false } }, cookie)
-  await generateTeacherNotifications(db(), Date.parse('2026-11-25T12:40:00+07:00'))
+  await generateTeacherNotifications(db(), Date.parse(`${WED2}T12:40:00+07:00`))
   expect(await nav()).toHaveLength(2)
 })
 

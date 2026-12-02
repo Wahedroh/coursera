@@ -27,6 +27,7 @@ import TeacherAssignmentForm from './pages/TeacherAssignmentForm'
 import TeacherAttendance from './pages/TeacherAttendance'
 import TeacherCheckinScreen from './pages/TeacherCheckinScreen'
 import TeacherClass from './pages/TeacherClass'
+import TeacherStudent from './pages/TeacherStudent'
 import TeacherSeating from './pages/TeacherSeating'
 import TeacherScoreEntry from './pages/TeacherScoreEntry'
 import TeacherScores from './pages/TeacherScores'
@@ -97,6 +98,7 @@ export default function App() {
         <Route path="/teacher/library" element={<TeacherLibrary />} />
         <Route path="/teacher/notifications" element={<TeacherNotifications />} />
         <Route path="/teacher/classes/:id" element={<TeacherClass />} />
+        <Route path="/teacher/students/:id" element={<TeacherStudent />} />
         <Route path="/teacher/classes/:id/gradebook" element={<TeacherGradebook />} />
         <Route path="/teacher/classes/:id/attendance" element={<TeacherAttendance />} />
         <Route path="/teacher/classes/:id/seating" element={<TeacherSeating />} />

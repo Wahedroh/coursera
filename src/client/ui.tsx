@@ -16,8 +16,12 @@ export function Button({ variant = 'primary', className = '', ...props }: Button
   )
 }
 
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`bg-white border-[1.5px] border-line rounded-2xl ${className}`}>{children}</div>
+export function Card({ children, className = '', 'data-testid': testId }: { children: ReactNode; className?: string; 'data-testid'?: string }) {
+  return (
+    <div className={`bg-white border-[1.5px] border-line rounded-2xl ${className}`} data-testid={testId}>
+      {children}
+    </div>
+  )
 }
 
 export function Chip({ children, tone = 'gray' }: { children: ReactNode; tone?: 'gray' | 'green' | 'amber' | 'red' | 'blue' | 'purple' }) {
