@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { requireTeacher } from '../auth/middleware'
-import { getDb } from '../db/client'
+import { getDb, now } from '../db/client'
+import { studentProfile } from '../studentProfile/service'
 import type { AppEnv } from '../env'
 import { parseBody } from '../http'
 import { classPoints, expBreakdown, getSeating, givePoints, leaderboardEnabled, saveSeating, setLeaderboard } from './service'
@@ -26,6 +27,7 @@ teacherPointsRoutes.post('/points', async (c) => {
   await givePoints(getDb(c.env), studentIds, delta, reason)
   return c.json({ ok: true })
 })
+teacherPointsRoutes.get('/students/:id/profile', async (c) => c.json(await studentProfile(getDb(c.env), c.req.param('id'), now())))
 teacherPointsRoutes.get('/students/:id/exp', async (c) => c.json(await expBreakdown(getDb(c.env), c.req.param('id'))))
 teacherPointsRoutes.get('/classes/:id/points', async (c) => c.json(await classPoints(getDb(c.env), c.req.param('id'))))
 teacherPointsRoutes.get('/classes/:id/seating', async (c) => c.json(await getSeating(getDb(c.env), c.req.param('id'))))

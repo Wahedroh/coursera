@@ -155,7 +155,11 @@ export default function TeacherClass() {
                     <tr className={`border-t border-stone-100 ${s.active ? '' : 'opacity-50'}`}>
                       <td className="p-2 text-stone-500">{i + 1}</td>
                       <td className="p-2">{s.zipgradeId}</td>
-                      <td className="p-2 whitespace-nowrap">{fullName(s)}</td>
+                      <td className="p-2 whitespace-nowrap">
+                        <Link to={`/teacher/students/${s.id}`} className="font-semibold text-board underline decoration-dotted" aria-label={`รายละเอียด ${fullName(s)}`}>
+                          {fullName(s)}
+                        </Link>
+                      </td>
                       <td className="p-2 text-right tabular-nums">{g ? g.assignmentTotal : '–'}</td>
                       <td className="p-2 text-right tabular-nums">{g ? g.examTotal : '–'}</td>
                       <td className="p-2 text-right tabular-nums">
