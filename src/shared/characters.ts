@@ -11,7 +11,21 @@ export const RARITY_WEIGHTS: [Rarity, number][] = [
 const SHAPES = {
   owl: ['..k....k..', '..kk..kk..', '.kbbbbbbk.', 'kbwwbbwwbk', 'kbwkbbwkbk', 'kbwwbbwwbk', '.kbbyybbk.', '.kbccccbk.', '.kbccccbk.', '..kbbbbk..'],
   cat: ['k......k..', 'kbk....kbk', 'kbbbk.kbbk', '.kbbbbbbbk', 'kbwkbbwkbk', 'kbbbppbbbk', 'kbbbbbbbbk', '.kbbbbbbbk', '..kbkkbkk.', '..........'],
-  dragon: ['..kk..kk..', '.kbbkkbbk.', '.kbbbbbbk.', 'kbwkbbwkbk', 'kbbbbbbbbk', 'kbbyyyybbk', '.kbbbbbbk.', 'kkbbbbbbkk', 'k.kbbbbk.k', '..kk..kk..'],
+  // มังกรหันขวา: เขา · ปีก (c) · ท้อง (y) · หางปลายแหลม (13×12 — ใหญ่กว่าตัวอื่นเล็กน้อยเพราะมีปีกและหาง)
+  dragon: [
+    '.......y.y...',
+    '.k....kkkkk..',
+    '.kk..kbbbbbk.',
+    '.kck.kbbwkbbk',
+    '.kcckkbbbbbbk',
+    '.kccckbbbkkkk',
+    '..kkkkbbbk...',
+    '....kbbyyybk.',
+    'yk..kbbyyybk.',
+    'kkbbbbbyyybk.',
+    '..kkkkbbkbbk.',
+    '......kk.kk..',
+  ],
   unicorn: ['....y.....', '....yy....', '..kkkkk...', '.kbbbbbk..', 'kbbkbbbbk.', 'kbbbbbpbk.', '.kbbbbbk..', '..kpbpk...', '.kbbbbbk..', '..k..k....'],
   // ซีซัน 2
   fox: ['k........k', 'kbk....kbk', 'kbbkkkkbbk', '.kbbbbbbk.', 'kbbkbbkbbk', 'kwwbbbbwwk', '.kwwkkwwk.', '..kwwwwk..', '..kbbbbk..', '...kkkk...'],
@@ -30,17 +44,17 @@ const SEASON_1: Omit<Character, 'season'>[] = [
   { id: 'cat-orange', name: 'แมวส้ม', rarity: 'common', shape: 'cat', palette: p('#3b2a1a', '#F29A3C') },
   { id: 'cat-gray', name: 'แมวเทา', rarity: 'common', shape: 'cat', palette: p('#2b2b2b', '#9AA3A7') },
   { id: 'cat-black', name: 'แมวดำ', rarity: 'common', shape: 'cat', palette: p('#000000', '#3A3A44', { p: '#E57A9A' }) },
-  { id: 'dragon-green', name: 'มังกรใบไม้', rarity: 'common', shape: 'dragon', palette: p('#163d27', '#5CB97B') },
+  { id: 'dragon-green', name: 'มังกรใบไม้', rarity: 'common', shape: 'dragon', palette: p('#163d27', '#5CB97B', { c: '#A8E0B8' }) },
   { id: 'unicorn-white', name: 'ม้าน้อยขาว', rarity: 'common', shape: 'unicorn', palette: p('#7b6f62', '#FFFFFF') },
   { id: 'owl-snow', name: 'ฮูกหิมะ', rarity: 'common', shape: 'owl', palette: p('#45535b', '#E8EEF2', { c: '#ffffff' }) },
-  { id: 'dragon-blue', name: 'มังกรฟ้า', rarity: 'rare', shape: 'dragon', palette: p('#1b2b55', '#5B8DEF', { y: '#FFE08A' }) },
+  { id: 'dragon-blue', name: 'มังกรฟ้า', rarity: 'rare', shape: 'dragon', palette: p('#1b2b55', '#5B8DEF', { y: '#FFE08A', c: '#B9CEFA' }) },
   { id: 'cat-calico', name: 'แมวสามสี', rarity: 'rare', shape: 'cat', palette: p('#3b2a1a', '#F7E3C8', { p: '#F29A3C' }) },
   { id: 'owl-night', name: 'ฮูกราตรี', rarity: 'rare', shape: 'owl', palette: p('#0d1330', '#3D4C9E', { y: '#FFE08A', c: '#9FB0F2' }) },
   { id: 'unicorn-mint', name: 'ยูนิคอร์นมินต์', rarity: 'rare', shape: 'unicorn', palette: p('#2a6b56', '#C9F2E3', { p: '#7ED6B7' }) },
   { id: 'unicorn-pink', name: 'ยูนิคอร์นชมพู', rarity: 'epic', shape: 'unicorn', palette: p('#5a3fb0', '#FFFFFF', { p: '#F49AC1' }) },
-  { id: 'dragon-fire', name: 'มังกรไฟ', rarity: 'epic', shape: 'dragon', palette: p('#5c1414', '#E85D3C', { y: '#FFD27A' }) },
+  { id: 'dragon-fire', name: 'มังกรไฟ', rarity: 'epic', shape: 'dragon', palette: p('#5c1414', '#E85D3C', { y: '#FFD27A', c: '#FFA04D' }) },
   { id: 'cat-galaxy', name: 'แมวกาแล็กซี', rarity: 'epic', shape: 'cat', palette: p('#1b1036', '#7B5CD6', { p: '#F2B544' }) },
-  { id: 'dragon-gold', name: 'มังกรทองคำ', rarity: 'legendary', shape: 'dragon', palette: p('#6b4a00', '#F2B544', { y: '#FFF4C2', w: '#FFFDF0' }) },
+  { id: 'dragon-gold', name: 'มังกรทองคำ', rarity: 'legendary', shape: 'dragon', palette: p('#6b4a00', '#F2B544', { y: '#FFF4C2', w: '#FFFDF0', c: '#FFE08A' }) },
 ]
 
 const SEASON_2: Omit<Character, 'season'>[] = [
@@ -70,7 +84,7 @@ export const SEASON_COUNT = SEASONS.length
 
 /** ตัวละครลึกลับ: ได้เป็นของแถมจากไข่เท่านั้น · ไม่อยู่ในซีซันไหน (ไม่นับในชุด 16 ตัว) */
 export const SECRET_CHARACTERS: Character[] = [
-  { id: 'secret-shadow-dragon', name: 'มังกรเงา', rarity: 'epic', shape: 'dragon', palette: p('#000000', '#2A2A3A', { y: '#B388FF', w: '#E040FB' }), season: 0 },
+  { id: 'secret-shadow-dragon', name: 'มังกรเงา', rarity: 'epic', shape: 'dragon', palette: p('#000000', '#2A2A3A', { y: '#B388FF', w: '#E040FB', c: '#5B4785' }), season: 0 },
   { id: 'secret-angel-cat', name: 'แมวเทวดา', rarity: 'epic', shape: 'cat', palette: p('#3a2a00', '#FFF59D', { p: '#FFB74D', w: '#FFFFFF' }), season: 0 },
   { id: 'secret-rainbow-unicorn', name: 'ยูนิคอร์นสายรุ้ง', rarity: 'legendary', shape: 'unicorn', palette: p('#5a3fb0', '#FFFFFF', { p: '#FF8A80', y: '#69F0AE' }), season: 0 },
   { id: 'secret-crystal-owl', name: 'ฮูกคริสตัล', rarity: 'legendary', shape: 'owl', palette: p('#0d47a1', '#80DEEA', { y: '#FFFFFF', c: '#E0F7FA', w: '#FFFFFF' }), season: 0 },
