@@ -1,7 +1,7 @@
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { shownPet } from '../../shared/avatar'
 import { TEST_ZIPGRADE_IDS } from '../../shared/eggItems'
-import { DUPLICATE_BOND, nextStageAt, stageOf, type Stage } from '../../shared/evolution'
+import { BOND_STAGES, DUPLICATE_BOND, stageOf, type Stage } from '../../shared/evolution'
 import type { PetState } from '../../shared/pets'
 import { BOSS_BOND_REWARD } from '../../shared/boss'
 import { newId, type Db } from '../db/client'
@@ -92,7 +92,7 @@ export async function petState(db: Db, studentId: string, t: number): Promise<Pe
   const b = current ? (bond.get(current) ?? 0) : 0
   return {
     companion: current
-      ? { characterId: current, bond: b, stage: stages[current], nextAt: stages[current] === 3 ? null : nextStageAt(Math.max(b, 0)), seenStage: (saved.get(current)?.seenStage ?? 1) as Stage }
+      ? { characterId: current, bond: b, stage: stages[current], nextAt: stages[current] === 3 ? null : BOND_STAGES[stages[current]], seenStage: (saved.get(current)?.seenStage ?? 1) as Stage }
       : null,
     stages,
     bossWins: wins,

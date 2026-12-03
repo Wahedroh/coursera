@@ -56,7 +56,7 @@ it('teacher correction lowers bond, not stage', async () => {
   expect((await petState(db(), s, T + 10)).companion?.stage).toBe(2)
   await db().delete(pointEvents).where(eq(pointEvents.id, late))
   const st = await petState(db(), s, T + 20)
-  expect(st.companion).toMatchObject({ bond: 100, stage: 2 })
+  expect(st.companion).toMatchObject({ bond: 100, stage: 2, nextAt: 360 })
 })
 
 it('egg open switches companion span when no pet was chosen', async () => {

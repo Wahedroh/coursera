@@ -22,6 +22,8 @@ import Icon from '../components/Icon'
 import IconCredit from '../components/IconCredit'
 import StudentHomeCards from '../components/StudentHomeCards'
 import StudentMakeupCards from '../components/StudentMakeupCards'
+import PetCard from '../components/PetCard'
+import type { PetState } from '../../shared/pets'
 
 type StudentMe = Extract<Me, { kind: 'student' }>
 
@@ -50,6 +52,7 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
   const [badges, setBadges] = useState<StudentBadge[]>([])
   const [streak, setStreak] = useState<Streak | null>(null)
   const [avatar, setAvatar] = useState<{ nickname: string; config: AvatarConfig; isDefault: boolean; pets: string[] } | null>(null)
+  const [pet, setPet] = useState<PetState | null>(null)
 
   useEffect(() => {
     api<Me>('/api/me')
@@ -62,6 +65,7 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
       .then(setAvatar)
       .catch(() => {})
     loadExp()
+    loadPet()
     // โหลดสตรีค (ระบบให้รางวัลขั้นที่ถึงแล้วตอนนี้) แล้วโหลด EXP ใหม่
     api<Streak>('/api/student/quests/streak')
       .then((s) => {
@@ -76,6 +80,12 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
       .then((fs) => setFeeOwed(fs.reduce((n, f) => n + f.outstanding, 0)))
       .catch(() => {})
   }, [navigate])
+
+  function loadPet() {
+    api<PetState>('/api/student/pet')
+      .then(setPet)
+      .catch(() => {})
+  }
 
   function loadExp() {
     api<{ exp: number; level: number; nextLevelAt: number }>('/api/student/exp')
@@ -114,10 +124,10 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
               </span>
               {/* สัตว์วิเศษคู่ใจยืนข้าง ๆ (กระโดดสลับจังหวะกับตัวละคร) */}
               {(() => {
-                const pet = shownPet(avatar.config, avatar.pets ?? [])
-                return pet ? (
+                const p = shownPet(avatar.config, avatar.pets ?? [])
+                return p ? (
                   <span className="relative mb-1 drop-shadow-[0_3px_0_rgba(0,0,0,0.15)] animate-hop-slow [animation-delay:1.2s]" data-testid="home-pet">
-                    <CharacterArt id={pet} size={6} />
+                    <CharacterArt id={p} size={6} stage={pet?.stages[p] ?? 1} />
                   </span>
                 ) : null
               })()}
@@ -211,6 +221,7 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
         <ReportReadyCard />
         <StudentMakeupCards actionable />
         <StudentHomeCards />
+        <PetCard state={pet} onChanged={loadPet} />
         <WeeklyQuests onClaimed={loadExp} />
         <AppSetupCard />
         <Link to="/me/leave" className="self-center rounded-xl border-2 border-board text-board px-4 py-1.5 text-sm font-bold">
