@@ -90,6 +90,7 @@ test('ครูสร้างงาน → นักเรียนส่ง �
   await teacher.mouse.move(box.x + box.width - 10, box.y + box.height - 10, { steps: 5 })
   await teacher.mouse.up()
   await teacher.getByLabel('คะแนน', { exact: true }).fill('8')
+  await expect(teacher.getByTestId('grade-exp')).toContainText('+20 EXP')
   await teacher.getByLabel('คอมเมนต์').fill('ทำส่วนให้เท่ากันก่อนนะ')
   await teacher.getByRole('button', { name: 'บันทึก & ถัดไป' }).click()
   await expect(teacher.getByText(/บันทึกคะแนนแล้ว/)).toBeVisible()

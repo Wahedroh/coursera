@@ -56,7 +56,7 @@ describe('วงล้อนำโชค', () => {
     const asg = await seedAssignment(classId, { dueAt: Date.now() + 86400_000 })
     await putJson(`/api/student/assignments/${asg}/submission`, { text: 'ตอบ', imageKeys: [], clientRequestId: 'w1' }, c)
     const { ids } = await json(await postJson('/api/teacher/videos', { title: 'v', description: '', url: 'https://youtu.be/dQw4w9WgXcQ', classIds: [classId] }, { cookie: teacher }))
-    await postJson(`/api/student/videos/${ids[0]}/watched`, { watchedSeconds: 80, durationSeconds: 100 }, { cookie: c })
+    await postJson(`/api/student/videos/${ids[0]}/watched`, { watchedSeconds: 95, durationSeconds: 100 }, { cookie: c })
     for (const q of ['attend', 'submit', 'video']) await postJson(`/api/student/quests/${q}/claim`, {}, { cookie: c })
     expect(await json(await getJson('/api/student/quests/wheel', c))).toMatchObject({ canSpin: true })
 

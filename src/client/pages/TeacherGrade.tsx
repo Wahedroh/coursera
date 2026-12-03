@@ -1,4 +1,4 @@
-import { DEFAULT_ASSIGNMENT_EXP, lateExp } from '../../shared/points'
+import { ASSIGNMENT_MIN_RATIO, assignmentExp } from '../../shared/points'
 import { createRef, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
@@ -11,7 +11,7 @@ import Icon from '../components/Icon'
 
 type Detail = {
   submission: { id: string; text: string; imageKeys: string[]; annotatedKeys: string[]; status: string; score: number | null; comment: string; submittedAt: number; imagesPurgedAt: number | null; onPaper: boolean; excusedFrom: number | null }
-  assignment: { id: string; classId: string; title: string; maxScore: number; dueAt: number | null }
+  assignment: { id: string; classId: string; title: string; maxScore: number; dueAt: number | null; expReward: number }
   student: { title: string | null; firstName: string; lastName: string; zipgradeId: string }
   neighbors: { prevId: string | null; nextId: string | null }
 }
@@ -151,7 +151,7 @@ export default function TeacherGrade() {
                 <button type="button" className="rounded-lg border-2 border-board bg-white px-2 py-0.5 text-xs font-bold text-board" onClick={() => void setOnTime(true)}>
                   ✓ นับว่าตรงเวลา
                 </button>
-                <span className="text-xs text-stone-500">เช่น มีเหตุจำเป็น/ครูขยายเวลาให้ · ได้ EXP เต็ม</span>
+                <span className="text-xs text-stone-500">เช่น มีเหตุจำเป็น/ครูขยายเวลาให้ · EXP กลับเป็นแบบส่งตรงเวลา (ตามคะแนน)</span>
               </p>
             )
           )}
@@ -232,7 +232,14 @@ export default function TeacherGrade() {
               บันทึก & ถัดไป
             </Button>
           </div>
-          <p className="text-xs text-stone-500 text-center">บันทึกครั้งแรกนักเรียนได้ EXP อัตโนมัติตามที่ตั้งไว้ในงาน (ค่าตั้งต้น +{DEFAULT_ASSIGNMENT_EXP} ตรงเวลา / +{lateExp(DEFAULT_ASSIGNMENT_EXP)} สาย)</p>
+          <p className="text-xs text-stone-500 text-center" data-testid="grade-exp">
+            {score !== '' && Number(score) >= 0 && Number(score) <= max ? (
+              <>
+                คะแนนนี้นักเรียนได้ <b className="text-board">+{assignmentExp(d.assignment.expReward, Number(score), max, d.assignment.dueAt !== null && d.submission.submittedAt > d.assignment.dueAt)} EXP</b> ·{' '}
+              </>
+            ) : null}
+            EXP ตามสัดส่วนคะแนน (ส่งแล้วได้อย่างน้อย {Math.round(ASSIGNMENT_MIN_RATIO * 100)}%) · ส่งสายได้ครึ่ง · แก้คะแนนแล้ว EXP ปรับตาม
+          </p>
         </div>
       </div>
     </TeacherLayout>

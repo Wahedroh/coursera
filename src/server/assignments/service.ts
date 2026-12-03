@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { type AssignmentInput, type AssignmentSummary, type Gradebook, type StudentAssignment, type StudentStatus, type SubmissionInput } from '../../shared/assignments'
-import { lateExp } from '../../shared/points'
+import { assignmentExp } from '../../shared/points'
 import { notifyResubmitted } from '../teacherNotify/service'
 import { newId, now, type Db } from '../db/client'
 import { assignmentClosed, assignments, classes, notifications, pointEvents, students, submissions } from '../db/schema'
@@ -183,9 +183,13 @@ export async function upsertSubmission(
   if (existing?.clientRequestId === clientRequestId) return a
   if (existing?.status === 'graded') throw apiError('already_graded', 'ครูตรวจแล้ว แก้ไขไม่ได้', 409)
 
-  const status: 'late' | 'submitted' = a.dueAt !== null && p.now > a.dueAt ? 'late' : 'submitted'
+  const pastDue = a.dueAt !== null && p.now > a.dueAt
+  // ครูส่งกลับให้แก้งานที่ส่งตรงเวลา (หรือครูนับว่าตรงเวลา) → ส่งแก้หลังกำหนดยังนับตรงเวลา (ไม่เสีย EXP เพราะแก้ตามที่ครูขอ)
+  const keepOnTime = pastDue && existing?.status === 'returned' && existing.submittedAt <= a.dueAt!
+  const status: 'late' | 'submitted' = pastDue && !keepOnTime ? 'late' : 'submitted'
   // ส่งใหม่ (รวมหลังครูส่งกลับ) = งานชิ้นใหม่: ล้างผลตรวจเดิม ไม่ให้ครูเห็นรูปที่ตรวจไว้รอบก่อน
-  const values = { text, imageKeys, status, submittedAt: p.now, clientRequestId, updatedAt: p.now, annotatedKeys: [], score: null, gradedAt: null, onPaper: false, excusedFrom: null }
+  const timing = keepOnTime ? { submittedAt: a.dueAt!, excusedFrom: p.now } : { submittedAt: p.now, excusedFrom: null }
+  const values = { text, imageKeys, status, ...timing, clientRequestId, updatedAt: p.now, annotatedKeys: [], score: null, gradedAt: null, onPaper: false }
   if (existing) {
     await db.update(submissions).set(values).where(eq(submissions.id, existing.id))
     // ส่งแก้หลังครูส่งกลับ → แจ้งครู
@@ -291,20 +295,21 @@ export async function gradeSubmission(
       .values({
         id: newId(),
         studentId: submission.studentId,
-        delta: late ? lateExp(assignment.expReward) : assignment.expReward,
+        delta: assignmentExp(assignment.expReward, input.score, assignment.maxScore, late),
         reason: `ส่งงาน: ${assignment.title}`,
         source: 'assignment',
         refId: id,
         createdAt: t,
       })
-      .onConflictDoNothing(),
+      // ตรวจใหม่ = EXP ตามคะแนนล่าสุด
+      .onConflictDoUpdate({ target: [pointEvents.source, pointEvents.refId], set: { delta: assignmentExp(assignment.expReward, input.score, assignment.maxScore, late) } }),
   ])
 }
 
 /**
  * ครูแก้ "ส่งสาย" เป็น "นับว่าตรงเวลา" (เช่น มีเหตุจำเป็น) หรือยกเลิกกลับ
  * นับว่าตรงเวลา = เลื่อนเวลาส่งที่ใช้คิดเป็นกำหนดส่ง (ทุกที่ที่คิดตรงเวลา/สายใช้ค่าเดียวกัน) และเก็บเวลาจริงไว้
- * EXP ของงานที่ตรวจแล้วปรับเป็นเต็ม/ครึ่งตาม
+ * EXP ของงานที่ตรวจแล้วคิดใหม่ (ตามคะแนน · เต็ม/ครึ่ง)
  */
 export async function setOnTime(db: Db, id: string, onTime: boolean, t: number): Promise<{ submittedAt: number; excusedFrom: number | null }> {
   const { submission: s, assignment: a } = await getSubmission(db, id)
@@ -325,7 +330,7 @@ export async function setOnTime(db: Db, id: string, onTime: boolean, t: number):
     db.update(submissions).set({ submittedAt, excusedFrom, status, updatedAt: t }).where(eq(submissions.id, id)),
     db
       .update(pointEvents)
-      .set({ delta: onTime ? a.expReward : lateExp(a.expReward) })
+      .set({ delta: assignmentExp(a.expReward, s.score ?? a.maxScore, a.maxScore, !onTime) })
       .where(and(eq(pointEvents.source, 'assignment'), eq(pointEvents.refId, id))),
   ])
   return { submittedAt, excusedFrom }
@@ -370,8 +375,8 @@ export async function recordPaper(db: Db, assignmentId: string, studentId: strin
   if (input.score !== null) {
     await db
       .insert(pointEvents)
-      .values({ id: newId(), studentId, delta: late ? lateExp(a.expReward) : a.expReward, reason: `ส่งงาน: ${a.title}`, source: 'assignment', refId: id, createdAt: t })
-      .onConflictDoNothing()
+      .values({ id: newId(), studentId, delta: assignmentExp(a.expReward, input.score, a.maxScore, late), reason: `ส่งงาน: ${a.title}`, source: 'assignment', refId: id, createdAt: t })
+      .onConflictDoUpdate({ target: [pointEvents.source, pointEvents.refId], set: { delta: assignmentExp(a.expReward, input.score, a.maxScore, late) } })
   }
   return { submissionId: id }
 }

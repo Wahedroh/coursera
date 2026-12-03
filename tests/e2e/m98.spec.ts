@@ -51,7 +51,7 @@ test('ครูเพิ่มคำถามท้ายคลิป · นั�
   const s = await studentPage(browser)
   await s.goto('/me/videos')
   await s.getByText('คลิปมีคำถาม').click()
-  await expect(s.getByTestId('watch-reward')).toContainText('ดูถึง 70% + ตอบ 2 ข้อ รับ +5 EXP')
+  await expect(s.getByTestId('watch-reward')).toContainText('ดูถึง 90% + ตอบ 2 ข้อ รับ +5 EXP')
 
   // นักเรียนส่งคำตอบ (ถูก 1 ข้อ) → ครูเห็นผลรายคนและสรุปรายข้อ
   const videoId = new URL(s.url()).pathname.split('/').pop()!

@@ -105,7 +105,7 @@ it('ความคืบหน้าการดูคลิป: เก็บ�
 
   expect(await json(await progress(c1, 60))).toEqual({ percent: 30 })
   expect(await json(await progress(c1, 20))).toEqual({ percent: 30 }) // ดูรอบใหม่น้อยกว่า: เก็บค่าสูงสุด
-  expect(await json(await progress(c1, 150))).toEqual({ percent: 75 })
+  expect(await json(await progress(c1, 180))).toEqual({ percent: 90 })
   await progress(c2, 30)
   expect((await progress(c2, -1)).status).toBe(400)
   // นักเรียนห้องอื่นบันทึกไม่ได้
@@ -116,7 +116,7 @@ it('ความคืบหน้าการดูคลิป: เก็บ�
   expect(list[0].views).toEqual({ started: 2, done: 1, total: 3 })
   let v = await json(await getJson(`/api/teacher/videos/${id}/viewers`, cookie))
   expect(v.viewers.map((x: { name: string; percent: number | null }) => [x.name.split(' ')[0], x.percent])).toEqual([
-    ['หนึ่ง', 75],
+    ['หนึ่ง', 90],
     ['สอง', 15],
     ['สาม', null],
   ])
@@ -128,7 +128,7 @@ it('ความคืบหน้าการดูคลิป: เก็บ�
   v = await json(await getJson(`/api/teacher/videos/${id}/viewers`, cookie))
   expect(v.viewers.map((x: { name: string; percent: number | null; rewarded: boolean }) => [x.name.split(' ')[0], x.percent, x.rewarded])).toEqual([
     ['สอง', 95, true],
-    ['หนึ่ง', 75, false],
+    ['หนึ่ง', 90, false],
     ['สาม', null, true],
   ])
   list = await json(await getJson(`/api/teacher/classes/${classId}/videos`, cookie))

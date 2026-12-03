@@ -43,7 +43,7 @@ it('ครูแก้ส่งสาย → นับว่าตรงเว�
 
 it('งานที่ตรวจแล้ว: EXP ปรับเต็ม ↔ ครึ่ง ตามที่ครูแก้', async () => {
   const { teacher, sc, id } = await lateSubmission()
-  await postJson(`/api/teacher/submissions/${id}/grade`, { score: 8, comment: '', annotatedKeys: [] }, { cookie: teacher })
+  await postJson(`/api/teacher/submissions/${id}/grade`, { score: 10, comment: '', annotatedKeys: [] }, { cookie: teacher })
   const exp = async () => (await json(await getJson('/api/student/exp', sc))).exp
   expect(await exp()).toBe(15)
   await onTime(id, true, teacher)

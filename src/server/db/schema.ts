@@ -132,7 +132,7 @@ export const pointEvents = sqliteTable(
       .references(() => students.id),
     delta: integer('delta').notNull(),
     reason: text('reason').notNull(),
-    source: text('source', { enum: ['manual', 'assignment', 'attendance', 'live', 'video', 'quest', 'streak', 'wheel'] }).notNull(),
+    source: text('source', { enum: ['manual', 'assignment', 'attendance', 'live', 'video', 'quest', 'streak', 'wheel', 'exam'] }).notNull(),
     refId: text('ref_id'),
     createdAt: integer('created_at').notNull(),
   },
