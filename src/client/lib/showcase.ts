@@ -91,12 +91,13 @@ export async function drawShowcase(d: ShowcaseData): Promise<Blob> {
   }
   if (pet && d.pet) {
     const rows = characterRows(pet, d.pet.stage)
-    drawRows(g, rows, pet.palette, 790, floor, Math.floor(440 / Math.max(rows.length, rows[0].length)))
+    // ขนาดช่องคงที่ → ร่างที่โตกว่าดูตัวใหญ่กว่าจริง (ร่างแรก ~260px · ร่างสมบูรณ์ ~430px)
+    drawRows(g, rows, pet.palette, 790, floor, 26)
   }
 
   // กล่องข้อมูล
   g.fillStyle = 'rgba(255,255,255,0.92)'
-  roundRect(g, 80, 1140, SHOWCASE_W - 160, 600, 48)
+  roundRect(g, 80, 1140, SHOWCASE_W - 160, d.badges.length ? 520 : 400, 48)
   g.fillStyle = '#1f2937'
   g.font = `800 50px ${FONT}`
   g.fillText(pet && d.pet ? `${pet.name} · ${STAGE_LABEL[d.pet.stage]}` : 'ยังไม่มีคู่หู', SHOWCASE_W / 2, 1240)
@@ -108,12 +109,18 @@ export async function drawShowcase(d: ShowcaseData): Promise<Blob> {
   g.font = `700 40px ${FONT}`
   g.fillStyle = '#1f2937'
   g.fillText(`🐾 สะสม ${d.collected} ตัว   ⚔️ ล้มบอส ${d.bossWins} ครั้ง`, SHOWCASE_W / 2, 1390)
-  g.font = `400 72px ${FONT}`
   const icons = d.badges.slice(0, 8).map((x) => x.icon)
-  g.fillText(icons.length ? icons.join(' ') : '—', SHOWCASE_W / 2, 1520)
-  g.font = `600 32px ${FONT}`
-  g.fillStyle = '#6b7280'
-  g.fillText(icons.length ? `เหรียญตรา ${d.badges.length} เหรียญ` : 'ยังไม่มีเหรียญตรา', SHOWCASE_W / 2, 1580)
+  if (icons.length) {
+    g.font = `400 72px ${FONT}`
+    g.fillText(icons.join(' '), SHOWCASE_W / 2, 1510)
+    g.font = `600 32px ${FONT}`
+    g.fillStyle = '#6b7280'
+    g.fillText(`เหรียญตรา ${d.badges.length} เหรียญ`, SHOWCASE_W / 2, 1585)
+  } else {
+    g.font = `600 32px ${FONT}`
+    g.fillStyle = '#6b7280'
+    g.fillText('สะสมเหรียญตราได้จากการมาเรียนและส่งงาน', SHOWCASE_W / 2, 1470)
+  }
 
   g.fillStyle = '#ffffff'
   g.font = `800 40px ${FONT}`
