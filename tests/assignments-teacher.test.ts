@@ -77,13 +77,13 @@ it('ยืนยันลบ (force) → ลบงานพร้อมงาน
   const gb = await json(await getJson(`/api/teacher/classes/${classId}/gradebook`, cookie))
   const cells = gb.students[0].cells
   for (const a of [a1, a2]) await postJson(`/api/teacher/submissions/${cells[a].submissionId}/grade`, { score: 8, comment: '', annotatedKeys: [] }, { cookie })
-  expect((await json(await getJson('/api/student/exp', sc))).exp).toBe(60)
+  expect((await json(await getJson('/api/student/exp', sc))).exp).toBe(48) // 8/10 × 30 = 24 ต่องาน
 
   expect((await del(`/api/teacher/assignments/${a1}`, cookie)).status).toBe(409)
   expect(await json(await del(`/api/teacher/assignments/${a1}?force=1`, cookie))).toEqual({ removedSubmissions: 1 })
   expect((await getJson(`/api/teacher/assignments/${a1}`, cookie)).status).toBe(404)
   expect((await db().select().from(submissions)).map((x) => x.assignmentId)).toEqual([a2])
-  expect((await json(await getJson('/api/student/exp', sc))).exp).toBe(30)
+  expect((await json(await getJson('/api/student/exp', sc))).exp).toBe(24)
   expect(await env.BUCKET.get(key)).toBeNull()
   expect((await json(await getJson('/api/student/assignments', sc))).map((x: { title: string }) => x.title)).toEqual(['เก็บไว้'])
 })

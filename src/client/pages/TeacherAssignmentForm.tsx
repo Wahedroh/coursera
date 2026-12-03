@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiClientError } from '../api'
 import type { SubmitMode } from '../../shared/assignments'
-import { DEFAULT_ASSIGNMENT_EXP, lateExp } from '../../shared/points'
+import { ASSIGNMENT_MIN_RATIO, DEFAULT_ASSIGNMENT_EXP, lateExp } from '../../shared/points'
 import { epochToLocal, localToEpoch } from '../lib/format'
 import PublishPicker, { PUBLISH_NOW, publishBody, publishValid, type PublishValue } from '../components/PublishPicker'
 import CopyButton from '../components/CopyDialog'
@@ -166,7 +166,7 @@ export default function TeacherAssignmentForm() {
           <label className="text-sm font-semibold">
             ⭐ EXP เมื่อส่งตรงเวลา <span className="font-normal text-stone-500">(ตั้งให้อัตโนมัติ {DEFAULT_ASSIGNMENT_EXP} · แก้ได้)</span>
             <input type="number" min={0} max={200} step={1} required className={input} value={expReward} onChange={(e) => setExpReward(e.target.value)} aria-label="EXP เมื่อส่งตรงเวลา" />
-            <span className="block text-xs font-normal text-stone-500">ส่งสายได้ {lateExp(Number(expReward) || 0)} EXP · นักเรียนได้ตอนครูให้คะแนน · งานใหญ่ให้มากขึ้นได้ งานเล็กลดลงได้</span>
+            <span className="block text-xs font-normal text-stone-500">ได้เต็มเมื่อคะแนนเต็ม · ได้ตามสัดส่วนคะแนน (ส่งแล้วได้อย่างน้อย {Math.round(ASSIGNMENT_MIN_RATIO * 100)}%) · ส่งสายได้ครึ่ง (เต็ม {lateExp(Number(expReward) || 0)}) · นักเรียนได้ตอนครูให้คะแนน</span>
           </label>
         </Card>
         <Card className="p-4 flex flex-col gap-2">

@@ -51,7 +51,8 @@ it('EXP ของงานตั้งอัตโนมัติ 25 · คร�
   const gb = await json(await getJson(`/api/teacher/classes/${classId}/gradebook`, cookie))
   const sub = gb.students[0].cells[big].submissionId
   await postJson(`/api/teacher/submissions/${sub}/grade`, { score: 9, comment: '', annotatedKeys: [] }, { cookie })
-  expect((await json(await getJson('/api/student/exp', ca))).exp).toBe(25)
+  // สาย · 9/10 → 50 × 0.9 × ½ = 22.5 → 23
+  expect((await json(await getJson('/api/student/exp', ca))).exp).toBe(23)
   expect((await postJson('/api/teacher/assignments', { ...base, title: 'เกิน', dueAt: null, expReward: 500 }, { cookie })).status).toBe(400)
 })
 
@@ -99,4 +100,29 @@ describe('EXP ตามความตั้งใจ', () => {
     expect(VIDEO_WATCH_RATIO).toBe(0.9)
     expect(EXP_SOURCE_LABEL.exam).toBe('สอบ')
   })
+})
+
+it('งาน: EXP ตามคะแนน · ตรวจใหม่/สลับตรงเวลา EXP ปรับตาม · ส่งกระดาษ 0 คะแนนได้ขั้นต่ำ', async () => {
+  const cookie = await loginTeacher()
+  const { classId } = await seedClass(db())
+  const a = await seedStudent(db(), classId)
+  const b = await seedStudent(db(), classId)
+  const ca = await studentCookie(a.id)
+  const cb = await studentCookie(b.id)
+  const base = { instructions: '', attachmentKeys: [], maxScore: 10, submitMode: 'text', classIds: [classId], expReward: 25 }
+  const id = (await json(await postJson('/api/teacher/assignments', { ...base, title: 'สาย', dueAt: Date.now() - 1000 }, { cookie }))).ids[0]
+  await putJson(`/api/student/assignments/${id}/submission`, { text: 'ส่ง', imageKeys: [], clientRequestId: 'x' }, ca)
+  const gb = await json(await getJson(`/api/teacher/classes/${classId}/gradebook`, cookie))
+  const sub = gb.students.find((x: { cells: Record<string, { submissionId?: string }> }) => x.cells[id]?.submissionId).cells[id].submissionId
+  const exp = async (c: string) => (await json(await getJson('/api/student/exp', c))).exp
+  await postJson(`/api/teacher/submissions/${sub}/grade`, { score: 6, comment: '', annotatedKeys: [] }, { cookie })
+  expect(await exp(ca)).toBe(8) // 25 × 0.6 × ½ = 7.5
+  await postJson(`/api/teacher/submissions/${sub}/grade`, { score: 10, comment: '', annotatedKeys: [] }, { cookie })
+  expect(await exp(ca)).toBe(13)
+  expect((await putJson(`/api/teacher/submissions/${sub}/on-time`, { onTime: true }, cookie)).status).toBe(200)
+  expect(await exp(ca)).toBe(25)
+  await putJson(`/api/teacher/assignments/${id}/paper/${b.id}`, { score: 0, late: false, comment: '' }, cookie)
+  expect(await exp(cb)).toBe(5)
+  await putJson(`/api/teacher/assignments/${id}/paper/${b.id}`, { score: 10, late: false, comment: '' }, cookie)
+  expect(await exp(cb)).toBe(25)
 })
