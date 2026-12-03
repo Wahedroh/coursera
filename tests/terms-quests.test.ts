@@ -157,7 +157,7 @@ describe('ภารกิจประจำสัปดาห์', () => {
     await putJson(`/api/student/assignments/${asg}/submission`, { text: 'ตอบ', imageKeys: [], clientRequestId: 'q1' }, sa)
     // ทบทวนคลิป 1 คลิป
     const { ids } = await json(await postJson('/api/teacher/videos', { ...VIDEO, classIds: [classId] }, { cookie: teacher }))
-    await postJson(`/api/student/videos/${ids[0]}/watched`, { watchedSeconds: 70, durationSeconds: 100 }, { cookie: sa })
+    await postJson(`/api/student/videos/${ids[0]}/watched`, { watchedSeconds: 90, durationSeconds: 100 }, { cookie: sa })
 
     const q1 = await json(await getJson('/api/student/quests', sa))
     expect(q1.quests.map((q: { progress: number; need: number }) => q.progress === q.need)).toEqual([true, true, true])
@@ -195,7 +195,7 @@ describe('คำถามท้ายคลิป', () => {
     expect(v.quiz).toEqual(QUIZ.map(({ q, choices }) => ({ q, choices })))
     expect(JSON.stringify(v)).not.toContain('answer')
 
-    const watch = (answers: number[]) => postJson(`/api/student/videos/${ids[0]}/watched`, { watchedSeconds: 80, durationSeconds: 100, answers }, { cookie: sa })
+    const watch = (answers: number[]) => postJson(`/api/student/videos/${ids[0]}/watched`, { watchedSeconds: 95, durationSeconds: 100, answers }, { cookie: sa })
     expect(await json(await watch([1, 0]))).toEqual({ awarded: false, exp: 5, correct: 1, total: 2 })
     expect(await json(await watch([]))).toMatchObject({ awarded: false, correct: 0 })
     expect((await json(await getJson('/api/student/exp', sa))).exp).toBe(0)

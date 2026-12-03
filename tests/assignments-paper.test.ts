@@ -26,18 +26,18 @@ it('ครูบันทึกส่งกระดาษพร้อมคะ�
   const ca = await studentCookie(a.id)
   const mine = await json(await getJson(`/api/student/assignments/${asg}`, ca))
   expect(mine).toEqual(expect.objectContaining({ status: 'graded', submission: expect.objectContaining({ score: 8, onPaper: true, comment: 'เรียบร้อยดี' }) }))
-  expect(await exp(ca)).toBe(25)
-  // แก้คะแนนซ้ำ ไม่ได้ EXP เพิ่ม
+  expect(await exp(ca)).toBe(20) // 8/10 ของ 25
+  // แก้คะแนน: EXP ตามคะแนนใหม่ (ไม่ได้ซ้ำ)
   await putJson(`/api/teacher/assignments/${asg}/paper/${a.id}`, { score: 9, late: false, comment: '' }, cookie)
   expect((await cell(classId, a.id, asg, cookie)).score).toBe(9)
-  expect(await exp(ca)).toBe(25)
+  expect(await exp(ca)).toBe(23)
 })
 
 it('ส่งกระดาษแบบยังไม่ให้คะแนน → รอตรวจ (ส่งช้า) แล้วตรวจทีหลังได้ · ยกเลิกได้ และหัก EXP คืน', async () => {
   const { cookie, classId, a, asg } = await setup(Date.now() - 3600_000)
   const { submissionId } = await json(await putJson(`/api/teacher/assignments/${asg}/paper/${a.id}`, { score: null, late: true, comment: '' }, cookie))
   expect(await cell(classId, a.id, asg, cookie)).toEqual(expect.objectContaining({ status: 'late', score: null, onPaper: true }))
-  expect((await postJson(`/api/teacher/submissions/${submissionId}/grade`, { score: 6, comment: '', annotatedKeys: [] }, { cookie })).status).toBe(200)
+  expect((await postJson(`/api/teacher/submissions/${submissionId}/grade`, { score: 10, comment: '', annotatedKeys: [] }, { cookie })).status).toBe(200)
   const ca = await studentCookie(a.id)
   expect(await exp(ca)).toBe(13)
   expect((await del(`/api/teacher/submissions/${submissionId}/paper`, cookie)).status).toBe(200)
