@@ -1,6 +1,6 @@
 import { eq, inArray } from 'drizzle-orm'
 import type { Db } from '../db/client'
-import { announcementReads, attendanceRecords, eggs, feeCharges, pointEvents, scores, sessions, studentAvatars, students, submissions, notifications, pushSubscriptions, cardAnswers, studentNotes, videoProgress, assignmentClosed, leaveRequests, remedials, makeupExams, makeupEvents, makeupPhotos } from '../db/schema'
+import { announcementReads, attendanceRecords, eggs, feeCharges, pointEvents, scores, sessions, studentAvatars, students, submissions, notifications, pushSubscriptions, cardAnswers, studentNotes, videoProgress, assignmentClosed, leaveRequests, remedials, makeupExams, makeupEvents, makeupPhotos, petSpans, petStages, bossClaims } from '../db/schema'
 import { apiError } from '../http'
 import { removeFiles } from '../storage/service'
 
@@ -34,6 +34,9 @@ export async function deleteStudent(db: Db, bucket: R2Bucket, id: string): Promi
     db.delete(remedials).where(eq(remedials.studentId, id)),
     ...(mks.length ? [db.delete(makeupEvents).where(inArray(makeupEvents.examId, mks.map((m) => m.id))), db.delete(makeupPhotos).where(inArray(makeupPhotos.examId, mks.map((m) => m.id)))] : []),
     db.delete(makeupExams).where(eq(makeupExams.studentId, id)),
+    db.delete(petSpans).where(eq(petSpans.studentId, id)),
+    db.delete(petStages).where(eq(petStages.studentId, id)),
+    db.delete(bossClaims).where(eq(bossClaims.studentId, id)),
     db.delete(students).where(eq(students.id, id)),
   ])
   // รูปงานที่ส่ง/รูปที่ครูเขียนทับ — ลบหลังลบข้อมูลแล้ว (ถ้าพลาด "ลบไฟล์ค้าง" จะเก็บให้ภายหลัง)

@@ -7,7 +7,7 @@ import { del, getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass
 
 const db = () => getDb(env)
 beforeEach(resetDb)
-const TABLES = ['sessions', 'submissions', 'point_events', 'attendance_records', 'scores', 'fee_charges', 'student_avatars', 'announcement_reads']
+const TABLES = ['sessions', 'submissions', 'point_events', 'attendance_records', 'scores', 'fee_charges', 'student_avatars', 'announcement_reads', 'pet_spans', 'pet_stages', 'boss_claims']
 
 it('ลบนักเรียนถาวร: ข้อมูลทุกตารางและรูปงานของคนนั้นหาย คนอื่นไม่กระทบ', async () => {
   const cookie = await loginTeacher()

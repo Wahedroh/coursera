@@ -309,6 +309,13 @@
       "when": 1795774644790,
       "tag": "0043_improvement_bonus",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1796268157131,
+      "tag": "0044_pet_evolution_boss",
+      "breakpoints": true
     }
   ]
 }
