@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { getDb } from '../src/server/db/client'
 import { rollCharacter } from '../src/server/points/service'
 import { CHARACTERS } from '../src/shared/characters'
+import { assignmentExp, examExp, EXP_SOURCE_LABEL, VIDEO_WATCH_RATIO } from '../src/shared/points'
 import { getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass, seedStudent, studentCookie } from './helpers'
 
 const db = () => getDb(env)
@@ -54,7 +55,7 @@ it('EXP ของงานตั้งอัตโนมัติ 25 · คร�
   expect((await postJson('/api/teacher/assignments', { ...base, title: 'เกิน', dueAt: null, expReward: 500 }, { cookie })).status).toBe(400)
 })
 
-it('ทบทวนคลิปถึง 70% ได้ +5 EXP คลิปละครั้ง · ดูไม่ถึงไม่ได้ · ห้องอื่นไม่ได้', async () => {
+it('ทบทวนคลิปถึง 90% ได้ +5 EXP คลิปละครั้ง · ดูไม่ถึงไม่ได้ · ห้องอื่นไม่ได้', async () => {
   const cookie = await loginTeacher()
   const { classId } = await seedClass(db())
   const other = (await seedClass(db())).classId
@@ -64,12 +65,38 @@ it('ทบทวนคลิปถึง 70% ได้ +5 EXP คลิปละ
   const { ids } = await json(await postJson('/api/teacher/videos', { title: 'ทบทวนบท 1', description: '', url: 'https://youtu.be/dQw4w9WgXcQ', classIds: [classId] }, { cookie }))
   const v = ids[0]
   expect((await json(await getJson('/api/student/videos', ca)))[0].rewarded).toBe(false)
-  expect((await postJson(`/api/student/videos/${v}/watched`, { watchedSeconds: 60, durationSeconds: 100 }, { cookie: ca })).status).toBe(400)
-  expect(await json(await postJson(`/api/student/videos/${v}/watched`, { watchedSeconds: 70, durationSeconds: 100 }, { cookie: ca }))).toEqual({ awarded: true, exp: 5 })
+  expect((await postJson(`/api/student/videos/${v}/watched`, { watchedSeconds: 85, durationSeconds: 100 }, { cookie: ca })).status).toBe(400)
+  expect(await json(await postJson(`/api/student/videos/${v}/watched`, { watchedSeconds: 90, durationSeconds: 100 }, { cookie: ca }))).toEqual({ awarded: true, exp: 5 })
   expect(await json(await postJson(`/api/student/videos/${v}/watched`, { watchedSeconds: 100, durationSeconds: 100 }, { cookie: ca }))).toEqual({ awarded: false, exp: 5 })
   expect((await json(await getJson('/api/student/exp', ca))).exp).toBe(5)
   expect((await json(await getJson(`/api/student/videos/${v}`, ca))).rewarded).toBe(true)
   expect((await postJson(`/api/student/videos/${v}/watched`, { watchedSeconds: 100, durationSeconds: 100 }, { cookie: cb })).status).toBe(404)
   const hist = (await json(await getJson('/api/student/progress', ca))).history
   expect(hist[0]).toMatchObject({ delta: 5, reason: 'ทบทวนคลิป: ทบทวนบท 1' })
+})
+
+describe('EXP ตามความตั้งใจ', () => {
+  it('งาน: EXP ตามสัดส่วนคะแนน ขั้นต่ำ 20% · สายได้ครึ่ง', () => {
+    expect(assignmentExp(25, 10, 10, false)).toBe(25)
+    expect(assignmentExp(25, 6, 10, false)).toBe(15)
+    expect(assignmentExp(25, 0, 10, false)).toBe(5)
+    expect(assignmentExp(25, 10, 10, true)).toBe(13)
+    expect(assignmentExp(25, 0, 10, true)).toBe(3)
+    expect(assignmentExp(25, 3, 0, false)).toBe(25)
+  })
+  it('สอบ: สอบย่อย 10/5 · กลาง/ปลายภาค 20/10 · หมวดอื่น 0', () => {
+    expect(examExp('quiz', 8, 10)).toBe(10)
+    expect(examExp('quiz', 7.9, 10)).toBe(5)
+    expect(examExp('quiz', 5, 10)).toBe(5)
+    expect(examExp('quiz', 4.9, 10)).toBe(0)
+    expect(examExp('final', 16, 20)).toBe(20)
+    expect(examExp('midterm', 10, 20)).toBe(10)
+    expect(examExp('other', 10, 10)).toBe(0)
+    expect(examExp('quiz', null, 10)).toBe(0)
+    expect(examExp('quiz', 5, 0)).toBe(0)
+  })
+  it('คลิปต้องดู 90% · มีที่มา EXP "สอบ"', () => {
+    expect(VIDEO_WATCH_RATIO).toBe(0.9)
+    expect(EXP_SOURCE_LABEL.exam).toBe('สอบ')
+  })
 })

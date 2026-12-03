@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { fileUrl, uploadImage } from '../lib/upload'
 import { resizeImage } from '../lib/image'
 import { MAX_VIDEO_QUESTIONS, type VideoQuestion } from '../../shared/videos'
+import { VIDEO_WATCH_RATIO } from '../../shared/points'
 import Icon from './Icon'
 
 const input = 'w-full border-2 border-line rounded-xl px-3 py-1.5 bg-white text-sm'
@@ -20,7 +21,7 @@ export default function VideoQuestionsEditor({
   allowTimer = false,
   allowFree = false,
   noAnswer = false,
-  hint = 'ถ้ามีคำถาม นักเรียนต้องดูถึง 70% และตอบถูกทุกข้อจึงได้ EXP (ตอบผิดลองใหม่ได้ ระบบไม่บอกว่าข้อไหนผิด)',
+  hint = `ถ้ามีคำถาม นักเรียนต้องดูถึง ${Math.round(VIDEO_WATCH_RATIO * 100)}% และตอบถูกทุกข้อจึงได้ EXP (ตอบผิดลองใหม่ได้ ระบบไม่บอกว่าข้อไหนผิด)`,
 }: {
   value: Q[]
   onChange: (v: Q[]) => void
