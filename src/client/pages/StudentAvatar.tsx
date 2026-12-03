@@ -6,6 +6,7 @@ import { characterById } from '../../shared/characters'
 import { DEFAULT_AVATAR, OUTFIT_COLORS, OUTFIT_COLOR_NAMES, HAIR_COLORS, HAIR_LABEL, HAIR_STYLES, HAND_IDS, HAND_ITEMS, HEADWEAR, HEADWEAR_COLORS, HEADWEAR_LABEL, isSpecialJob, JOB_IDS, JOBS, OFFHAND_IDS, OFFHAND_ITEMS, SKINS, SPECIAL_JOBS, shownPet, type AvatarConfig } from '../../shared/avatar'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import type { PetState } from '../../shared/pets'
+import ShowcaseButton from '../components/ShowcaseButton'
 
 const pick = <T,>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)]
 
@@ -118,6 +119,7 @@ export default function StudentAvatar() {
             </div>
             <span className="font-bold text-lg min-h-7">{nickname.trim()}</span>
           </div>
+          <ShowcaseButton config={cfg} nickname={nickname} pets={pets} />
           <label className="font-bold flex flex-col gap-2">
             ชื่อในเกม
             <input
