@@ -34,7 +34,8 @@ const SHAPES = {
   bear: ['.kk....kk.', 'kbbk..kbbk', 'kbbkkkkbbk', '.kbbbbbbk.', 'kbbkbbkbbk', 'kbbbbbbbbk', 'kbcckkccbk', 'kbbccccbbk', '.kbbbbbbk.', '..kkkkkk..'],
 } as const
 
-export type Character = { id: string; name: string; rarity: Rarity; shape: keyof typeof SHAPES; palette: Record<string, string>; season: number }
+export type Shape = keyof typeof SHAPES
+export type Character = { id: string; name: string; rarity: Rarity; shape: Shape; palette: Record<string, string>; season: number }
 
 const p = (k: string, b: string, extra: Partial<Record<'w' | 'y' | 'c' | 'p', string>> = {}) => ({ k, b, w: '#ffffff', y: '#F2B544', c: '#CFE8D9', p: '#F7B5C0', ...extra })
 

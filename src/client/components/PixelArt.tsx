@@ -1,6 +1,7 @@
 import { avatarBounds, avatarPixels, DEFAULT_AVATAR, HAND_ITEMS, OFFHAND_ITEMS, type AvatarConfig, type HandItem, type OffhandItem } from '../../shared/avatar'
 import { eggItemById, itemKey } from '../../shared/eggItems'
-import { characterById, shapeRows } from '../../shared/characters'
+import { characterById } from '../../shared/characters'
+import { characterRows, STAGE_LABEL, type Stage } from '../../shared/evolution'
 
 const EGG = ['...kkkk...', '..kwwwwk..', '.kwwbwwwk.', '.kwwwwbwk.', 'kwbwwwwwwk', 'kwwwwbwwwk', 'kwwbwwwwwk', 'kwwwwwwbwk', '.kwwwwwwk.', '..kkkkkk..']
 const EGG_PAL: Record<string, string> = { k: '#8a5b00', w: '#FFF8E7', b: '#7EC8E3' }
@@ -16,10 +17,11 @@ function Pixels({ rows, pal, size, label }: { rows: readonly string[]; pal: Reco
   )
 }
 
-export function CharacterArt({ id, size = 5 }: { id: string; size?: number }) {
+/** stage 2–3 = ร่างวิวัฒนาการ (ภาพใหญ่ขึ้นเอง ขนาด px ต่อช่องเท่าเดิม) */
+export function CharacterArt({ id, size = 5, stage = 1 }: { id: string; size?: number; stage?: Stage }) {
   const c = characterById(id)
   if (!c) return null
-  return <Pixels rows={shapeRows(c)} pal={c.palette} size={size} label={c.name} />
+  return <Pixels rows={characterRows(c, stage)} pal={c.palette} size={size} label={stage === 1 ? c.name : `${c.name} ${STAGE_LABEL[stage]}`} />
 }
 
 export function EggArt({ size = 6 }: { size?: number }) {
