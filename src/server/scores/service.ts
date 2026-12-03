@@ -6,6 +6,7 @@ import { newId, now, type Db } from '../db/client'
 import { classes, examSets, scoreItems, scores, students } from '../db/schema'
 import { apiError } from '../http'
 import { termWindow } from '../terms/service'
+import { syncExamExp } from './examExp'
 import type { TermWindow } from '../../shared/terms'
 
 /** รายการคะแนนของเทอม = รายการที่สร้างในช่วงเทอมนั้น */
@@ -107,11 +108,13 @@ export async function updateScoreItem(db: Db, id: string, input: ScoreItemInput)
     .run()
   if (r.meta.changes === 0) throw apiError('scores_exceed_max', 'มีคะแนนที่กรอกแล้วเกินคะแนนเต็มใหม่ กรุณาแก้คะแนนก่อน', 409)
   await recomputeBonus(db, id)
+  await syncExamExp(db, id)
 }
 
 export async function setPublished(db: Db, id: string, published: boolean): Promise<void> {
   await getItem(db, id)
   await db.update(scoreItems).set({ published, updatedAt: now() }).where(eq(scoreItems.id, id))
+  await syncExamExp(db, id)
 }
 
 export async function deleteScoreItem(db: Db, id: string): Promise<void> {
@@ -122,6 +125,7 @@ export async function deleteScoreItem(db: Db, id: string): Promise<void> {
   await db.run(sql`DELETE FROM makeup_photos WHERE exam_id IN (SELECT id FROM makeup_exams WHERE score_item_id = ${id})`)
   await db.run(sql`DELETE FROM makeup_exams WHERE score_item_id = ${id}`)
   await db.batch([db.delete(scores).where(eq(scores.itemId, id)), db.delete(scoreItems).where(eq(scoreItems.id, id))])
+  await syncExamExp(db, id)
 }
 
 export async function saveScore(db: Db, itemId: string, studentId: string, input: ScoreInput, t: number): Promise<void> {
@@ -147,6 +151,7 @@ export async function saveScore(db: Db, itemId: string, studentId: string, input
     SELECT id FROM score_items WHERE class_id = ${item.classId} AND improvement_bonus = 1 AND id != ${item.id}
       AND (taken_on > ${item.takenOn} OR (taken_on = ${item.takenOn} AND created_at > ${item.createdAt})) ORDER BY taken_on LIMIT 5`)
   for (const l of later) await recomputeBonus(db, l.id, [studentId])
+  for (const x of [item, ...later]) await syncExamExp(db, x.id, [studentId], t)
 }
 
 export async function scoresForStudent(db: Db, studentId: string, classId: string): Promise<StudentScore[]> {
@@ -240,6 +245,7 @@ export async function importScores(db: Db, itemId: string, input: ScoreImportInp
     await db.batch(stmts as [(typeof stmts)[number], ...(typeof stmts)[number][]])
   }
   if (item.improvementBonus) await recomputeBonus(db, itemId)
+  await syncExamExp(db, itemId, undefined, t)
   return result
 }
 
@@ -299,4 +305,5 @@ export async function setImprovementBonus(db: Db, itemId: string, enabled: boole
   if (enabled && item.category === 'other') throw apiError('bonus_not_allowed', 'โบนัสพัฒนาการใช้ได้กับรายการสอบเท่านั้น', 400)
   await db.update(scoreItems).set({ improvementBonus: enabled, updatedAt: now() }).where(eq(scoreItems.id, itemId))
   await recomputeBonus(db, itemId)
+  await syncExamExp(db, itemId)
 }

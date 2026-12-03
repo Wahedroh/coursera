@@ -8,6 +8,7 @@ import ZipgradeImport from '../components/ZipgradeImport'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
+import { EXAM_EXP } from '../../shared/points'
 
 type RowState = 'idle' | 'saving' | 'saved' | 'invalid' | 'error'
 /** score/absent/note = ค่าที่บันทึกในเซิร์ฟเวอร์แล้ว; text/noteText/absentDraft = ค่าบนหน้าจอ */
@@ -221,6 +222,11 @@ export default function TeacherScoreEntry() {
             {CATEGORY_LABEL[it.category]} · {formatDate(it.takenOn)} · คะแนนเต็ม {it.maxScore} · {it.makeupDays > 0 ? `สอบย้อนหลังได้ ${it.makeupDays} วัน` : 'ไม่เปิดสอบย้อนหลัง'}
             {it.makeupDays > 0 && it.examSetId && sets && ` · ชุด: ${sets.find((s) => s.id === it.examSetId)?.title ?? '—'}`}
           </p>
+          {it.category !== 'other' && (
+            <p className="text-xs text-stone-500" data-testid="exam-exp-hint">
+              📝 เผยแพร่แล้วนักเรียนได้ EXP: ได้ 80% ขึ้นไป +{EXAM_EXP[it.category][0]} · 50–79% +{EXAM_EXP[it.category][1]}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2 items-center">
           {it.published ? <Chip tone="green">นักเรียนเห็นแล้ว</Chip> : <Chip>นักเรียนยังไม่เห็น</Chip>}
