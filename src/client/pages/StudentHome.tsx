@@ -23,6 +23,7 @@ import IconCredit from '../components/IconCredit'
 import StudentHomeCards from '../components/StudentHomeCards'
 import StudentMakeupCards from '../components/StudentMakeupCards'
 import PetCard from '../components/PetCard'
+import { StudentBossCard } from '../components/BossCard'
 import type { PetState } from '../../shared/pets'
 
 type StudentMe = Extract<Me, { kind: 'student' }>
@@ -221,6 +222,7 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
         <ReportReadyCard />
         <StudentMakeupCards actionable />
         <StudentHomeCards />
+        <StudentBossCard onClaimed={loadPet} />
         <PetCard state={pet} onChanged={loadPet} />
         <WeeklyQuests onClaimed={loadExp} />
         <AppSetupCard />
