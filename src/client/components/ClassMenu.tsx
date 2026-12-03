@@ -33,8 +33,9 @@ export const CLASS_MENU: MenuEntry[] = [
   { label: 'ค่าเอกสาร', kind: 'fees', empty: 'ยังไม่มีรายการค่าเอกสาร', path: (id) => `/teacher/classes/${id}/fees` },
 ]
 
-/** เมนูหน้าแรกครู (ปุ่ม dropdown บนหัวหน้า): แต่ละปุ่มเปิดภาพรวมทุกห้อง (แยกโรงเรียน/ชั้น) */
-export function OverviewMenu() {
+/** ปุ่ม "เมนูห้องเรียน ▾" + แผงเมนู · ปิดเมื่อแตะข้างนอก/กด Esc/เลือกเมนู
+ *  แผงยึดกับแถวหัวหน้า (parent ต้องเป็น relative) จะได้ไม่ล้นขอบจอมือถือ */
+function MenuDropdown({ id, hint, items }: { id: string; hint?: string; items: { label: string; to: string; primary?: boolean }[] }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -49,26 +50,25 @@ export function OverviewMenu() {
     }
   }, [open])
   return (
-    // แผงเมนูยึดกับแถวหัวหน้า (parent ต้องเป็น relative) จะได้ไม่ล้นขอบจอมือถือ
     <div ref={box}>
       <button
         type="button"
         aria-expanded={open}
-        aria-controls="overview-menu"
+        aria-controls={id}
         onClick={() => setOpen((o) => !o)}
         className={`rounded-2xl border-2 px-4 py-2.5 font-bold ${open ? 'border-board bg-board text-white' : 'border-line bg-white'}`}
       >
         เมนูห้องเรียน {open ? '▴' : '▾'}
       </button>
       {open && (
-        <div id="overview-menu" role="menu" aria-label="เมนูห้องเรียน" className="absolute inset-x-0 top-full z-30 mt-2 rounded-2xl sm:left-auto sm:w-[30rem] border-2 border-line bg-white p-3 shadow-xl">
-          <p className="mb-2 text-xs text-stone-500">เลือกเมนู → เห็นทุกห้องแยกโรงเรียน/ชั้น แล้วเลือกห้องที่จะจัดการ</p>
+        <div id={id} role="menu" aria-label="เมนูห้องเรียน" className="absolute inset-x-0 top-full z-30 mt-2 rounded-2xl sm:left-auto sm:w-[30rem] border-2 border-line bg-white p-3 shadow-xl">
+          {hint && <p className="mb-2 text-xs text-stone-500">{hint}</p>}
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-            {CLASS_MENU.map((m) => (
+            {items.map((m) => (
               <Link
                 key={m.label}
                 role="menuitem"
-                to={`/teacher/menu/${m.kind}`}
+                to={m.to}
                 onClick={() => setOpen(false)}
                 className={`rounded-xl px-3 py-2 text-sm font-bold ${m.primary ? 'bg-board text-white' : 'bg-stone-50 hover:bg-board-soft'}`}
               >
@@ -82,14 +82,18 @@ export function OverviewMenu() {
   )
 }
 
-export default function ClassMenu({ classId }: { classId: string }) {
+/** เมนูหน้าแรกครู: แต่ละเมนูเปิดภาพรวมทุกห้อง (แยกโรงเรียน/ชั้น) */
+export function OverviewMenu() {
   return (
-    <div className="flex flex-wrap gap-2">
-      {CLASS_MENU.map((m) => (
-        <Link key={m.label} to={m.path(classId)} className={`rounded-2xl px-4 py-2 font-bold ${m.primary ? 'bg-board text-white' : 'border-2 border-line bg-white'}`}>
-          {m.label}
-        </Link>
-      ))}
-    </div>
+    <MenuDropdown
+      id="overview-menu"
+      hint="เลือกเมนู → เห็นทุกห้องแยกโรงเรียน/ชั้น แล้วเลือกห้องที่จะจัดการ"
+      items={CLASS_MENU.map((m) => ({ label: m.label, to: `/teacher/menu/${m.kind}`, primary: m.primary }))}
+    />
   )
+}
+
+/** เมนูของห้องเดียว (หน้าห้องเรียน) */
+export default function ClassMenu({ classId }: { classId: string }) {
+  return <MenuDropdown id="class-menu" items={CLASS_MENU.map((m) => ({ label: m.label, to: m.path(classId), primary: m.primary }))} />
 }

@@ -1,4 +1,4 @@
-import { teacherNav } from './nav'
+import { teacherNav, classMenu } from './nav'
 import { expect, test, type Browser } from '@playwright/test'
 
 // ห้อง "โรงเรียนทดสอบ ชั้น 1": สมใจ (1), สมชาย (2), มานี (3, PIN 1357)
@@ -23,7 +23,7 @@ async function studentPage(browser: Browser) {
 
 test('นำเข้าคะแนนจาก ZipGrade แบบเทียบสัดส่วน แล้วแก้รายคนต่อได้', async ({ browser }) => {
   const t = await teacherPage(browser)
-  await t.getByRole('link', { name: 'คะแนนสอบ' }).click()
+  await classMenu(t, 'คะแนนสอบ')
   await t.getByLabel('ชื่อรายการ').fill('สอบ ZipGrade บทที่ 4')
   await t.getByLabel('คะแนนเต็ม').fill('20')
   await t.getByRole('button', { name: 'สร้างรายการ' }).click()
@@ -51,7 +51,7 @@ test('นำเข้าคะแนนจาก ZipGrade แบบเทีย�
 
 test('ครูประกาศ → นักเรียนเห็นที่หน้าแรกแล้วกดรับทราบ → ครูเห็นอ่านแล้ว 1/3', async ({ browser }) => {
   const t = await teacherPage(browser)
-  await t.getByRole('link', { name: 'ประกาศ', exact: true }).click()
+  await classMenu(t, 'ประกาศ')
   await t.getByLabel('หัวข้อ').fill('พรุ่งนี้สอบบทที่ 2')
   await t.getByLabel(/รายละเอียด/).fill('นำเครื่องคิดเลขมาด้วย')
   await t.getByLabel(/ปักหมุด/).check()

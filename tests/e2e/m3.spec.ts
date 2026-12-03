@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { classMenu } from './nav'
 
 async function teacherPage(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext()).newPage()
@@ -23,7 +24,7 @@ async function studentPage(browser: Browser, id: string, pin: string): Promise<P
 test('ครูสร้างรายการคะแนน → วางคะแนนจาก Excel → เผยแพร่ → นักเรียนเห็นคะแนนตัวเอง', async ({ browser }) => {
   const teacher = await teacherPage(browser)
   await teacher.getByRole('link', { name: 'โรงเรียนทดสอบ ชั้น 1', exact: true }).click()
-  await teacher.getByRole('link', { name: 'คะแนนสอบ' }).click()
+  await classMenu(teacher, 'คะแนนสอบ')
   await teacher.getByLabel('ชื่อรายการ').fill('สอบย่อย บทที่ 3')
   await teacher.getByLabel('คะแนนเต็ม').fill('20')
   await teacher.getByRole('button', { name: 'สร้างรายการ' }).click()

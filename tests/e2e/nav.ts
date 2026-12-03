@@ -8,3 +8,9 @@ export async function teacherNav(page: Page, name: string | RegExp) {
   await page.getByRole('button', { name: /^เมนูทั้งหมด/ }).click()
   await page.getByRole('dialog', { name: 'เมนูทั้งหมด' }).getByRole('link', opts).click()
 }
+
+/** เมนูหน้าห้องเรียน (dropdown "เมนูห้องเรียน ▾") */
+export async function classMenu(page: Page, name: string) {
+  await page.getByRole('button', { name: /^เมนูห้องเรียน/ }).click()
+  await page.getByRole('menu', { name: 'เมนูห้องเรียน' }).getByRole('menuitem', { name, exact: true }).click()
+}
