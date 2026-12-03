@@ -1,4 +1,4 @@
-import { teacherNav } from './nav'
+import { teacherNav, classMenu } from './nav'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
 // ห้อง "โรงเรียนทดสอบ ชั้น 1": มานี (3, PIN 1357)
@@ -61,7 +61,7 @@ test('เฝ้าระวัง 0·ร·มส: ครูเห็นนัก
   const t = await teacherHome(browser)
   const classId = await setManee(t, 'absent')
   await t.goto(`/teacher/classes/${classId}`)
-  await t.getByRole('link', { name: '0 · ร · มส' }).click()
+  await classMenu(t, '0 · ร · มส')
   await expect(t.getByRole('heading', { name: 'เฝ้าระวัง 0 · ร · มส' })).toBeVisible()
   const row = t.getByTestId('risk-3')
   await expect(row.getByText('มส', { exact: true })).toBeVisible()

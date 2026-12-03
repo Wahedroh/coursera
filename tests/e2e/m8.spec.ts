@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { classMenu } from './nav'
 
 // ห้อง "โรงเรียนทดสอบ ชั้น 1" · มานี (รหัส 3, PIN 1357)
 test('ครูอัปโหลดเอกสาร PDF และ Word — นักเรียนเห็นตามหัวข้อและเปิดได้', async ({ browser }) => {
@@ -7,7 +8,7 @@ test('ครูอัปโหลดเอกสาร PDF และ Word — �
   await teacher.getByLabel('รหัสผ่านครู').fill('teacher-pass')
   await teacher.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
   await teacher.getByRole('link', { name: 'โรงเรียนทดสอบ ชั้น 1', exact: true }).click()
-  await teacher.getByRole('link', { name: 'เอกสารเรียน' }).click()
+  await classMenu(teacher, 'เอกสารเรียน')
   await expect(teacher.getByRole('heading', { name: 'เอกสารเรียน' })).toBeVisible()
 
   await teacher.getByLabel(/ไฟล์/).setInputFiles({ name: 'ใบความรู้ เรื่องแรง.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') })

@@ -1,4 +1,5 @@
 import { expect, test, type Browser } from '@playwright/test'
+import { classMenu } from './nav'
 
 // ห้อง "โรงเรียนทดสอบ ชั้น 1": มานี (3, PIN 1357)
 async function teacherHome(browser: Browser) {
@@ -31,7 +32,7 @@ test('หน้าแรกครู: สรุปวันนี้ (รอต�
 test('ครูเพิ่มคำถามท้ายคลิป · นักเรียนเห็นว่าต้องตอบคำถามจึงได้ EXP', async ({ browser }) => {
   const t = await teacherHome(browser)
   await t.getByRole('link', { name: 'โรงเรียนทดสอบ ชั้น 1', exact: true }).click()
-  await t.getByRole('link', { name: 'คลิปย้อนหลัง' }).first().click()
+  await classMenu(t, 'คลิปย้อนหลัง')
   await t.getByLabel('ลิงก์ YouTube').fill('https://youtu.be/dQw4w9WgXcQ')
   await t.getByLabel('ชื่อคลิป').fill('คลิปมีคำถาม')
   await t.getByRole('button', { name: '+ เพิ่มคำถาม' }).click()

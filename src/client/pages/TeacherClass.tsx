@@ -102,11 +102,17 @@ export default function TeacherClass() {
                 {data.students.filter((s) => s.active).length} คน · ตั้ง PIN แล้ว {data.students.filter((s) => s.pinSet).length}
               </p>
             </div>
-            <ClassMenu classId={data.class.id} />
             <div className="text-right">
               <div className="text-xs text-stone-500">รหัสห้อง</div>
               <div className="text-xl font-extrabold tracking-[0.3em]">{data.class.joinCode}</div>
             </div>
+          </div>
+          {/* แถวปุ่ม: เมนูห้อง (dropdown) — แผงเมนูยึดกับแถวนี้ */}
+          <div className="relative flex flex-wrap items-center gap-2">
+            <ClassMenu classId={data.class.id} />
+            <Link to={`/teacher/classes/${data.class.id}/gradebook`} className="rounded-2xl bg-board px-4 py-2.5 font-bold text-white">
+              ตารางทวงงาน
+            </Link>
           </div>
           {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
           <TeacherBossCard classId={data.class.id} />

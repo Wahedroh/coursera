@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { classMenu } from './nav'
 
 async function teacherPage(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext()).newPage()
@@ -23,7 +24,7 @@ async function studentPage(browser: Browser, id: string, pin: string): Promise<P
 test('คลิปย้อนหลัง: ครูวางลิงก์ YouTube → นักเรียนดูในเว็บ ไม่มีลิงก์ออกไป YouTube', async ({ browser }) => {
   const teacher = await teacherPage(browser)
   await teacher.getByRole('link', { name: 'โรงเรียนทดสอบ ชั้น 1', exact: true }).click()
-  await teacher.getByRole('link', { name: 'คลิปย้อนหลัง' }).click()
+  await classMenu(teacher, 'คลิปย้อนหลัง')
   await teacher.getByLabel('ลิงก์ YouTube').fill('https://vimeo.com/123')
   await expect(teacher.getByText('ไม่ใช่ลิงก์คลิป YouTube')).toBeVisible()
   await teacher.getByLabel('ลิงก์ YouTube').fill('https://youtu.be/dQw4w9WgXcQ?si=share')
@@ -67,7 +68,7 @@ test('คลิปย้อนหลัง: ครูวางลิงก์ Yo
 test('ค่าเอกสาร: ครูเลือกบางคน → จ่ายบางส่วน → นักเรียนเห็นยอดค้างของตัวเอง', async ({ browser }) => {
   const teacher = await teacherPage(browser)
   await teacher.getByRole('link', { name: 'โรงเรียนทดสอบ ชั้น 1', exact: true }).click()
-  await teacher.getByRole('link', { name: 'ค่าเอกสาร' }).click()
+  await classMenu(teacher, 'ค่าเอกสาร')
   await teacher.getByLabel('ชื่อรายการ').fill('ชีทบทที่ 1-3')
   await teacher.getByLabel('ราคา (บาท)').fill('45')
   await teacher.getByRole('button', { name: 'สร้างรายการ' }).click()
