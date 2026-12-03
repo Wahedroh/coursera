@@ -73,3 +73,38 @@ it('สอบ: นำเข้า ZipGrade และสอบย้อนหล�
   await saveScore(db(), id, b.id, { score: 8, absent: false, note: 'สอบย้อนหลัง' }, Date.now())
   expect(await exp(cb)).toBe(10)
 })
+
+it('backfill (migration 0045): คะแนนสอบที่เผยแพร่อยู่ในเทอมนี้ได้ EXP ย้อนหลัง · รันซ้ำไม่ซ้ำ', async () => {
+  const { scoreItems, scores, terms } = await import('../src/server/db/schema')
+  const { newId } = await import('../src/server/db/client')
+  const { classId } = await seedClass(db())
+  const s = await seedStudent(db(), classId)
+  const T = Date.now() - 1000
+  await db().insert(terms).values({ id: 'term1', name: 'เทอม 2/2569', startedAt: T - 100_000, season: 1, createdAt: T - 100_000 })
+  const item = async (title: string, over: Record<string, unknown>, score: number | null, absent = false) => {
+    const id = newId()
+    await db().insert(scoreItems).values({ id, classId, title, category: 'quiz', maxScore: 10, takenOn: '2026-11-01', published: true, createdAt: T, updatedAt: T, ...over } as never)
+    await db().insert(scores).values({ id: newId(), itemId: id, studentId: s.id, score, absent, updatedAt: T })
+    return id
+  }
+  const ok = await item('ย่อย', {}, 9)
+  const mid = await item('กลางภาค', { category: 'midterm' }, 6)
+  await item('ยังไม่เผยแพร่', { published: false }, 10)
+  await item('อื่น ๆ', { category: 'other' }, 10)
+  await item('เทอมก่อน', { createdAt: T - 200_000 }, 10)
+  await item('ได้น้อย', {}, 4)
+  await item('ขาด', {}, null, true)
+  const m = (env as unknown as { TEST_MIGRATIONS: { name: string; queries: string[] }[] }).TEST_MIGRATIONS.find((x) => x.name.startsWith('0045'))!
+  for (let i = 0; i < 2; i++) for (const q of m.queries) await env.DB.prepare(q).run()
+  const ev = await db().select().from(pointEvents)
+  expect(ev.map((e) => [e.source, e.refId, e.delta, e.reason]).sort()).toEqual(
+    [
+      ['exam', `exam:${mid}:${s.id}`, 10, 'สอบ: กลางภาค'],
+      ['exam', `exam:${ok}:${s.id}`, 10, 'สอบ: ย่อย'],
+    ].sort(),
+  )
+  // ต่อจากนั้นระบบปกติดูแลต่อได้ (ไม่ซ้ำ)
+  const { syncExamExp } = await import('../src/server/scores/examExp')
+  await syncExamExp(db(), ok)
+  expect(await db().select().from(pointEvents)).toHaveLength(2)
+})
