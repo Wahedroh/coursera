@@ -9,6 +9,7 @@ import type { AvatarConfig } from '../../shared/avatar'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import BadgeGrid from '../components/BadgeGrid'
 import type { StudentBadge } from '../../shared/badges'
+import type { PetState } from '../../shared/pets'
 
 type Progress = {
   exp: number
@@ -30,6 +31,7 @@ export default function StudentProgress() {
   const [p, setP] = useState<Progress | null>(null)
   const [board, setBoard] = useState<Rank[] | null>(null)
   const [badges, setBadges] = useState<StudentBadge[] | null>(null)
+  const [stages, setStages] = useState<PetState['stages']>({})
   const [opened, setOpened] = useState<{ characterId: string | null; bonus: string | null } | null>(null)
   // กันกดรัว (กดซ้ำระหว่างรอจะได้ 409)
   const [opening, setOpening] = useState<string | null>(null)
@@ -41,6 +43,9 @@ export default function StudentProgress() {
       .catch((e) => (e instanceof ApiClientError && e.status === 401 ? navigate('/', { replace: true }) : setError(e.message)))
     api<Rank[]>('/api/student/leaderboard').then(setBoard).catch(() => setBoard(null))
     api<StudentBadge[]>('/api/student/badges').then(setBadges).catch(() => {})
+    api<PetState>('/api/student/pet')
+      .then((s) => setStages(s.stages))
+      .catch(() => {})
   }, [navigate])
   useEffect(load, [load])
 
@@ -192,7 +197,7 @@ export default function StudentProgress() {
                 <div className="grid grid-cols-4 gap-2">
                   {set.map((c) => (
                     <Card key={c.id} className={`p-2 flex flex-col items-center text-center ${owned.has(c.id) ? '' : 'bg-stone-50'}`}>
-                      {owned.has(c.id) ? <CharacterArt id={c.id} size={4} /> : <span className="h-10 flex items-center text-2xl text-stone-300">?</span>}
+                      {owned.has(c.id) ? <CharacterArt id={c.id} size={(stages[c.id] ?? 1) === 3 ? 3 : 4} stage={stages[c.id] ?? 1} /> : <span className="h-10 flex items-center text-2xl text-stone-300">?</span>}
                       <span className="text-[10px] font-semibold mt-1">{owned.has(c.id) ? c.name : '???'}</span>
                       <span className="text-[10px] text-stone-400">{RARITY_LABEL[c.rarity]}</span>
                     </Card>

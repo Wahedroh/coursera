@@ -5,6 +5,8 @@ import { AvatarArt, CharacterArt } from '../components/PixelArt'
 import { characterById } from '../../shared/characters'
 import { DEFAULT_AVATAR, OUTFIT_COLORS, OUTFIT_COLOR_NAMES, HAIR_COLORS, HAIR_LABEL, HAIR_STYLES, HAND_IDS, HAND_ITEMS, HEADWEAR, HEADWEAR_COLORS, HEADWEAR_LABEL, isSpecialJob, JOB_IDS, JOBS, OFFHAND_IDS, OFFHAND_ITEMS, SKINS, SPECIAL_JOBS, shownPet, type AvatarConfig } from '../../shared/avatar'
 import { Button, Card, ErrorBox, Loading } from '../ui'
+import type { PetState } from '../../shared/pets'
+import ShowcaseButton from '../components/ShowcaseButton'
 
 const pick = <T,>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)]
 
@@ -38,10 +40,14 @@ export default function StudentAvatar() {
   const [busy, setBusy] = useState(false)
   const [items, setItems] = useState<Set<string>>(new Set())
   const [pets, setPets] = useState<string[]>([])
+  const [stages, setStages] = useState<PetState['stages']>({})
 
   useEffect(() => {
     // คำตอบที่มาช้าจากรอบที่ยกเลิกแล้ว ห้ามทับสิ่งที่นักเรียนกำลังแก้
     let live = true
+    api<PetState>('/api/student/pet')
+      .then((s) => live && setStages(s.stages))
+      .catch(() => {})
     api<{ nickname: string; config: AvatarConfig; items: string[]; pets: string[] }>('/api/student/avatar')
       .then((a) => {
         if (!live) return
@@ -107,12 +113,13 @@ export default function StudentAvatar() {
               <AvatarArt config={cfg} size={14} />
               {shownPet(cfg, pets) && (
                 <span className="mb-1">
-                  <CharacterArt id={shownPet(cfg, pets)!} size={7} />
+                  <CharacterArt id={shownPet(cfg, pets)!} size={7} stage={stages[shownPet(cfg, pets)!] ?? 1} />
                 </span>
               )}
             </div>
             <span className="font-bold text-lg min-h-7">{nickname.trim()}</span>
           </div>
+          <ShowcaseButton config={cfg} nickname={nickname} pets={pets} />
           <label className="font-bold flex flex-col gap-2">
             ชื่อในเกม
             <input
@@ -213,7 +220,7 @@ export default function StudentAvatar() {
             </button>
             {pets.map((id) => (
               <button key={id} type="button" aria-pressed={cfg.pet === id} aria-label={characterById(id)?.name ?? id} className={`${chip(cfg.pet === id)} flex items-center gap-1`} onClick={() => set({ pet: id })}>
-                <CharacterArt id={id} size={3} />
+                <CharacterArt id={id} size={3} stage={stages[id] ?? 1} />
                 {characterById(id)?.name}
               </button>
             ))}

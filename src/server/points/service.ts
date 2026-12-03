@@ -8,6 +8,7 @@ import { classes, eggs, pointEvents, seating, settings, studentAvatars, students
 import { termWindow } from '../terms/service'
 import type { TermWindow } from '../../shared/terms'
 import { apiError } from '../http'
+import { syncCompanion } from '../pets/service'
 
 export type Layout = { cols: number; seats: (string | null)[] }
 
@@ -195,6 +196,8 @@ export async function openEgg(db: Db, studentId: string, eggId: string, rand = s
     .where(and(eq(eggs.id, eggId), eq(eggs.studentId, studentId), isNull(eggs.openedAt)))
     .returning({ id: eggs.id })
   if (!res.length) throw apiError('egg_already_opened', 'ไข่ใบนี้เปิดไปแล้ว', 409)
+  // ยังไม่ได้เลือกคู่หู = ตัวใหม่สุดเป็นคู่หู → เปลี่ยนช่วงความผูกพันตอนนี้
+  await syncCompanion(db, studentId, t)
   return { characterId, bonus }
 }
 
@@ -281,4 +284,5 @@ export async function saveAvatar(db: Db, studentId: string, nickname: string, co
   if (config.pet && config.pet !== 'none' && !(await ownedPets(db, studentId)).includes(config.pet)) throw apiError('pet_locked', 'ยังไม่มีสัตว์วิเศษตัวนี้ — เปิดไข่เพื่อสะสม', 400)
   const values = { nickname, config, updatedAt: t }
   await db.insert(studentAvatars).values({ studentId, ...values }).onConflictDoUpdate({ target: studentAvatars.studentId, set: values })
+  await syncCompanion(db, studentId, t)
 }

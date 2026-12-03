@@ -796,3 +796,50 @@ export const teacherTodos = sqliteTable(
   },
   (t) => [index('teacher_todos_date_idx').on(t.date)],
 )
+
+/** ช่วงเวลาที่สัตว์วิเศษแต่ละตัวเป็นคู่หู (character null = ไม่มีคู่หู) · ช่วงที่เปิดอยู่ to_at = null (คนละ 1 ช่วง)
+ *  ความผูกพัน = EXP บวกที่ได้ในช่วงของตัวนั้น — คำนวณจาก point_events ตอนอ่าน ครูแก้คะแนนก็ตามทัน */
+export const petSpans = sqliteTable(
+  'pet_spans',
+  {
+    id: text('id').primaryKey(),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id),
+    characterId: text('character_id'),
+    fromAt: integer('from_at').notNull(),
+    toAt: integer('to_at'),
+  },
+  (t) => [index('pet_spans_student_idx').on(t.studentId), uniqueIndex('pet_spans_open_unique').on(t.studentId).where(sql`to_at IS NULL`)],
+)
+
+/** ร่างสูงสุดที่สัตว์แต่ละตัวเคยถึง (ร่างไม่ถอย) + ร่างที่นักเรียนเห็นฉลองแล้ว */
+export const petStages = sqliteTable(
+  'pet_stages',
+  {
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id),
+    characterId: text('character_id').notNull(),
+    maxStage: integer('max_stage').notNull().default(1),
+    seenStage: integer('seen_stage').notNull().default(1),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('pet_stages_student_character_unique').on(t.studentId, t.characterId)],
+)
+
+/** รับรางวัลล้มบอสประจำสัปดาห์ (คนละครั้งต่อสัปดาห์) · character = คู่หูตอนรับ (ได้ความผูกพันเพิ่ม) */
+export const bossClaims = sqliteTable(
+  'boss_claims',
+  {
+    id: text('id').primaryKey(),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id),
+    classId: text('class_id').notNull(),
+    weekStart: integer('week_start').notNull(),
+    characterId: text('character_id'),
+    claimedAt: integer('claimed_at').notNull(),
+  },
+  (t) => [uniqueIndex('boss_claims_student_week_unique').on(t.studentId, t.weekStart)],
+)

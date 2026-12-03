@@ -8,6 +8,7 @@ import { apiError } from '../http'
 import { loadClassTerm, studentMetrics } from '../analysis/data'
 import { getAvatar, giftCount } from '../points/service'
 import { termWindow } from '../terms/service'
+import { petState } from '../pets/service'
 
 const nameOf = (s: { title: string | null; firstName: string; lastName: string }) => `${s.title ?? ''}${s.firstName} ${s.lastName}`.trim()
 
@@ -34,6 +35,8 @@ export async function studentProfile(db: Db, studentId: string, t: number): Prom
   const bySource = d.events.filter((e) => e.studentId === studentId)
   const exp = bySource.reduce((n, e) => n + e.exp, 0)
   const level = levelOf(exp)
+  // ความผูกพันอ่านจาก EXP (ช่วงคู่หูครั้งแรกถูกเปิดย้อนต้นเทอม เหมือนตอนนักเรียนเปิดแอปเอง)
+  const ps = await petState(db, studentId, t)
   const thisTerm = myEggs.filter((e) => e.termId === w.term.id).length
   return {
     student: { id: st.id, zipgradeId: st.zipgradeId, name: nameOf(st), classId: st.classId, className: st.className, active: st.active, nickname: av.nickname, lastSeenAt: seen?.at ?? null },
@@ -41,6 +44,9 @@ export async function studentProfile(db: Db, studentId: string, t: number): Prom
     avatar: av.config,
     pet: shownPet(av.config, av.pets),
     pets: av.pets,
+    petStage: ps.companion?.stage ?? 1,
+    petBond: ps.companion?.bond ?? 0,
+    bossWins: ps.bossWins,
     items: av.items,
     exp,
     level,

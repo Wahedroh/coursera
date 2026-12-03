@@ -1,6 +1,8 @@
 import { avatarBounds, avatarPixels, DEFAULT_AVATAR, HAND_ITEMS, OFFHAND_ITEMS, type AvatarConfig, type HandItem, type OffhandItem } from '../../shared/avatar'
 import { eggItemById, itemKey } from '../../shared/eggItems'
-import { characterById, shapeRows } from '../../shared/characters'
+import { characterById } from '../../shared/characters'
+import { characterRows, STAGE_LABEL, type Stage } from '../../shared/evolution'
+import { bossById } from '../../shared/boss'
 
 const EGG = ['...kkkk...', '..kwwwwk..', '.kwwbwwwk.', '.kwwwwbwk.', 'kwbwwwwwwk', 'kwwwwbwwwk', 'kwwbwwwwwk', 'kwwwwwwbwk', '.kwwwwwwk.', '..kkkkkk..']
 const EGG_PAL: Record<string, string> = { k: '#8a5b00', w: '#FFF8E7', b: '#7EC8E3' }
@@ -16,10 +18,11 @@ function Pixels({ rows, pal, size, label }: { rows: readonly string[]; pal: Reco
   )
 }
 
-export function CharacterArt({ id, size = 5 }: { id: string; size?: number }) {
+/** stage 2–3 = ร่างวิวัฒนาการ (ภาพใหญ่ขึ้นเอง ขนาด px ต่อช่องเท่าเดิม) */
+export function CharacterArt({ id, size = 5, stage = 1 }: { id: string; size?: number; stage?: Stage }) {
   const c = characterById(id)
   if (!c) return null
-  return <Pixels rows={shapeRows(c)} pal={c.palette} size={size} label={c.name} />
+  return <Pixels rows={characterRows(c, stage)} pal={c.palette} size={size} label={stage === 1 ? c.name : `${c.name} ${STAGE_LABEL[stage]}`} />
 }
 
 export function EggArt({ size = 6 }: { size?: number }) {
@@ -61,4 +64,18 @@ export function ItemArt({ id, size = 4 }: { id: string; size?: number }) {
       ))}
     </svg>
   )
+}
+
+/** บอสประจำสัปดาห์ · ล้มแล้วเป็นสีเทา */
+export function BossArt({ id, size = 6, defeated = false }: { id: string; size?: number; defeated?: boolean }) {
+  const b = bossById(id)
+  if (!b) return null
+  const pal = defeated ? Object.fromEntries(Object.entries(b.palette).map(([k, v]) => [k, grey(v)])) : b.palette
+  return <Pixels rows={b.rows} pal={pal} size={size} label={b.name} />
+}
+function grey(hex: string): string {
+  const n = parseInt(hex.slice(1), 16)
+  const g = Math.round(((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) * 0.8 + 40)
+  const h = Math.min(255, g).toString(16).padStart(2, '0')
+  return `#${h}${h}${h}`
 }

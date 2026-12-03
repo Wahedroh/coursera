@@ -7,6 +7,7 @@ import { eggItemById } from '../../shared/eggItems'
 import { EXP_SOURCE_ICON, EXP_SOURCE_LABEL, type ExpSource } from '../../shared/points'
 import type { StudentProfile } from '../../shared/studentProfile'
 import { AvatarArt, CharacterArt, EggArt, ItemArt } from '../components/PixelArt'
+import { STAGE_LABEL } from '../../shared/evolution'
 import { Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
@@ -63,7 +64,7 @@ export default function TeacherStudent() {
           <AvatarArt config={p.avatar} size={6} label={`ตัวละครของ ${p.student.name}`} />
           {p.pet && (
             <span data-testid="profile-pet" title={characterById(p.pet)?.name}>
-              <CharacterArt id={p.pet} size={4} />
+              <CharacterArt id={p.pet} size={4} stage={p.petStage} />
             </span>
           )}
         </div>
@@ -77,7 +78,11 @@ export default function TeacherStudent() {
           <p className="text-xs text-stone-500">
             {p.student.lastSeenAt ? `เข้าแอปล่าสุด ${dayTime.format(p.student.lastSeenAt)}` : 'ยังไม่เคยเข้าแอป'} · เทอม {p.term.name}
           </p>
-          {p.pet && <p className="text-xs text-stone-500">สัตว์คู่ใจ: {characterById(p.pet)?.name ?? p.pet}</p>}
+          {p.pet && (
+            <p className="text-xs text-stone-500" data-testid="profile-bond">
+              สัตว์คู่ใจ: {characterById(p.pet)?.name ?? p.pet} · {STAGE_LABEL[p.petStage]} · ความผูกพัน {p.petBond} · ล้มบอส {p.bossWins} ครั้ง
+            </p>
+          )}
         </div>
       </Card>
 
