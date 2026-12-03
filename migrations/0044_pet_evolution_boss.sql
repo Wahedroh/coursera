@@ -19,6 +19,7 @@ CREATE TABLE `pet_spans` (
 );
 --> statement-breakpoint
 CREATE INDEX `pet_spans_student_idx` ON `pet_spans` (`student_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `pet_spans_open_unique` ON `pet_spans` (`student_id`) WHERE to_at IS NULL;--> statement-breakpoint
 CREATE TABLE `pet_stages` (
 	`student_id` text NOT NULL,
 	`character_id` text NOT NULL,

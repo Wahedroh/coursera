@@ -810,7 +810,7 @@ export const petSpans = sqliteTable(
     fromAt: integer('from_at').notNull(),
     toAt: integer('to_at'),
   },
-  (t) => [index('pet_spans_student_idx').on(t.studentId)],
+  (t) => [index('pet_spans_student_idx').on(t.studentId), uniqueIndex('pet_spans_open_unique').on(t.studentId).where(sql`to_at IS NULL`)],
 )
 
 /** ร่างสูงสุดที่สัตว์แต่ละตัวเคยถึง (ร่างไม่ถอย) + ร่างที่นักเรียนเห็นฉลองแล้ว */

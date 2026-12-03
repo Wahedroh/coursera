@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "735ebfa2-2258-4c5a-8e17-c8c382cbf2ef",
+  "id": "1f457cfb-7de3-4dc9-adf3-1688f6bb0648",
   "prevId": "866b9281-d091-43c3-965f-6eed4f01274a",
   "tables": {
     "announcement_reads": {
@@ -2363,6 +2363,14 @@
             "student_id"
           ],
           "isUnique": false
+        },
+        "pet_spans_open_unique": {
+          "name": "pet_spans_open_unique",
+          "columns": [
+            "student_id"
+          ],
+          "isUnique": true,
+          "where": "to_at IS NULL"
         }
       },
       "foreignKeys": {

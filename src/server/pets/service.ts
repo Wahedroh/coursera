@@ -34,14 +34,18 @@ export async function syncCompanion(db: Db, studentId: string, t: number, pets?:
   const current = await companionOf(db, studentId, pets ?? (await petsOf(db, studentId)).order)
   const [open] = await db.select().from(petSpans).where(and(eq(petSpans.studentId, studentId), isNull(petSpans.toAt))).orderBy(desc(petSpans.fromAt)).limit(1)
   if (open && open.characterId === current) return
+  // คำขอพร้อมกันหลายอัน: unique index (ช่วงเปิดได้คนละ 1) + ปิดเฉพาะช่วงที่ยังเปิด → ไม่มีทางมีช่วงเปิดซ้อน (ซึ่งจะนับ EXP ซ้ำ)
   if (open) {
-    await db.update(petSpans).set({ toAt: Math.max(t, open.fromAt) }).where(eq(petSpans.id, open.id))
-    await db.insert(petSpans).values({ id: newId(), studentId, characterId: current, fromAt: Math.max(t, open.fromAt), toAt: null })
+    const at = Math.max(t, open.fromAt)
+    await db.batch([
+      db.update(petSpans).set({ toAt: at }).where(and(eq(petSpans.id, open.id), isNull(petSpans.toAt))),
+      db.insert(petSpans).values({ id: newId(), studentId, characterId: current, fromAt: at, toAt: null }).onConflictDoNothing(),
+    ])
     return
   }
   const [any] = await db.select({ id: petSpans.id }).from(petSpans).where(eq(petSpans.studentId, studentId)).limit(1)
   const start = any ? t : Math.min((await termWindow(db)).start, t)
-  await db.insert(petSpans).values({ id: newId(), studentId, characterId: current, fromAt: start, toAt: null })
+  await db.insert(petSpans).values({ id: newId(), studentId, characterId: current, fromAt: start, toAt: null }).onConflictDoNothing()
 }
 
 /** ความผูกพันของสัตว์แต่ละตัว = EXP บวกในช่วงที่เป็นคู่หู + รางวัลล้มบอสตอนเป็นคู่หู + ตัวซ้ำ */

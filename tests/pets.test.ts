@@ -69,11 +69,11 @@ it('egg open switches companion span when no pet was chosen', async () => {
   const { characterId } = await openEgg(db(), s, fresh, () => 0.5)
   await exp(s, 10, now() + 5_000)
   const st = await petState(db(), s, now() + 10_000)
-  expect(st.companion).toMatchObject({ characterId, bond: characterId === 'owl-green' ? 50 : 10 })
-  if (characterId !== 'owl-green') {
-    const old = await petState(db(), s, now() + 10_000)
-    expect(old.stages['owl-green']).toBe(1)
-  }
+  // ไข่ไม่ออกตัวที่มีแล้ว (จนกว่าจะครบชุด) → ได้ตัวใหม่เสมอ
+  expect(characterId).not.toBe('owl-green')
+  expect(st.companion).toMatchObject({ characterId, bond: 10 })
+  await saveAvatar(db(), s, '', { ...DEFAULT_AVATAR, pet: 'owl-green' }, now() + 20_000)
+  expect((await petState(db(), s, now() + 30_000)).companion).toMatchObject({ characterId: 'owl-green', bond: 40 })
 })
 
 it('no companion: EXP during that span goes to nobody', async () => {
@@ -131,4 +131,19 @@ it('teacher profile shows companion stage, bond and boss wins', async () => {
   await exp(s, 400, T + 1)
   const p = await studentProfile(db(), s, T + 10)
   expect(p).toMatchObject({ pet: 'owl-green', petStage: 3, petBond: 400, bossWins: 0 })
+})
+
+it('concurrent syncs never create two open spans (bond not doubled)', async () => {
+  const { syncCompanion } = await import('../src/server/pets/service')
+  const { petSpans } = await import('../src/server/db/schema')
+  const { and, isNull } = await import('drizzle-orm')
+  const s = await student()
+  await egg(s, 'owl-green', T)
+  await exp(s, 130, T + 1)
+  await Promise.all([syncCompanion(db(), s, T + 5), syncCompanion(db(), s, T + 5), petState(db(), s, T + 5)])
+  await saveAvatar(db(), s, '', { ...DEFAULT_AVATAR, pet: 'none' }, T + 6)
+  await Promise.all([saveAvatar(db(), s, '', { ...DEFAULT_AVATAR, pet: 'owl-green' }, T + 7), syncCompanion(db(), s, T + 7)])
+  const open = await db().select().from(petSpans).where(and(eq(petSpans.studentId, s), isNull(petSpans.toAt)))
+  expect(open).toHaveLength(1)
+  expect((await petState(db(), s, T + 10)).companion?.bond).toBe(130)
 })
