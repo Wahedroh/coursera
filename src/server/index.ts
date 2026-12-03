@@ -14,6 +14,7 @@ import { studentCheckinRoutes } from './attendance/student-routes'
 import { teacherAttendanceRoutes } from './attendance/teacher-routes'
 import type { AppEnv } from './env'
 import { studentPointsRoutes } from './points/student-routes'
+import { studentPetRoutes } from './pets/routes'
 import { teacherPointsRoutes } from './points/teacher-routes'
 import { fileRoutes } from './files/routes'
 import { studentLeaveRoutes, teacherLeaveRoutes } from './leave/routes'
@@ -116,6 +117,7 @@ app.route('/api/student/home-cards', studentHomeRoutes)
 app.route('/api/student/makeups', studentMakeupRoutes)
 app.route('/api/student/report-card', studentReportRoutes)
 app.route('/api/student', studentPointsRoutes)
+app.route('/api/student', studentPetRoutes)
 app.route('/api/student', studentAuthRoutes)
 app.route('/api/files', fileRoutes)
 
