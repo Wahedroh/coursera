@@ -183,9 +183,13 @@ export async function upsertSubmission(
   if (existing?.clientRequestId === clientRequestId) return a
   if (existing?.status === 'graded') throw apiError('already_graded', 'ครูตรวจแล้ว แก้ไขไม่ได้', 409)
 
-  const status: 'late' | 'submitted' = a.dueAt !== null && p.now > a.dueAt ? 'late' : 'submitted'
+  const pastDue = a.dueAt !== null && p.now > a.dueAt
+  // ครูส่งกลับให้แก้งานที่ส่งตรงเวลา (หรือครูนับว่าตรงเวลา) → ส่งแก้หลังกำหนดยังนับตรงเวลา (ไม่เสีย EXP เพราะแก้ตามที่ครูขอ)
+  const keepOnTime = pastDue && existing?.status === 'returned' && existing.submittedAt <= a.dueAt!
+  const status: 'late' | 'submitted' = pastDue && !keepOnTime ? 'late' : 'submitted'
   // ส่งใหม่ (รวมหลังครูส่งกลับ) = งานชิ้นใหม่: ล้างผลตรวจเดิม ไม่ให้ครูเห็นรูปที่ตรวจไว้รอบก่อน
-  const values = { text, imageKeys, status, submittedAt: p.now, clientRequestId, updatedAt: p.now, annotatedKeys: [], score: null, gradedAt: null, onPaper: false, excusedFrom: null }
+  const timing = keepOnTime ? { submittedAt: a.dueAt!, excusedFrom: p.now } : { submittedAt: p.now, excusedFrom: null }
+  const values = { text, imageKeys, status, ...timing, clientRequestId, updatedAt: p.now, annotatedKeys: [], score: null, gradedAt: null, onPaper: false }
   if (existing) {
     await db.update(submissions).set(values).where(eq(submissions.id, existing.id))
     // ส่งแก้หลังครูส่งกลับ → แจ้งครู

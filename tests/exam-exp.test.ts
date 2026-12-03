@@ -108,3 +108,42 @@ it('backfill (migration 0045): คะแนนสอบที่เผยแพ�
   await syncExamExp(db(), ok)
   expect(await db().select().from(pointEvents)).toHaveLength(2)
 })
+
+it('แก้คะแนนสอบครั้งแรก (มีสอบหลัง ๆ เปิดโบนัสพัฒนาการ 5 รายการ) ใช้ D1 ไม่เกิน 45 ครั้ง (แผนฟรีจำกัด 50/คำขอ)', async () => {
+  const { scoreItems, scores } = await import('../src/server/db/schema')
+  const { newId } = await import('../src/server/db/client')
+  const { classId } = await seedClass(db())
+  const s = await seedStudent(db(), classId)
+  const T = Date.now() - 10_000
+  const first = newId()
+  await db().insert(scoreItems).values({ id: first, classId, title: 'ย่อย 1', category: 'quiz', maxScore: 10, takenOn: '2026-11-01', published: true, createdAt: T, updatedAt: T })
+  await db().insert(scores).values({ id: newId(), itemId: first, studentId: s.id, score: 4, updatedAt: T })
+  for (let i = 2; i <= 6; i++) {
+    const id = newId()
+    await db().insert(scoreItems).values({ id, classId, title: `ย่อย ${i}`, category: 'quiz', maxScore: 10, takenOn: `2026-11-0${i}`, published: true, improvementBonus: true, createdAt: T + i, updatedAt: T + i })
+    await db().insert(scores).values({ id: newId(), itemId: id, studentId: s.id, score: 6, updatedAt: T })
+  }
+  let calls = 0
+  const real = env.DB
+  const wrapStmt = (st: D1PreparedStatement): D1PreparedStatement =>
+    new Proxy(st, {
+      get(t, k) {
+        const v = Reflect.get(t, k)
+        if (k === 'bind') return (...a: unknown[]) => wrapStmt((v as (...x: unknown[]) => D1PreparedStatement).apply(t, a))
+        if (k === 'all' || k === 'run' || k === 'raw' || k === 'first') return (...a: unknown[]) => (calls++, (v as (...x: unknown[]) => unknown).apply(t, a))
+        return typeof v === 'function' ? v.bind(t) : v
+      },
+    })
+  const counted = new Proxy(real, {
+    get(t, k) {
+      const v = Reflect.get(t, k)
+      if (k === 'prepare') return (q: string) => wrapStmt(t.prepare(q))
+      if (k === 'batch') return (st: D1PreparedStatement[]) => (calls++, t.batch(st))
+      return typeof v === 'function' ? v.bind(t) : v
+    },
+  })
+  await saveScore(getDb({ DB: counted }), first, s.id, { score: 9, absent: false, note: '' }, Date.now())
+  expect(calls).toBeLessThanOrEqual(45)
+  // ผลถูกต้อง: ครั้งแรก 9/10 = +10
+  expect((await db().select().from(pointEvents)).find((e) => e.refId === `exam:${first}:${s.id}`)?.delta).toBe(10)
+})

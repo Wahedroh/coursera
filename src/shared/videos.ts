@@ -56,7 +56,7 @@ export type TeacherVideo = {
   publishAt: number | null
   createdAt: number
   questions: VideoQuestion[]
-  /** จำนวนนักเรียนที่เริ่มดู / ดูครบเกณฑ์ (ได้ EXP หรือดูถึง 70%) / ทั้งห้อง */
+  /** จำนวนนักเรียนที่เริ่มดู / ดูครบเกณฑ์ (ได้ EXP หรือดูถึงเกณฑ์ 90%) / ทั้งห้อง */
   views: { started: number; done: number; total: number }
 }
 export const videoProgressSchema = z.object({ watchedSeconds: z.number().min(0).max(86400), durationSeconds: z.number().positive().max(86400) })

@@ -7,9 +7,9 @@ const prefixOf = (itemId: string) => `exam:${itemId}:`
 
 /** EXP จากคะแนนสอบของรายการนี้ ให้ตรงกับสถานะปัจจุบัน (เผยแพร่ · หมวด · คะแนนเต็ม · คะแนนนับ)
  *  ไม่พบรายการ/ยังไม่เผยแพร่/หมวดอื่น = ไม่มี EXP · คงเวลาเดิมของ EXP ที่เคยได้ · only = เฉพาะบางคน */
-export async function syncExamExp(db: Db, itemId: string, only?: string[], t = now()): Promise<void> {
+export async function syncExamExp(db: Db, itemId: string, only?: string[], t = now(), loaded?: typeof scoreItems.$inferSelect): Promise<void> {
   const prefix = prefixOf(itemId)
-  const [item] = await db.select().from(scoreItems).where(eq(scoreItems.id, itemId))
+  const [item] = loaded?.id === itemId ? [loaded] : await db.select().from(scoreItems).where(eq(scoreItems.id, itemId))
   const inScope = (studentId: string) => !only || only.includes(studentId)
   const existing = (
     await db

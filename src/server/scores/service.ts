@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNotNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import type { ScoreImportInput, ScoreImportResult } from '../../shared/zipgrade-results'
 import { canonicalZipgradeId } from '../../shared/zipgrade'
 import { improvementBonus, validScore, type BonusInfo, type ScoreBook, type ScoreInput, type ScoreItemInput, type ScoreItemSummary, type ScoreSheet, type StudentScore } from '../../shared/scores'
@@ -145,13 +145,23 @@ export async function saveScore(db: Db, itemId: string, studentId: string, input
     .insert(scores)
     .values({ id: newId(), itemId, studentId, ...values })
     .onConflictDoUpdate({ target: [scores.itemId, scores.studentId], set: values })
-  if (item.improvementBonus) await recomputeBonus(db, itemId, [studentId])
-  // สอบครั้งหลัง ๆ ที่เปิดโบนัสไว้ ใช้ครั้งนี้เป็นฐาน → คิดใหม่ให้คนนี้
-  const later = await db.all<{ id: string }>(sql`
-    SELECT id FROM score_items WHERE class_id = ${item.classId} AND improvement_bonus = 1 AND id != ${item.id}
-      AND (taken_on > ${item.takenOn} OR (taken_on = ${item.takenOn} AND created_at > ${item.createdAt})) ORDER BY taken_on LIMIT 5`)
-  for (const l of later) await recomputeBonus(db, l.id, [studentId])
-  for (const x of [item, ...later]) await syncExamExp(db, x.id, [studentId], t)
+  if (item.improvementBonus) await recomputeBonus(db, itemId, [studentId], item)
+  await syncExamExp(db, itemId, [studentId], t, item)
+  // สอบครั้งหลัง ๆ ที่เปิดโบนัสไว้ ใช้ครั้งนี้เป็นฐาน → คิดใหม่ให้คนนี้ · EXP สอบคิดใหม่เฉพาะรายการที่โบนัสเปลี่ยน (ประหยัดคำสั่ง D1)
+  const later = await db
+    .select()
+    .from(scoreItems)
+    .where(
+      and(
+        eq(scoreItems.classId, item.classId),
+        eq(scoreItems.improvementBonus, true),
+        ne(scoreItems.id, item.id),
+        or(gt(scoreItems.takenOn, item.takenOn), and(eq(scoreItems.takenOn, item.takenOn), gt(scoreItems.createdAt, item.createdAt))),
+      ),
+    )
+    .orderBy(asc(scoreItems.takenOn))
+    .limit(5)
+  for (const it of later) if ((await recomputeBonus(db, it.id, [studentId], it)).length) await syncExamExp(db, it.id, [studentId], t, it)
 }
 
 export async function scoresForStudent(db: Db, studentId: string, classId: string): Promise<StudentScore[]> {
@@ -282,22 +292,25 @@ async function bonusInfo(db: Db, item: Item, people: { studentId: string; raw: n
 }
 
 /** คิดโบนัสพัฒนาการใหม่ (ทั้งรายการ หรือเฉพาะบางคน) · ปิดโบนัสอยู่ = ถอดโบนัสออกคืนคะแนนจริง */
-export async function recomputeBonus(db: Db, itemId: string, only?: string[]): Promise<void> {
-  const item = await getItem(db, itemId)
+/** คืนรายชื่อนักเรียนที่โบนัสเปลี่ยน · item = รายการที่โหลดมาแล้ว (ไม่ต้องอ่านซ้ำ) */
+export async function recomputeBonus(db: Db, itemId: string, only?: string[], loaded?: Item): Promise<string[]> {
+  const item = loaded?.id === itemId ? loaded : await getItem(db, itemId)
   const rows = (await db.select({ studentId: scores.studentId, score: scores.score, bonus: scores.bonus, absent: scores.absent }).from(scores).where(eq(scores.itemId, itemId))).filter(
     (r) => !only || only.includes(r.studentId),
   )
   const on = item.improvementBonus && item.category !== 'other'
   const people = rows.filter((r) => r.score !== null && !r.absent).map((r) => ({ studentId: r.studentId, raw: r.score! - r.bonus, old: r.bonus }))
   const prev = on ? await previousPct(db, item, people.map((p) => p.studentId)) : new Map<string, { title: string; pct: number }>()
-  const stmts = people
+  const changed = people
     .map((p) => ({ ...p, bonus: on ? improvementBonus(prev.get(p.studentId)?.pct ?? null, p.raw, item.maxScore) : 0 }))
     .filter((p) => p.bonus !== p.old)
+  const stmts = changed
     .map((p) => db.update(scores).set({ score: Math.round((p.raw + p.bonus) * 100) / 100, bonus: p.bonus }).where(and(eq(scores.itemId, itemId), eq(scores.studentId, p.studentId))))
   for (let i = 0; i < stmts.length; i += 40) {
     const chunk = stmts.slice(i, i + 40)
     await db.batch(chunk as [(typeof chunk)[number], ...(typeof chunk)[number][]])
   }
+  return changed.map((p) => p.studentId)
 }
 
 export async function setImprovementBonus(db: Db, itemId: string, enabled: boolean): Promise<void> {

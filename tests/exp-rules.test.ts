@@ -126,3 +126,28 @@ it('งาน: EXP ตามคะแนน · ตรวจใหม่/สล�
   await putJson(`/api/teacher/assignments/${id}/paper/${b.id}`, { score: 10, late: false, comment: '' }, cookie)
   expect(await exp(cb)).toBe(25)
 })
+
+it('งานที่ส่งตรงเวลา ครูส่งกลับให้แก้ แล้วส่งแก้หลังกำหนด → ยังนับตรงเวลา (EXP ไม่ลด)', async () => {
+  const { assignments } = await import('../src/server/db/schema')
+  const { eq } = await import('drizzle-orm')
+  const cookie = await loginTeacher()
+  const { classId } = await seedClass(db())
+  const a = await seedStudent(db(), classId)
+  const ca = await studentCookie(a.id)
+  const base = { instructions: '', attachmentKeys: [], maxScore: 10, submitMode: 'text', classIds: [classId], expReward: 25 }
+  const id = (await json(await postJson('/api/teacher/assignments', { ...base, title: 'แก้งาน', dueAt: Date.now() + 86400_000 }, { cookie }))).ids[0]
+  await putJson(`/api/student/assignments/${id}/submission`, { text: 'ส่ง', imageKeys: [], clientRequestId: 'r1' }, ca)
+  const gb = await json(await getJson(`/api/teacher/classes/${classId}/gradebook`, cookie))
+  const sub = gb.students.find((x: { cells: Record<string, { submissionId?: string }> }) => x.cells[id]?.submissionId).cells[id].submissionId
+  await postJson(`/api/teacher/submissions/${sub}/grade`, { score: 10, comment: '', annotatedKeys: [] }, { cookie })
+  expect((await json(await getJson('/api/student/exp', ca))).exp).toBe(25)
+  expect((await postJson(`/api/teacher/submissions/${sub}/return`, { comment: 'แก้ข้อ 2' }, { cookie })).status).toBe(200)
+  const { submissions } = await import('../src/server/db/schema')
+  const [first] = await db().select().from(submissions).where(eq(submissions.id, sub))
+  // กำหนดส่ง = หลังส่งรอบแรกนิดเดียว → ตอนส่งแก้เลยกำหนดแล้ว
+  await db().update(assignments).set({ dueAt: first.submittedAt + 1 }).where(eq(assignments.id, id))
+  await new Promise((r) => setTimeout(r, 5))
+  await putJson(`/api/student/assignments/${id}/submission`, { text: 'ส่งแก้', imageKeys: [], clientRequestId: 'r2' }, ca)
+  await postJson(`/api/teacher/submissions/${sub}/grade`, { score: 10, comment: '', annotatedKeys: [] }, { cookie })
+  expect((await json(await getJson('/api/student/exp', ca))).exp).toBe(25)
+})

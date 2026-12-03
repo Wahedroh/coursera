@@ -25,7 +25,7 @@ const cols = { id: videos.id, title: videos.title, description: videos.descripti
 export async function listVideos(db: Db, classId: string): Promise<TeacherVideo[]> {
   const rows = await db.select(cols).from(videos).where(eq(videos.classId, classId)).orderBy(desc(videos.createdAt))
   if (!rows.length) return []
-  // นับเฉพาะนักเรียนที่ยังอยู่ในห้อง: เริ่มดู (มีความคืบหน้า/ได้ EXP) · ดูครบเกณฑ์ (ได้ EXP หรือถึง 70%)
+  // นับเฉพาะนักเรียนที่ยังอยู่ในห้อง: เริ่มดู (มีความคืบหน้า/ได้ EXP) · ดูครบเกณฑ์ (ได้ EXP หรือถึงเกณฑ์ VIDEO_WATCH_RATIO)
   const stats = await db.all<{ videoId: string; started: number; done: number }>(sql`
     SELECT v.id AS videoId,
       (SELECT count(*) FROM students s WHERE s.class_id = v.class_id AND s.active = 1 AND (
@@ -152,7 +152,7 @@ export async function recordProgress(db: Db, id: string, classId: string, studen
   return { percent: r.percent }
 }
 
-/** ทบทวนคลิปถึง 70% ของความยาว (และตอบคำถามท้ายคลิปถูกทุกข้อ ถ้ามี) → +EXP (คลิปละครั้งต่อคน) */
+/** ทบทวนคลิปถึงเกณฑ์ VIDEO_WATCH_RATIO (90%) ของความยาว (และตอบคำถามท้ายคลิปถูกทุกข้อ ถ้ามี) → +EXP (คลิปละครั้งต่อคน) */
 export async function recordWatch(
   db: Db,
   id: string,

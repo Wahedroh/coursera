@@ -151,7 +151,7 @@ export default function TeacherGrade() {
                 <button type="button" className="rounded-lg border-2 border-board bg-white px-2 py-0.5 text-xs font-bold text-board" onClick={() => void setOnTime(true)}>
                   ✓ นับว่าตรงเวลา
                 </button>
-                <span className="text-xs text-stone-500">เช่น มีเหตุจำเป็น/ครูขยายเวลาให้ · ได้ EXP เต็ม</span>
+                <span className="text-xs text-stone-500">เช่น มีเหตุจำเป็น/ครูขยายเวลาให้ · EXP กลับเป็นแบบส่งตรงเวลา (ตามคะแนน)</span>
               </p>
             )
           )}
