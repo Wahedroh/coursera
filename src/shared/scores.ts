@@ -114,3 +114,20 @@ export function improvementBonus(prevPct: number | null, raw: number, max: numbe
 }
 /** ข้อมูลโบนัสต่อคน (หน้ากรอกคะแนนของครู) */
 export type BonusInfo = { prevTitle: string; prevPct: number; nowPct: number; bonus: number }
+
+export type TopScorer = { rank: number; name: string; score: number }
+const MEDAL = ['🥇', '🥈', '🥉']
+
+/** อันดับคะแนนสูงสุด (เท่ากัน = อันดับเดียวกัน แบบ 1,2,2,4) · ไม่นับขาดสอบ/ยังไม่กรอก · คืนทุกคนที่อันดับ ≤ n */
+export function topScorers(rows: ScoreRow[], n = 3): TopScorer[] {
+  const sorted = rows
+    .filter((r): r is ScoreRow & { score: number } => !r.absent && r.score !== null)
+    .map((r) => ({ name: `${r.title ?? ''}${r.firstName} ${r.lastName}`.trim(), score: r.score }))
+    .sort((a, b) => b.score - a.score)
+  return sorted.map((x) => ({ ...x, rank: sorted.findIndex((y) => y.score === x.score) + 1 })).filter((x) => x.rank <= n)
+}
+
+/** ข้อความพร้อมแชร์ (LINE/Facebook) */
+export function topScorersText(top: TopScorer[], info: { title: string; className: string; maxScore: number }): string {
+  return [`🏆 3 อันดับแรก · ${info.title}`, `${info.className} · คะแนนเต็ม ${info.maxScore}`, ...top.map((t) => `${MEDAL[t.rank - 1]} ${t.name} — ${t.score}`)].join('\n')
+}
