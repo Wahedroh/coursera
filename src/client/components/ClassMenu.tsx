@@ -16,11 +16,11 @@ export type MenuEntry = {
 }
 export const CLASS_MENU: MenuEntry[] = [
   { label: 'ตารางทวงงาน', kind: 'gradebook', empty: 'ยังไม่มีงานเทอมนี้', path: (id) => `/teacher/classes/${id}/gradebook`, primary: true },
+  { label: 'คะแนนสอบ', kind: 'scores', empty: 'ยังไม่มีรายการสอบเทอมนี้', path: (id) => `/teacher/classes/${id}/scores`, primary: true },
   { label: '+ สร้างงาน', kind: 'new-assignment', all: { label: '+ สร้างงาน (เลือกได้หลายห้อง)', to: '/teacher/assignments/new' }, empty: 'ยังไม่มีงานเทอมนี้', path: (id) => `/teacher/assignments/new?classId=${id}` },
   { label: 'เช็กชื่อ', kind: 'attendance', empty: 'ยังไม่ได้เช็กชื่อเทอมนี้', path: (id) => `/teacher/classes/${id}/attendance` },
   { label: 'ผังห้อง & แต้ม', kind: 'seating', path: (id) => `/teacher/classes/${id}/seating` },
   { label: 'รูปหน้า & ฝึกจำ', kind: 'faces', path: (id) => `/teacher/classes/${id}/faces` },
-  { label: 'คะแนนสอบ', kind: 'scores', empty: 'ยังไม่มีรายการสอบเทอมนี้', path: (id) => `/teacher/classes/${id}/scores` },
   { label: 'เกรด', kind: 'grades', path: (id) => `/teacher/classes/${id}/grades` },
   { label: '0 · ร · มส', kind: 'at-risk', path: (id) => `/teacher/classes/${id}/at-risk` },
   { label: 'กราฟ', kind: 'insights', all: { icon: 'chart', label: 'เทียบทุกห้อง', to: '/teacher/insights' }, path: (id) => `/teacher/insights?class=${id}` },
@@ -36,7 +36,7 @@ export const CLASS_MENU: MenuEntry[] = [
 
 /** ปุ่ม "เมนูห้องเรียน ▾" + แผงเมนู · ปิดเมื่อแตะข้างนอก/กด Esc/เลือกเมนู
  *  แผงยึดกับแถวหัวหน้า (parent ต้องเป็น relative) จะได้ไม่ล้นขอบจอมือถือ */
-function MenuDropdown({ id, hint, items }: { id: string; hint?: string; items: { label: string; to: string; primary?: boolean }[] }) {
+function MenuDropdown({ id, hint, items, align = 'right' }: { id: string; hint?: string; items: { label: string; to: string; primary?: boolean }[]; align?: 'left' | 'right' }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -62,7 +62,7 @@ function MenuDropdown({ id, hint, items }: { id: string; hint?: string; items: {
         เมนูห้องเรียน {open ? '▴' : '▾'}
       </button>
       {open && (
-        <div id={id} role="menu" aria-label="เมนูห้องเรียน" className="absolute inset-x-0 top-full z-30 mt-2 rounded-2xl sm:left-auto sm:w-[30rem] border-2 border-line bg-white p-3 shadow-xl">
+        <div id={id} role="menu" aria-label="เมนูห้องเรียน" className={`absolute inset-x-0 top-full z-30 mt-2 rounded-2xl ${align === 'left' ? 'sm:right-auto' : 'sm:left-auto'} sm:w-[30rem] border-2 border-line bg-white p-3 shadow-xl`}>
           {hint && <p className="mb-2 text-xs text-stone-500">{hint}</p>}
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
             {items.map((m) => (
@@ -96,5 +96,5 @@ export function OverviewMenu() {
 
 /** เมนูของห้องเดียว (หน้าห้องเรียน) */
 export default function ClassMenu({ classId }: { classId: string }) {
-  return <MenuDropdown id="class-menu" items={CLASS_MENU.map((m) => ({ label: m.label, to: m.path(classId), primary: m.primary }))} />
+  return <MenuDropdown id="class-menu" align="left" items={CLASS_MENU.map((m) => ({ label: m.label, to: m.path(classId), primary: m.primary }))} />
 }
