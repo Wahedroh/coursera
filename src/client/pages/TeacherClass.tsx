@@ -113,6 +113,9 @@ export default function TeacherClass() {
             <Link to={`/teacher/classes/${data.class.id}/gradebook`} className="rounded-2xl bg-board px-4 py-2.5 font-bold text-white">
               ตารางทวงงาน
             </Link>
+            <Link to={`/teacher/classes/${data.class.id}/scores`} className="rounded-2xl bg-board px-4 py-2.5 font-bold text-white">
+              คะแนนสอบ
+            </Link>
           </div>
           {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
           <TeacherBossCard classId={data.class.id} />
