@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import TopScorersCard from '../components/TopScorersCard'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, fullName } from '../api'
 import { CATEGORY_LABEL, IMPROVEMENT_BONUS, improvementBonus, SCORE_CATEGORIES, parsePastedColumn, parseScore, scoreStats, type ScoreCategory, type ScoreRow, type ScoreSheet } from '../../shared/scores'
@@ -329,6 +330,7 @@ export default function TeacherScoreEntry() {
           </Card>
         ))}
       </div>
+      <TopScorersCard rows={rows} title={it.title} className={sheet.class.name} maxScore={it.maxScore} />
       <p className="text-xs text-stone-500">
         Enter/↓ ไปคนถัดไป · บันทึกอัตโนมัติ · วางคะแนนทั้งคอลัมน์จาก Excel ได้ (คลิกช่องคนแรกแล้ววาง) · ช่องว่าง = ยังไม่กรอก{absentCount > 0 && ` · ขาดสอบ ${absentCount} คน`}
       </p>

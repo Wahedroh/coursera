@@ -67,6 +67,17 @@ test('ครูสร้างรายการคะแนน → วางค
   await expect(teacher.getByText(/ข้ามคนที่ติ๊กขาดสอบ 1 คน/)).toBeVisible()
   await expect(teacher.getByTestId('score-stats')).toContainText('18.25')
 
+  // 3 อันดับแรก: ไม่นับคนขาดสอบ · คัดลอกไปแชร์ได้
+  const top = teacher.getByTestId('top-scorers')
+  await expect(top.getByRole('listitem')).toHaveCount(2)
+  await expect(top.getByRole('listitem').first()).toContainText('🥇')
+  await expect(top.getByRole('listitem').first()).toContainText('19/')
+  await expect(top.getByRole('listitem').nth(1)).toContainText('🥈 มานี มีนา')
+  await teacher.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await top.getByRole('button', { name: /คัดลอก/ }).click()
+  await expect(top.getByRole('button', { name: 'คัดลอกแล้ว ✓' })).toBeVisible()
+  expect(await teacher.evaluate(() => navigator.clipboard.readText())).toMatch(/^🏆 3 อันดับแรก · .+\n.+ · คะแนนเต็ม \d+\n🥇 .+ — 19\n🥈 มานี มีนา — 17\.5$/)
+
   const student = await studentPage(browser, '3', '1357')
   await student.getByRole('link', { name: /คะแนนสอบ/ }).click()
   await expect(student.getByText('ยังไม่มีคะแนนที่ครูเผยแพร่')).toBeVisible()
