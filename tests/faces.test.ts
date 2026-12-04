@@ -118,3 +118,44 @@ it('"ลบไฟล์ค้าง" ไม่ลบรูปหน้าที�
   expect(await env.BUCKET.get(stray)).toBeNull()
   expect(b.id).toBeTruthy()
 })
+
+it('รีวิว: ส่ง key รูปที่ใช้อยู่/ไม่เคยอัปโหลด → 400 · ไม่อนุมัติรูปที่เปลี่ยนไปแล้ว → 409 ไม่ทิ้งรูปใหม่', async () => {
+  const { cookie, a, ca, upload, submit, mine } = await setup()
+  const k1 = await upload(ca)
+  await submit(ca, k1)
+  await postJson(`/api/teacher/faces/${a.id}/approve`, {}, { cookie })
+  expect((await submit(ca, k1)).status).toBe(400)
+  expect((await submit(ca, `face/${a.id}/never-uploaded.jpg`)).status).toBe(400)
+  expect(await env.BUCKET.get(k1)).not.toBeNull()
+
+  // ครูเปิดคิวเห็น P2 → นักเรียนเปลี่ยนเป็น P3 → ครูกดไม่อนุมัติ (ของ P2) ต้องไม่ทิ้ง P3
+  const { rejectFace } = await import('../src/server/faces/service')
+  const p2 = await upload(ca)
+  await submit(ca, p2)
+  const p3 = await upload(ca)
+  await submit(ca, p3)
+  await expect(rejectFace(db(), env.BUCKET, a.id, Date.now(), p2)).rejects.toMatchObject({ status: 409 })
+  expect(await mine(ca)).toMatchObject({ approvedKey: k1, pendingKey: p3 })
+  expect(await env.BUCKET.get(p3)).not.toBeNull()
+})
+
+it('รีวิว: แจ้งเตือนนับจำนวนคนที่รออนุมัติ ไม่ใช่จำนวนครั้งที่ส่ง', async () => {
+  const { ca, cb, upload, submit } = await setup()
+  await submit(ca, await upload(ca))
+  await submit(ca, await upload(ca))
+  await submit(cb, await upload(cb))
+  const [n] = await db().select().from(teacherNotifications)
+  expect(n.title).toContain('รออนุมัติ 2 คน')
+})
+
+it('รีวิว: ครูอนุมัติรูปที่ไม่ใช่รูปที่เห็นบนจอ → 409 (นักเรียนเปลี่ยนรูประหว่างนั้น)', async () => {
+  const { cookie, a, ca, upload, submit, mine } = await setup()
+  const p1 = await upload(ca)
+  await submit(ca, p1)
+  const p2 = await upload(ca)
+  await submit(ca, p2)
+  expect((await postJson(`/api/teacher/faces/${a.id}/approve`, { key: p1 }, { cookie })).status).toBe(409)
+  expect((await postJson(`/api/teacher/faces/${a.id}/reject`, { key: p1 }, { cookie })).status).toBe(409)
+  expect(await mine(ca)).toMatchObject({ approvedKey: null, pendingKey: p2 })
+  expect((await postJson(`/api/teacher/faces/${a.id}/approve`, { key: p2 }, { cookie })).status).toBe(200)
+})

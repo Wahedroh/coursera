@@ -23,11 +23,13 @@ studentFaceRoutes.delete('/face', requireStudent, async (c) => {
 export const teacherFaceRoutes = new Hono<AppEnv>()
 teacherFaceRoutes.get('/classes/:id/faces', requireTeacher, async (c) => c.json(await classFaces(getDb(c.env), c.req.param('id'))))
 teacherFaceRoutes.post('/faces/:studentId/approve', requireTeacher, async (c) => {
-  await approveFace(getDb(c.env), c.env.BUCKET, c.req.param('studentId'), now())
+  const body = (await c.req.json().catch(() => ({}))) as { key?: unknown }
+  await approveFace(getDb(c.env), c.env.BUCKET, c.req.param('studentId'), now(), typeof body.key === 'string' ? body.key : undefined)
   return c.json({ ok: true })
 })
 teacherFaceRoutes.post('/faces/:studentId/reject', requireTeacher, async (c) => {
-  await rejectFace(getDb(c.env), c.env.BUCKET, c.req.param('studentId'), now())
+  const body = (await c.req.json().catch(() => ({}))) as { key?: unknown }
+  await rejectFace(getDb(c.env), c.env.BUCKET, c.req.param('studentId'), now(), typeof body.key === 'string' ? body.key : undefined)
   return c.json({ ok: true })
 })
 teacherFaceRoutes.delete('/faces/:studentId', requireTeacher, async (c) => {

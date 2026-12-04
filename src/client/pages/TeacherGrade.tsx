@@ -130,8 +130,9 @@ export default function TeacherGrade() {
           <Link to={`/teacher/classes/${d.assignment.classId}/gradebook`} className="text-sm text-stone-500">
             ← {d.assignment.title}
           </Link>
-          <h1 className="text-xl font-extrabold flex flex-wrap items-center gap-x-2">
-            <GradeFace classId={d.assignment.classId} studentId={d.student.id} name={d.student.firstName} />
+          <div className="flex items-center gap-2">
+          <GradeFace classId={d.assignment.classId} studentId={d.student.id} name={d.student.firstName} />
+          <h1 className="text-xl font-extrabold">
             <span>
             {d.student.title ?? ''}
             {d.student.firstName} {d.student.lastName}{' '}
@@ -141,6 +142,7 @@ export default function TeacherGrade() {
             <Chip tone={statusTone}>{statusLabel}</Chip>
             </span>
           </h1>
+          </div>
           <p className="text-xs text-stone-500">
             ส่งเมื่อ {fmt.format(d.submission.excusedFrom ?? d.submission.submittedAt)}
             {d.assignment.dueAt !== null && <> · กำหนดส่ง {fmt.format(d.assignment.dueAt)}</>}

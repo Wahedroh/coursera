@@ -42,10 +42,11 @@ export default function TeacherFaces() {
     setBusy(s.id)
     setError(null)
     try {
-      await api(what === 'delete' ? `/api/teacher/faces/${s.id}` : `/api/teacher/faces/${s.id}/${what}`, what === 'delete' ? { method: 'DELETE' } : { body: {} })
+      await api(what === 'delete' ? `/api/teacher/faces/${s.id}` : `/api/teacher/faces/${s.id}/${what}`, what === 'delete' ? { method: 'DELETE' } : { body: { key: s.pendingKey } })
       load()
     } catch (e) {
       setError(handle(e))
+      load()
     } finally {
       setBusy(null)
     }

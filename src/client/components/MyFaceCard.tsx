@@ -37,6 +37,7 @@ export default function MyFaceCard() {
   async function remove() {
     if (!confirm('ลบรูปหน้าของฉัน? (ทั้งรูปที่ใช้อยู่และรูปที่รออนุมัติ)')) return
     setBusy(true)
+    setError(null)
     try {
       await api('/api/student/face', { method: 'DELETE' })
       setFace({ approvedKey: null, pendingKey: null, rejectedAt: null })
