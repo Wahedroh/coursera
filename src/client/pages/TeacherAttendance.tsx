@@ -1,6 +1,7 @@
 import { EXP_RULES } from '../../shared/points'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { FaceImg, useClassFaces } from '../components/FaceImg'
 import { api } from '../api'
 import { ATTENDANCE_STATUSES, STATUS_LABEL, todayBangkok, type AttendanceDay, type AttendanceRange, type AttendanceStatus } from '../../shared/attendance'
 import { exportAttendance } from '../lib/excel'
@@ -20,6 +21,7 @@ const input = 'border-2 border-line rounded-xl px-3 py-1.5 bg-white'
 
 export default function TeacherAttendance() {
   const { id = '' } = useParams()
+  const faces = useClassFaces(id)
   const [search, setSearch] = useSearchParams()
   const date = search.get('date') ?? todayBangkok()
   const handle = useTeacherErrorHandler()
@@ -119,10 +121,13 @@ export default function TeacherAttendance() {
         <Card className="p-2 divide-y divide-stone-100">
           {data.records.map((r, i) => (
             <div key={r.studentId} className="flex flex-wrap items-center justify-between gap-2 px-2 py-2">
-              <span className="text-sm">
-                <span className="text-stone-400 inline-block w-7">{i + 1}</span>
+              <span className="text-sm flex items-center gap-2">
+                <span className="text-stone-400 inline-block w-5">{i + 1}</span>
+                <FaceImg k={faces.get(r.studentId)} name={r.firstName} size={36} />
+                <span>
                 {r.firstName} {r.lastName}
                 {r.source === 'self' && <span className="ml-1 text-xs text-board">· เช็กอินเอง</span>}
+                </span>
               </span>
               <span className="flex gap-1">
                 {ATTENDANCE_STATUSES.map((s) => (

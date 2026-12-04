@@ -1,4 +1,5 @@
 import { ASSIGNMENT_MIN_RATIO, assignmentExp } from '../../shared/points'
+import { FaceImg, useClassFaces } from '../components/FaceImg'
 import { createRef, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
@@ -12,7 +13,7 @@ import Icon from '../components/Icon'
 type Detail = {
   submission: { id: string; text: string; imageKeys: string[]; annotatedKeys: string[]; status: string; score: number | null; comment: string; submittedAt: number; imagesPurgedAt: number | null; onPaper: boolean; excusedFrom: number | null }
   assignment: { id: string; classId: string; title: string; maxScore: number; dueAt: number | null; expReward: number }
-  student: { title: string | null; firstName: string; lastName: string; zipgradeId: string }
+  student: { id: string; title: string | null; firstName: string; lastName: string; zipgradeId: string }
   neighbors: { prevId: string | null; nextId: string | null }
 }
 
@@ -24,6 +25,11 @@ const STATUS: Record<string, [string, 'green' | 'amber' | 'purple' | 'gray']> = 
   returned: ['ส่งกลับแก้', 'purple'],
 }
 const fmt = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+function GradeFace({ classId, studentId, name }: { classId: string; studentId: string; name: string }) {
+  const k = useClassFaces(classId).get(studentId)
+  return k ? <FaceImg k={k} name={name} size={48} /> : null
+}
 
 export default function TeacherGrade() {
   const { id = '' } = useParams()
@@ -124,13 +130,16 @@ export default function TeacherGrade() {
           <Link to={`/teacher/classes/${d.assignment.classId}/gradebook`} className="text-sm text-stone-500">
             ← {d.assignment.title}
           </Link>
-          <h1 className="text-xl font-extrabold">
+          <h1 className="text-xl font-extrabold flex flex-wrap items-center gap-x-2">
+            <GradeFace classId={d.assignment.classId} studentId={d.student.id} name={d.student.firstName} />
+            <span>
             {d.student.title ?? ''}
             {d.student.firstName} {d.student.lastName}{' '}
             <span className="inline-block align-middle rounded-lg bg-stone-100 border border-line px-2 py-0.5 text-sm font-bold font-mono" data-testid="zipgrade-id">
               ZipGrade ID {d.student.zipgradeId}
             </span>{' '}
             <Chip tone={statusTone}>{statusLabel}</Chip>
+            </span>
           </h1>
           <p className="text-xs text-stone-500">
             ส่งเมื่อ {fmt.format(d.submission.excusedFrom ?? d.submission.submittedAt)}
