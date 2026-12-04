@@ -29,6 +29,10 @@ fileRoutes.post('/', async (c) => {
   if (kind === 'submission') {
     if (s.kind !== 'student') throw unauthorized()
     key = `sub/${s.studentId}/${newId()}.${EXT[type]}`
+  } else if (kind === 'face') {
+    // รูปหน้านักเรียน (ครูเห็นคนเดียว + เจ้าของ) — ใช้ได้เมื่อส่งผ่าน PUT /api/student/face แล้วครูอนุมัติ
+    if (s.kind !== 'student') throw unauthorized()
+    key = `face/${s.studentId}/${newId()}.${EXT[type]}`
   } else if (kind === 'attachment') {
     if (s.kind !== 'teacher') throw unauthorized()
     key = `asg/${newId()}.${EXT[type]}`

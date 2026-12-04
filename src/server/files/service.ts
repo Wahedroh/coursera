@@ -24,7 +24,7 @@ export async function putImage(bucket: R2Bucket, key: string, body: ArrayBuffer,
 /** ครูอ่านได้ทุกไฟล์; นักเรียนอ่านได้เฉพาะรูปที่ตัวเองส่ง รูปประกอบงานในห้องตัวเอง รูปที่ครูเขียนทับงานของตัวเอง เอกสารเรียนที่แสดงในห้องตัวเอง และรูปโจทย์ข้อปัจจุบันของเกมการ์ดในห้องตัวเอง */
 export async function canRead(db: Db, session: SessionInfo, key: string): Promise<boolean> {
   if (session.kind === 'teacher') return true
-  if (key.startsWith(`sub/${session.studentId}/`)) return true
+  if (key.startsWith(`sub/${session.studentId}/`) || key.startsWith(`face/${session.studentId}/`)) return true
   const row = await db.get<{ ok: number }>(sql`
     SELECT 1 AS ok WHERE
       EXISTS (SELECT 1 FROM assignments a, json_each(a.attachment_keys) j WHERE a.class_id = ${session.classId} AND j.value = ${key})

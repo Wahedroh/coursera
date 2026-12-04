@@ -18,6 +18,7 @@ const PART_COLOR: Record<string, string> = {
   asg: 'bg-violet-500',
   quiz: 'bg-pink-400',
   pay: 'bg-stone-500',
+  face: 'bg-rose-400',
   other: 'bg-stone-300',
 }
 export const fmtBytes = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : b >= 1024 ** 2 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${b > 0 ? Math.max(1, Math.round(b / 1024)) : 0} KB`)
