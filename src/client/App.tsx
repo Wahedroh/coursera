@@ -29,6 +29,7 @@ import TeacherCheckinScreen from './pages/TeacherCheckinScreen'
 import TeacherClass from './pages/TeacherClass'
 import TeacherStudent from './pages/TeacherStudent'
 import TeacherSeating from './pages/TeacherSeating'
+import TeacherFaces from './pages/TeacherFaces'
 import TeacherScoreEntry from './pages/TeacherScoreEntry'
 import TeacherScores from './pages/TeacherScores'
 import TeacherGrade from './pages/TeacherGrade'
@@ -102,6 +103,7 @@ export default function App() {
         <Route path="/teacher/classes/:id/gradebook" element={<TeacherGradebook />} />
         <Route path="/teacher/classes/:id/attendance" element={<TeacherAttendance />} />
         <Route path="/teacher/classes/:id/seating" element={<TeacherSeating />} />
+        <Route path="/teacher/classes/:id/faces" element={<TeacherFaces />} />
         <Route path="/teacher/classes/:id/scores" element={<TeacherScores />} />
         <Route path="/teacher/score-items/:id" element={<TeacherScoreEntry />} />
         <Route path="/teacher/classes/:id/videos" element={<TeacherVideos />} />

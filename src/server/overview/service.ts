@@ -341,6 +341,16 @@ export async function overview(
         stats.set(id, n > 0 ? `ค้างรวม ${baht(n)}` : "จ่ายครบทุกรายการ");
       break;
     }
+    case "faces": {
+      const rows = await db.all<{ classId: string; ok: number; wait: number }>(sql`
+        SELECT s.class_id AS classId, sum(f.approved_key IS NOT NULL) AS ok, sum(f.pending_key IS NOT NULL) AS wait
+        FROM students s JOIN student_faces f ON f.student_id = s.id WHERE s.active = 1 GROUP BY s.class_id`);
+      for (const c of classes) {
+        const r = rows.find((x) => x.classId === c.classId);
+        stats.set(c.classId, `มีรูปหน้าแล้ว ${r?.ok ?? 0}/${c.n} คน${r?.wait ? ` · รออนุมัติ ${r.wait}` : ""}`);
+      }
+      break;
+    }
   }
 
   const out: OverviewClass[] = classes.map((c) => ({

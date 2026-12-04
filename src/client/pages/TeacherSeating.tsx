@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { AvatarArt } from '../components/PixelArt'
+import { FaceImg, useClassFaces } from '../components/FaceImg'
 import { DEFAULT_AVATAR, type AvatarConfig } from '../../shared/avatar'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
@@ -47,6 +48,7 @@ export default function TeacherSeating() {
   const [groups, setGroups] = useState<string[][] | null>(null)
   const [leaderboard, setLeaderboard] = useState(false)
   const pickKey = `picked:${id}`
+  const faces = useClassFaces(id)
 
   const loadPoints = useCallback(() => {
     api<Points>(`/api/teacher/classes/${id}/points`)
@@ -197,6 +199,7 @@ export default function TeacherSeating() {
                   >
                     {st && (
                       <>
+                        {faces.has(st.id) && <FaceImg k={faces.get(st.id)} name={st.firstName} size={32} className="mx-auto" />}
                         <b className="block text-sm">{st.firstName}</b>
                         <span className="text-stone-400">{points.get(st.id) ?? 0} EXP</span>
                       </>

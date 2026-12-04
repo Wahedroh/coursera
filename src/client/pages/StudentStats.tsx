@@ -5,6 +5,7 @@ import { formatDate } from '../lib/format'
 import type { StudentStats as Stats } from '../../shared/stats'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import Icon from '../components/Icon'
+import MyFaceCard from '../components/MyFaceCard'
 
 const pinInput = 'w-full border-2 border-line rounded-xl px-3 py-2 bg-white text-center text-xl tracking-[0.5em]'
 
@@ -95,6 +96,7 @@ export default function StudentStats() {
             </Card>
           </>
         )}
+        <MyFaceCard />
         <ChangePin />
       </section>
     </main>

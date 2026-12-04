@@ -843,3 +843,17 @@ export const bossClaims = sqliteTable(
   },
   (t) => [uniqueIndex('boss_claims_student_week_unique').on(t.studentId, t.weekStart)],
 )
+
+/** รูปหน้านักเรียน (ช่วยครูจำหน้า) — นักเรียนส่ง → รอครูอนุมัติ · เห็นได้เฉพาะครูและเจ้าของ */
+export const studentFaces = sqliteTable('student_faces', {
+  studentId: text('student_id')
+    .primaryKey()
+    .references(() => students.id),
+  approvedKey: text('approved_key'),
+  pendingKey: text('pending_key'),
+  pendingAt: integer('pending_at'),
+  approvedAt: integer('approved_at'),
+  /** ครูไม่อนุมัติรูปล่าสุด (ล้างเมื่อส่งรูปใหม่) */
+  rejectedAt: integer('rejected_at'),
+  updatedAt: integer('updated_at').notNull(),
+})

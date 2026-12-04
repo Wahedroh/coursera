@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FaceImg, useClassFaces } from '../components/FaceImg'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { STATUS_LABEL } from '../../shared/attendance'
@@ -24,6 +25,11 @@ function Tile({ label, value, sub, testId }: { label: string; value: React.React
       {sub && <div className="text-xs text-stone-500">{sub}</div>}
     </div>
   )
+}
+
+function ProfileFace({ classId, studentId, name }: { classId: string; studentId: string; name: string }) {
+  const k = useClassFaces(classId).get(studentId)
+  return k ? <FaceImg k={k} name={name} size={72} className="mb-1" /> : null
 }
 
 /** ครูดูนักเรียนรายคน: ตัวละคร สัตว์คู่ใจ ไข่ ของแถม EXP เกรด มาเรียน งาน สอบ */
@@ -69,6 +75,7 @@ export default function TeacherStudent() {
           )}
         </div>
         <div className="min-w-0 flex-1">
+          <ProfileFace classId={p.student.classId} studentId={p.student.id} name={p.student.name} />
           <h1 className="text-2xl font-extrabold">{p.student.name}</h1>
           {p.student.nickname && <p className="font-bold text-amber-700">“{p.student.nickname}”</p>}
           <p className="text-sm text-stone-500">
