@@ -15,7 +15,7 @@ const STATUS: Record<StudentScoreBreakdown['assignments'][number]['status'], str
   closed: 'ไม่ส่ง (0)',
 }
 
-/** หน้าแรกนักเรียน: คะแนนรวม · เกรด · EXP — แตะเพื่อดูว่าได้มาจากอะไรบ้าง */
+/** หน้าแรกนักเรียน: คะแนนรวม · EXP — แตะเพื่อดูว่าได้มาจากอะไรบ้าง */
 export default function StudentTotals({ exp }: { exp: { exp: number; level: number } | null }) {
   const [score, setScore] = useState<StudentScoreBreakdown | null>(null)
   const [open, setOpen] = useState<'score' | 'exp' | null>(null)
@@ -24,7 +24,6 @@ export default function StudentTotals({ exp }: { exp: { exp: number; level: numb
       .then(setScore)
       .catch(() => {})
   }, [])
-  const grade = score?.grade.visible ? score.grade.grade : null
   const tile = (on: boolean) => `flex-1 rounded-2xl border-2 px-3 py-2 text-left transition ${on ? 'border-board bg-board-soft' : 'border-line bg-white'}`
   return (
     <section className="mx-4 mt-4" data-testid="student-totals">
@@ -33,11 +32,6 @@ export default function StudentTotals({ exp }: { exp: { exp: number; level: numb
           <span className="block text-xs text-stone-500"><Icon n="chart" /> คะแนนรวม</span>
           <b className="text-xl tabular-nums">{score ? score.total : '–'}</b>
           {score && score.maxTotal > 0 && <span className="text-xs text-stone-500"> / {score.maxTotal}</span>}
-          {score?.grade.visible && (
-            <span className="block text-xs">
-              เกรด <b className="text-board text-base">{grade ?? '–'}</b>
-            </span>
-          )}
         </button>
         <button type="button" className={tile(open === 'exp')} onClick={() => setOpen(open === 'exp' ? null : 'exp')} aria-expanded={open === 'exp'} aria-label="ดูที่มาของ EXP">
           <span className="block text-xs text-stone-500">⭐ EXP เทอมนี้</span>
@@ -57,7 +51,6 @@ function ScoreDetail({ d }: { d: StudentScoreBreakdown }) {
     <div className="rounded-2xl border-2 border-line bg-white p-3 text-sm flex flex-col gap-3" data-testid="score-detail">
       <p>
         งาน <b>{d.assignmentTotal}</b> + สอบ <b>{d.examTotal}</b> = <b>{d.total}</b> คะแนน
-        {d.grade.visible && d.grade.fullSetBonus && <span className="block text-xs text-board">🏆 สะสมสัตว์วิเศษครบชุด + สอบถึงเกณฑ์ ได้เกรดสูงสุดตามกติกาครู</span>}
       </p>
       <div>
         <b className="text-xs text-stone-500"><Icon n="task" /> งาน ({d.assignments.length})</b>

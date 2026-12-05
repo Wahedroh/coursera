@@ -9,7 +9,6 @@ import Icon from './Icon'
 
 const hm = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' })
 const dayFmt = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'short' })
-const TARGET_KEY = 'gradeTarget'
 
 function until(ms: number): string {
   const m = Math.round(ms / 60000)
@@ -21,7 +20,7 @@ function until(ms: number): string {
 
 const card = 'rounded-2xl border-2 border-line bg-white p-3 text-sm flex flex-col gap-1.5'
 
-/** การ์ดหน้าแรกนักเรียน: คาบถัดไป · เวลาเรียน · เป้าหมายเกรด · ครูตอบงาน · งานซ่อม */
+/** การ์ดหน้าแรกนักเรียน: คาบถัดไป · เวลาเรียน · ครูตอบงาน · งานซ่อม */
 export default function StudentHomeCards() {
   const [d, setD] = useState<Data | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -39,7 +38,6 @@ export default function StudentHomeCards() {
       {d.remedials.length > 0 && <Remedials items={d.remedials} />}
       {d.next && <NextClass n={d.next} now={now} />}
       <Attendance a={d.attendance} />
-      {d.target && <Target t={d.target} />}
       {d.feedback.length > 0 && <Feedback items={d.feedback} />}
     </div>
   )
@@ -90,82 +88,6 @@ function Attendance({ a }: { a: Data['attendance'] }) {
         {bad ? `ต่ำกว่า ${a.min}% เสี่ยงติด มส — มาเรียนให้ครบ แล้วคุยกับครูนะ` : a.left > 0 ? `ต้องมาเรียน ≥ ${a.min}% · ขาดได้อีก ${a.left} ครั้งก่อนติด มส` : `ต้องมาเรียน ≥ ${a.min}% · ห้ามขาดเพิ่มแล้ว!`}
         {a.sick + a.leave > 0 && ` · ป่วย/ลา ${a.sick + a.leave} ครั้ง (ไม่นับขาด)`}
       </p>
-    </section>
-  )
-}
-
-function Target({ t }: { t: NonNullable<Data['target']> }) {
-  const choices = t.bands.filter((b) => b.gap > 0 || b.grade === t.grade)
-  const [pick, setPick] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem(TARGET_KEY)
-      if (saved && t.bands.some((b) => b.grade === saved)) return saved
-    } catch {
-      // ใช้ค่าเริ่มต้น
-    }
-    return [...t.bands].reverse().find((b) => b.gap > 0)?.grade ?? t.bands[0]?.grade ?? ''
-  })
-  const choose = (g: string) => {
-    setPick(g)
-    try {
-      localStorage.setItem(TARGET_KEY, g)
-    } catch {
-      // ไม่จำก็ได้
-    }
-  }
-  const band = t.bands.find((b) => b.grade === pick)
-  if (!band || !choices.length) return null
-  // งานที่ส่งแล้วพอถึงเป้า (เรียงตามกำหนดส่ง)
-  const plan: typeof t.pending = []
-  let sum = 0
-  for (const p of t.pending) {
-    if (sum >= band.gap) break
-    plan.push(p)
-    sum += p.maxScore
-  }
-  return (
-    <section className={card} aria-label="เป้าหมายเกรด">
-      <div className="flex items-center gap-2">
-        <b className="text-base">
-          <Icon n="target" /> เป้าหมาย: เกรด
-        </b>
-        <select aria-label="เลือกเกรดเป้าหมาย" value={pick} onChange={(e) => choose(e.target.value)} className="rounded-lg border-2 border-line px-2 py-0.5 font-bold">
-          {t.bands.map((b) => (
-            <option key={b.grade} value={b.grade}>
-              {b.grade}
-            </option>
-          ))}
-        </select>
-        <span className="ml-auto text-xs text-stone-500">ตอนนี้ {t.grade ?? '–'}</span>
-      </div>
-      <div className="h-2.5 rounded-full bg-stone-200 overflow-hidden">
-        <span className="block h-full bg-amber-400" style={{ width: `${band.pct}%` }} />
-      </div>
-      {band.gap <= 0 ? (
-        <p className="text-board font-semibold">ถึงเป้าแล้ว! รักษาไว้นะ 🎉</p>
-      ) : (
-        <p>
-          ขาดอีกประมาณ <b>{band.gap} คะแนน</b>
-          {plan.length > 0 && sum >= band.gap && (
-            <>
-              {' '}
-              · ส่ง{' '}
-              {plan.map((p, i) => (
-                <span key={p.id}>
-                  {i > 0 && ', '}
-                  <Link to={`/me/assignments/${p.id}`} className="underline font-semibold">
-                    {p.title}
-                  </Link>{' '}
-                  ({p.maxScore})
-                </span>
-              ))}{' '}
-              ให้ได้คะแนนดี ก็ถึงแล้ว!
-            </>
-          )}
-          {plan.length > 0 && sum < band.gap && ' · ส่งงานที่ค้างให้ครบ และตั้งใจสอบนะ'}
-        </p>
-      )}
-      <p className="text-[11px] text-stone-400">เกรดเทียบกับคะแนนเพื่อนในห้องตอนนี้ ตัวเลขเปลี่ยนได้เมื่อมีงาน/สอบเพิ่ม</p>
     </section>
   )
 }
