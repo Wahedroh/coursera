@@ -53,17 +53,15 @@ it('รวมคะแนนงานที่ตรวจแล้ว + คะ�
   expect(by['คน3']).toMatchObject({ total: 0, rank: 4, grade: '1' })
 })
 
-it('นักเรียนเห็นเกรดตัวเองเฉพาะเมื่อครูเปิด และไม่เห็นของคนอื่น', async () => {
+it('นักเรียนไม่เห็นเกรด แม้ค่าเดิมเคยเปิดไว้ (เลิกแสดงเกรดฝั่งนักเรียน)', async () => {
   const { cookie, classId, ss, setScore } = await setup()
   await setScore(ss[0].id, 9)
-  await setScore(ss[1].id, 3)
-  const c0 = await studentCookie(ss[0].id)
-  expect(await json(await getJson('/api/student/grade', c0))).toEqual({ visible: false })
   await putJson(`/api/teacher/classes/${classId}/grading`, { bands: DEFAULT_BANDS, visible: true }, cookie)
-  expect(await json(await getJson('/api/student/grade', c0))).toEqual({ visible: true, total: 9, maxTotal: 10, grade: '4', fullSet: false, fullSetBonus: false, examMinPct: 90, minExamPct: 80 })
-  const mine = await json(await getJson('/api/student/grade', await studentCookie(ss[1].id)))
-  expect(mine).toMatchObject({ total: 3 })
-  expect(JSON.stringify(mine)).not.toContain('"9"')
+  const c0 = await studentCookie(ss[0].id)
+  expect((await getJson('/api/student/grade', c0)).status).toBe(404)
+  const bd = await json(await getJson('/api/student/grade/breakdown', c0))
+  expect(bd).not.toHaveProperty('grade')
+  expect(JSON.stringify(await json(await getJson('/api/student/home-cards', c0)))).not.toContain('"grade"')
 })
 
 it('ตั้งค่าเกรดผิดรูปแบบ → 400; นักเรียนเรียก API ครู → 401', async () => {
@@ -131,11 +129,10 @@ it('กติกาครู: ครบ 16 ตัว + สอบทุกคร�
   row = await rows()
   expect(row(ss[1].id)).toMatchObject({ grade: '4', fullSetBonus: true, examMinPct: 80 })
 
-  // นักเรียนเห็นเกรด/เหตุผล · หน้าตัวละครบอกกติกาพร้อมเกณฑ์สอบ
-  await putJson(`/api/teacher/classes/${classId}/grading`, { bands: DEFAULT_BANDS, visible: true }, cookie)
-  expect(await json(await getJson('/api/student/grade', await studentCookie(ss[1].id)))).toMatchObject({ grade: '4', fullSetBonus: true })
+  // ครูเห็นเหตุผล · หน้าตัวละครของนักเรียนบอกกติกาพร้อมเกณฑ์สอบ
+  row = await rows()
+  expect(row(ss[3].id)).toMatchObject({ fullSet: true, fullSetBonus: false, examMinPct: 0 })
   const c3 = await studentCookie(ss[3].id)
-  expect(await json(await getJson('/api/student/grade', c3))).toMatchObject({ fullSet: true, fullSetBonus: false, examMinPct: 0, minExamPct: 80 })
   expect((await json(await getJson('/api/student/progress', c3))).fullSetReward).toEqual({ grade: '4', minExamPct: 80 })
 
   // รวมทุกห้อง (หน้าติดตามนักเรียน) ตรงกัน
@@ -146,7 +143,8 @@ it('กติกาครู: ครบ 16 ตัว + สอบทุกคร�
 
   // ลดเกณฑ์สอบเป็น 0 (ไม่ใช้เงื่อนไขสอบ) → ss[3] ได้ · เกณฑ์ชื่อเกรดบนสุดอื่น
   await putJson(`/api/teacher/classes/${classId}/grading`, { bands: [{ grade: 'A', min: 80 }, { grade: 'B', min: 0 }], visible: true, fullSetMinExamPct: 0 }, cookie)
-  expect((await json(await getJson('/api/student/grade', c3))).grade).toBe('A')
+  row = await rows()
+  expect(row(ss[3].id).grade).toBe('A')
 
   // ปิดกติกา → กลับไปคิดตามคะแนน
   await putJson(`/api/teacher/classes/${classId}/grading`, { bands: DEFAULT_BANDS, visible: true, fullSetTopGrade: false }, cookie)

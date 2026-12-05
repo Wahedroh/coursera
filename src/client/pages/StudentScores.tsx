@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router'
 import { api, ApiClientError } from '../api'
 import { CATEGORY_LABEL, type StudentScore } from '../../shared/scores'
 import { formatDate } from '../lib/format'
-import type { StudentGrade } from '../../shared/grades'
 import { Card, Chip, ErrorBox, Loading } from '../ui'
 import ReportReadyCard from '../components/ReportReadyCard'
 import StudentMakeupCards from '../components/StudentMakeupCards'
@@ -13,7 +12,6 @@ import type { ExamBattle } from '../../shared/battle'
 export default function StudentScores() {
   const navigate = useNavigate()
   const [items, setItems] = useState<StudentScore[] | null>(null)
-  const [grade, setGrade] = useState<StudentGrade | null>(null)
   const [battles, setBattles] = useState<ExamBattle[]>([])
   const [error, setError] = useState<string | null>(null)
 
@@ -21,7 +19,6 @@ export default function StudentScores() {
     api<StudentScore[]>('/api/student/scores')
       .then(setItems)
       .catch((e) => (e instanceof ApiClientError && e.status === 401 ? navigate('/', { replace: true }) : setError(e.message)))
-    api<StudentGrade>('/api/student/grade').then(setGrade).catch(() => {})
     api<ExamBattle[]>('/api/student/battles').then(setBattles).catch(() => {})
   }, [navigate])
 
@@ -45,23 +42,6 @@ export default function StudentScores() {
               <ExamBattleCard key={b.key} b={b} />
             ))}
           </section>
-        )}
-        {grade?.visible && (
-          <Card className="p-4 flex items-center justify-between gap-3 bg-amber-50 border-amber-200" >
-            <div>
-              <p className="text-sm font-semibold">เกรดคาดการณ์ตอนนี้</p>
-              <p className="text-xs text-stone-500">
-                {grade.fullSetBonus
-                  ? '🏆 สะสมสัตว์วิเศษครบชุด + คะแนนสอบถึงเกณฑ์ ได้เกรดสูงสุดตามกติกาครู'
-                  : grade.fullSet
-                    ? `🏆 สะสมครบชุดแล้ว แต่คะแนนสอบต้องได้ ${grade.minExamPct}% ขึ้นไปทุกครั้ง${grade.examMinPct !== null ? ` (ครั้งที่ต่ำสุดตอนนี้ ${Math.round(grade.examMinPct)}%)` : ''}`
-                    : `คะแนนสะสม ${grade.total}/${grade.maxTotal} · อิงกลุ่มในห้อง เปลี่ยนได้เมื่อมีคะแนนใหม่`}
-              </p>
-            </div>
-            <span className="text-4xl font-extrabold text-board" data-testid="my-grade">
-              {grade.grade ?? '–'}
-            </span>
-          </Card>
         )}
         {!items && !error && <Loading />}
         {items?.length === 0 && <p className="text-sm text-stone-500 text-center py-6">ยังไม่มีคะแนนที่ครูเผยแพร่</p>}

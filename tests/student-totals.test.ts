@@ -32,7 +32,7 @@ it('นักเรียนดูที่มาคะแนนรวม: ง�
     ['ใบงาน 3 (ยังไม่ถึงกำหนด)', 'missing', null],
   ])
   expect(d.exams.map((e: { title: string }) => e.title)).toEqual(['สอบย่อย 1'])
-  expect(d.grade).toEqual({ visible: false })
+  expect(d).not.toHaveProperty('grade')
   expect((await getJson('/api/student/grade/breakdown', teacher)).status).toBe(401)
 
   // ที่มา EXP ของตัวเอง

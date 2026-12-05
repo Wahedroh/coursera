@@ -1,12 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { todayBangkok } from '../../shared/attendance'
 import { absencesLeft, attendancePct, MIN_ATTENDANCE_PCT } from '../../shared/remedial'
-import { pointsForBands, UPCOMING_DAYS, type StudentHomeCards, type UpcomingItem } from '../../shared/studentHome'
+import { UPCOMING_DAYS, type StudentHomeCards, type UpcomingItem } from '../../shared/studentHome'
 import { slotActiveOn } from '../../shared/timetable'
 import { addDays } from '../../shared/leave'
 import type { Db } from '../db/client'
 import { remedials, timetableSlots } from '../db/schema'
-import { classGrades, getGrading } from '../grades/service'
 import { isPaused } from '../timetable/service'
 import { termWindow } from '../terms/service'
 import { closedChecker } from '../workload/service'
@@ -55,28 +54,6 @@ export async function studentHomeCards(db: Db, studentId: string, classId: strin
       coalesce(sum(r.status = 'leave'), 0) AS leave, coalesce(sum(r.status = 'absent'), 0) AS absent
     FROM attendance_records r JOIN attendance_days d ON d.id = r.day_id WHERE r.student_id = ${studentId} AND d.class_id = ${classId} AND d.date >= ${from}`)
 
-  let target: StudentHomeCards['target'] = null
-  if ((await getGrading(db, classId)).visible) {
-    const g = await classGrades(db, classId)
-    const me = g.students.find((s) => s.id === studentId)
-    if (me && g.maxTotal > 0) {
-      const pending = await db.all<{ id: string; title: string; maxScore: number; dueAt: number | null }>(sql`
-        SELECT a.id, a.title, a.max_score AS maxScore, a.due_at AS dueAt FROM assignments a
-        LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = ${studentId}
-        WHERE a.class_id = ${classId} AND a.published = 1 AND a.created_at >= ${start} AND (s.id IS NULL OR s.status = 'returned')
-          AND NOT EXISTS (SELECT 1 FROM assignment_closed x WHERE x.assignment_id = a.id AND x.student_id = ${studentId})
-        ORDER BY a.due_at IS NULL, a.due_at LIMIT 8`)
-      target = {
-        grade: me.grade,
-        bands: pointsForBands(
-          me.total,
-          g.students.filter((s) => s.id !== studentId).map((s) => s.total),
-          g.settings.bands,
-        ).map((b) => ({ grade: b.grade, gap: b.gap, pct: b.need > 0 ? Math.min(100, Math.round((me.total / b.need) * 100)) : 100 })),
-        pending,
-      }
-    }
-  }
 
   const feedback = await db.all<StudentHomeCards['feedback'][number]>(sql`
     SELECT a.id AS assignmentId, a.title, s.status, s.score, a.max_score AS maxScore, s.comment, coalesce(s.graded_at, s.updated_at) AS at
@@ -109,7 +86,6 @@ export async function studentHomeCards(db: Db, studentId: string, classId: strin
     upcoming,
     next: nx ? { ...nx, now: nx.start <= t, due } : null,
     attendance: { ...att, pct: attendancePct(att.days, att.absent), left: absencesLeft(att.days, att.absent), min: MIN_ATTENDANCE_PCT },
-    target,
     feedback,
     remedials: remedialsShown,
   }

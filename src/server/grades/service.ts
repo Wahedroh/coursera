@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm'
-import { assignGrades, DEFAULT_GRADING, finalGrade, fullSetEligible, gradingSchema, type ClassGrades, type GradingSettings, type StudentGrade, type StudentScoreBreakdown } from '../../shared/grades'
+import { assignGrades, DEFAULT_GRADING, finalGrade, fullSetEligible, gradingSchema, type ClassGrades, type GradingSettings, type StudentScoreBreakdown } from '../../shared/grades'
 import type { Db } from '../db/client'
 import { classes, settings, students } from '../db/schema'
 import { apiError } from '../http'
@@ -115,23 +115,6 @@ export async function classGrades(db: Db, classId: string, win?: TermWindow): Pr
   }
 }
 
-export async function gradeForStudent(db: Db, studentId: string, classId: string): Promise<StudentGrade> {
-  const g = await getGrading(db, classId)
-  if (!g.visible) return { visible: false }
-  const all = await classGrades(db, classId)
-  const me = all.students.find((s) => s.id === studentId)
-  return {
-    visible: true,
-    total: me?.total ?? 0,
-    maxTotal: all.maxTotal,
-    grade: me?.grade ?? null,
-    fullSet: me?.fullSet ?? false,
-    fullSetBonus: me?.fullSetBonus ?? false,
-    examMinPct: me?.examMinPct ?? null,
-    minExamPct: g.fullSetMinExamPct,
-  }
-}
-
 /** เกรดคาดการณ์ทุกห้องในคำสั่งไม่กี่ครั้ง (D1 แพ็กเกจฟรีจำกัด 50 คำสั่งต่อคำขอ) — วิธีคิดเดียวกับ classGrades */
 export async function allClassGrades(db: Db): Promise<Map<string, Map<string, string | null>>> {
   const w = await termWindow(db)
@@ -210,5 +193,5 @@ export async function scoreBreakdown(db: Db, studentId: string, classId: string)
   const maxTotal = round(
     assignments.filter((a) => a.status === 'graded' || a.status === 'closed' || (a.status === 'missing' && a.dueAt !== null && a.dueAt < now)).reduce((n, a) => n + a.maxScore, 0) + ex.reduce((n, e) => n + e.maxScore, 0),
   )
-  return { total: round(assignmentTotal + examTotal), maxTotal, assignmentTotal, examTotal, assignments, exams: ex, grade: await gradeForStudent(db, studentId, classId) }
+  return { total: round(assignmentTotal + examTotal), maxTotal, assignmentTotal, examTotal, assignments, exams: ex }
 }

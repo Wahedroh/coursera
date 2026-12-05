@@ -127,18 +127,6 @@ export default function TeacherGrades() {
             บันทึกเกณฑ์
           </Button>
           {!valid && <span className="text-xs text-red-600">ต้องเรียงจากมากไปน้อย ช่วงสุดท้ายเริ่มที่ 0 และใส่ชื่อเกรดทุกช่อง</span>}
-          <label className="flex items-center gap-2 text-sm ml-auto">
-            <input
-              type="checkbox"
-              checked={visible}
-              onChange={(e) => {
-                const v = e.target.checked
-                setVisible(v)
-                void save({ bands: saved, visible: v, fullSetTopGrade: fullSetTop }, v ? 'นักเรียนเห็นเกรดคาดการณ์ของตัวเองแล้ว' : 'ซ่อนเกรดจากนักเรียนแล้ว')
-              }}
-            />
-            ให้นักเรียนเห็นเกรดของตัวเอง
-          </label>
         </div>
         <label className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-sm">
           <input
