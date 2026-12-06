@@ -178,6 +178,11 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
     if (p) await add({ kind: 'plan', title: `🗓️ พรุ่งนี้มี ${p.count} เรื่อง — เตรียม/ปริ้นเอกสารวันนี้`, body: p.body, url: '/teacher', dedupeKey: `plan:${tomorrow}:eve` })
   }
 
+  // ศุกร์: เตือนส่งสรุปรายสัปดาห์ (ครูต้องส่งก่อน 21:00)
+  const weeklyAt = Number(s.weeklySummary.at.slice(0, 2)) * 60 + Number(s.weeklySummary.at.slice(3, 5))
+  if (s.weeklySummary.on && weekday === 5 && minute >= weeklyAt)
+    await add({ kind: 'weekly-summary', title: '📝 ส่งสรุปรายสัปดาห์ก่อน 21:00', body: 'แตะเพื่อเปิดหน้าภาระสอน แล้วกด “คัดลอกสรุปรายสัปดาห์”', url: '/teacher/workload', dedupeKey: `weekly:${date}` })
+
   // ครบกำหนดแล้วยังมีคนค้าง (งานที่เพิ่งครบกำหนดใน 1 วันที่ผ่านมา)
   if (s.overdue.on) {
     const rows = await db.all<{ id: string; title: string; classId: string; name: string; missing: number }>(sql`

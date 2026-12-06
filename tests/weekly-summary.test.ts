@@ -17,29 +17,27 @@ describe('สรุปรายสัปดาห์', () => {
     expect(summaryWeek('2026-11-16')).toEqual({ from: '2026-11-14', to: '2026-11-20' }) // จ.
   })
 
-  it('ตรงกับรูปแบบที่ครูส่ง: คาบต่อวันแยกโรงเรียน · ชดออนไลน์ไม่นับเดินทาง · ปิดไม่นับ', () => {
+  it('ตรงกับรูปแบบที่ครูส่ง: วันละบรรทัดต่อโรงเรียนตามลำดับวัน · ชดเชยบอกห้อง+วันที่ชด · รวมคาบ · เดินทาง', () => {
+    const mk = (name: string, periods: number, mode: 'online' | 'onsite', forDate: string | null, cls = 'ประสาน ชั้น 4') =>
+      stop(name, periods, { kind: 'makeup', key: mode === 'online' ? `online:${name}` : name, countTrips: mode !== 'online', classes: [{ id: 'c', name: cls, periods }], makeup: { id: 'm', mode, meetUrl: null, forDate, reason: null, note: '' } })
     const days = [
-      day('2026-11-09', [stop('ดรุณ', 4), stop('บำรุง', 3), stop('ประสาน', 2)]),
-      day('2026-11-10', [stop('ประสาน', 4), stop('บาเจาะ', 4)]),
-      day('2026-11-11', [stop('บาเจาะ', 4), stop('ดรุณ', 2, { closed: { reason: 'holiday', note: '', closureId: 'c', allSchools: false, makeupNeeded: false } })]),
-      day('2026-11-12', [stop('ดรุณ', 4), stop('ดฟก', 4), online('ประสาน', 2)]),
+      day('2026-12-01', [stop('ประสาน', 4), stop('บาเจาะ', 4)]),
+      day('2026-12-02', [stop('บาเจาะ', 4)]),
+      day('2026-12-03', [stop('ดรุณ', 3), stop('ดารุล', 4), stop('ดรุณ', 1, { closed: { reason: 'holiday', note: '', closureId: 'c', allSchools: false, makeupNeeded: false } })]),
+      day('2026-12-04', [mk('ประสาน', 2, 'online', '2026-11-22')]),
     ]
-    expect(weeklySummaryText(days, 'อับดุลวาเหตุ')).toBe(
+    expect(weeklySummaryText(days, 'อับดุลวาเหตุ เอียดบู')).toBe(
       [
-        'อับดุลวาเหตุ',
-        'ดรุณ\n9/11 จำนวน 4 คาบ\n12/11 จำนวน 4 คาบ',
-        'บำรุง\n9/11 จำนวน 3 คาบ',
-        'ประสาน\n9/11 จำนวน 2 คาบ\n10/11 จำนวน 4 คาบ\n12/11 จำนวน 2 คาบ(ชดออนไลน์)',
-        'บาเจาะ\n10/11 จำนวน 4 คาบ\n11/11 จำนวน 4 คาบ',
-        'ดฟก\n12/11 จำนวน 4 คาบ',
-        'เดินทาง ดรุณ2 บำรุง1 ประสาน2 บาเจาะ2 ดฟก1',
+        'อับดุลวาเหตุ เอียดบู',
+        ['1/12 ประสาน 4 คาบ', '1/12 บาเจาะ 4 คาบ', '2/12 บาเจาะ 4 คาบ', '3/12 ดรุณ 3 คาบ', '3/12 ดารุล 4 คาบ', '4/12 ประสาน 2 คาบ(ชดออนไลน์ ม.4 ของ 22 พ.ย.)'].join('\n'),
+        'รวม 21 คาบ\nเดินทาง 5  ประสาน1 บาเจาะ2 ดรุณ1 ดารุล1',
       ].join('\n\n'),
     )
   })
 
-  it('โรงเรียนที่ไม่นับคาบ = มีแค่ในบรรทัดเดินทาง · ไม่นับเดินทาง = ไม่อยู่ในบรรทัดเดินทาง · ชดเชยที่โรงเรียนแยกบรรทัด', () => {
-    const days = [day('2026-11-09', [stop('ประทีป', 3, { countPeriods: false }), stop('ดรุณ', 2, { countTrips: false }), stop('ดรุณ', 1, { kind: 'makeup', key: 'ดรุณ2' })])]
-    expect(weeklySummaryText(days, '')).toBe('ดรุณ\n9/11 จำนวน 2 คาบ\n9/11 จำนวน 1 คาบ(ชดเชย)\n\nเดินทาง ประทีป1 ดรุณ1')
-    expect(weeklySummaryText([], 'ครู')).toBe('ครู')
+  it('โรงเรียนที่ไม่นับคาบ = มีแค่ในบรรทัดเดินทาง · ไม่นับเดินทาง = ไม่อยู่ในบรรทัดเดินทาง · ชดเชยที่โรงเรียนแยกบรรทัด · ไม่รู้วันที่ชด', () => {
+    const days = [day('2026-11-09', [stop('ประทีป', 3, { countPeriods: false }), stop('ดรุณ', 2, { countTrips: false }), stop('ดรุณ', 1, { kind: 'makeup', key: 'ดรุณ2', classes: [{ id: 'x', name: 'ห้องพิเศษ', periods: 1 }], makeup: { id: 'm', mode: 'onsite', meetUrl: null, forDate: null, reason: null, note: '' } })])]
+    expect(weeklySummaryText(days, '')).toBe('9/11 ดรุณ 2 คาบ\n9/11 ดรุณ 1 คาบ(ชดเชย ห้องพิเศษ)\n\nรวม 3 คาบ\nเดินทาง 2  ประทีป1 ดรุณ1')
+    expect(weeklySummaryText([], 'ครู')).toBe('ครู\n\nรวม 0 คาบ')
   })
 })

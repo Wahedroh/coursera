@@ -152,6 +152,9 @@ export default function TeacherNotifications() {
               {row('check', 'สรุปงานรอตรวจ', 'วันละครั้ง (ข้ามถ้าไม่มีงานรอ)', s.toGrade.on, (on) => void save({ ...s, toGrade: { ...s.toGrade, on } }),
                 <input type="time" aria-label="เวลาสรุปงานรอตรวจ" className={input} value={s.toGrade.at} onChange={(e) => e.target.value && void save({ ...s, toGrade: { ...s.toGrade, at: e.target.value } })} />,
               )}
+              {row('clipboard', 'ส่งสรุปรายสัปดาห์', 'ทุกวันศุกร์ (ต้องส่งก่อน 21:00) · แตะแล้วเปิดหน้าคัดลอกสรุป', s.weeklySummary.on, (on) => void save({ ...s, weeklySummary: { ...s.weeklySummary, on } }),
+                <input type="time" aria-label="เวลาเตือนส่งสรุปรายสัปดาห์" className={input} value={s.weeklySummary.at} onChange={(e) => e.target.value && void save({ ...s, weeklySummary: { ...s.weeklySummary, at: e.target.value } })} />,
+              )}
               {row('undo', 'นักเรียนส่งแก้แล้ว', 'งานที่ครูส่งกลับให้แก้ ถูกส่งใหม่', s.resubmitted.on, (on) => void save({ ...s, resubmitted: { on } }))}
               {row('inbox', 'ครบกำหนดแล้วยังค้าง', 'สรุปจำนวนคนค้างเมื่อถึงกำหนดส่ง', s.overdue.on, (on) => void save({ ...s, overdue: { on } }))}
               {row('megaphone', 'เผยแพร่ตามเวลาแล้ว', 'งาน/คลิป/เอกสาร/ประกาศที่ตั้งเวลาไว้ ขึ้นให้นักเรียนแล้ว', s.released.on, (on) => void save({ ...s, released: { on } }))}

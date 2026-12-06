@@ -250,7 +250,8 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await teacherNav(t, 'ภาระสอน & เดินทาง')
   // สรุปรายสัปดาห์ (ส.–ศ.): คาบวันจันทร์ 06:00–07:40 = 2 คาบ ของโรงเรียนทดสอบ
   const summary = t.getByLabel('ข้อความสรุปรายสัปดาห์')
-  await expect(summary).toHaveValue(/จำนวน 2 คาบ/)
+  await expect(summary).toHaveValue(/\d+\/\d+ โรงเรียนทดสอบ 2 คาบ/)
+  await expect(summary).toHaveValue(/รวม 2 คาบ/)
   await t.getByLabel('ชื่อครู (บรรทัดแรก)').fill('ครูทดสอบ')
   await expect(summary).toHaveValue(/^ครูทดสอบ\n\n/)
   await expect(summary).toHaveValue(/เดินทาง /)
