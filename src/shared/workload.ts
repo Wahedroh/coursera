@@ -228,23 +228,27 @@ export function summaryWeek(today: string): { from: string; to: string } {
 
 const dm = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`
 
+const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+const thaiDate = (d: string) => `${Number(d.slice(8, 10))} ${TH_MONTH[Number(d.slice(5, 7)) - 1]}`
+/** "โรงเรียน ชั้น 4" → "ม.4" · ชื่อแบบอื่นใช้ตามเดิม */
+const classLabel = (name: string) => {
+  const m = name.match(/ชั้น\s*(\d+)/)
+  return m ? `ม.${m[1]}` : name
+}
+
 /**
  * ข้อความสรุปรายสัปดาห์ แบบที่ครูส่งทุกสัปดาห์:
- * ชื่อครู · แต่ละโรงเรียน "9/11 จำนวน 4 คาบ" (ชดเชย/ชดออนไลน์แยกบรรทัด) · บรรทัดเดินทางต่อโรงเรียน
- * ไม่นับวันที่ปิด · โรงเรียนที่ตั้งไม่นับคาบไม่มีบรรทัดคาบ · ที่ตั้งไม่นับการเดินทางไม่อยู่ในบรรทัดเดินทาง
+ * ชื่อครู · "1/12 ประสาน 4 คาบ" เรียงตามวัน/เวลา (ชดเชยแยกบรรทัด บอกห้องและวันที่ชด) · รวมคาบ · เดินทางรวม + ต่อโรงเรียน
+ * ไม่นับที่ที่ปิด · โรงเรียนที่ตั้งไม่นับคาบไม่มีบรรทัดคาบ · ที่ตั้งไม่นับการเดินทางไม่อยู่ในบรรทัดเดินทาง
  */
 export function weeklySummaryText(days: DayPlan[], teacherName: string): string {
-  const order: string[] = []
-  const lines = new Map<string, string[]>()
+  const lines: string[] = []
+  const tripOrder: string[] = []
   const trips = new Map<string, number>()
-  const seen = (name: string) => {
-    if (!lines.has(name)) {
-      order.push(name)
-      lines.set(name, [])
-    }
-  }
+  let total = 0
   for (const d of days) {
-    const perDay = new Map<string, { regular: number; onsite: number; online: number }>()
+    const regular = new Map<string, number>()
+    const dayLines: (string | { school: string })[] = []
     let prev: string | null = null
     for (const s of d.stops) {
       if (s.closed) continue
@@ -252,27 +256,24 @@ export function weeklySummaryText(days: DayPlan[], teacherName: string): string 
         prev = s.key
         continue
       }
-      if (s.countPeriods) {
-        const x = perDay.get(s.name) ?? { regular: 0, onsite: 0, online: 0 }
-        if (s.kind === 'makeup') x[s.makeup?.mode === 'online' ? 'online' : 'onsite'] += s.periods
-        else x.regular += s.periods
-        perDay.set(s.name, x)
-      }
       if (s.key !== prev && s.countTrips !== false) {
-        seen(s.name)
+        if (!trips.has(s.name)) tripOrder.push(s.name)
         trips.set(s.name, (trips.get(s.name) ?? 0) + 1)
       }
       prev = s.key
+      if (!s.countPeriods || !s.periods) continue
+      total += s.periods
+      if (s.kind === 'makeup') {
+        const what = [s.makeup?.mode === 'online' ? 'ชดออนไลน์' : 'ชดเชย', s.classes.map((c) => classLabel(c.name)).join(','), s.makeup?.forDate ? `ของ ${thaiDate(s.makeup.forDate)}` : '']
+        dayLines.push(`${dm(d.date)} ${s.name} ${s.periods} คาบ(${what.filter(Boolean).join(' ')})`)
+      } else {
+        if (!regular.has(s.name)) dayLines.push({ school: s.name })
+        regular.set(s.name, (regular.get(s.name) ?? 0) + s.periods)
+      }
     }
-    for (const [name, x] of perDay) {
-      seen(name)
-      const out = lines.get(name)!
-      if (x.regular) out.push(`${dm(d.date)} จำนวน ${x.regular} คาบ`)
-      if (x.onsite) out.push(`${dm(d.date)} จำนวน ${x.onsite} คาบ(ชดเชย)`)
-      if (x.online) out.push(`${dm(d.date)} จำนวน ${x.online} คาบ(ชดออนไลน์)`)
-    }
+    for (const l of dayLines) lines.push(typeof l === 'string' ? l : `${dm(d.date)} ${l.school} ${regular.get(l.school)} คาบ`)
   }
-  const blocks = order.filter((n) => lines.get(n)!.length).map((n) => [n, ...lines.get(n)!].join('\n'))
-  const tripLine = order.filter((n) => trips.get(n)).map((n) => `${n}${trips.get(n)}`)
-  return [teacherName.trim(), ...blocks, tripLine.length ? `เดินทาง ${tripLine.join(' ')}` : ''].filter(Boolean).join('\n\n')
+  const tripTotal = [...trips.values()].reduce((a, b) => a + b, 0)
+  const footer = [`รวม ${total} คาบ`, tripTotal ? `เดินทาง ${tripTotal}  ${tripOrder.map((n) => `${n}${trips.get(n)}`).join(' ')}` : ''].filter(Boolean).join('\n')
+  return [teacherName.trim(), lines.join('\n'), footer].filter(Boolean).join('\n\n')
 }

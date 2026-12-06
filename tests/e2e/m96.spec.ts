@@ -250,10 +250,15 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await teacherNav(t, 'ภาระสอน & เดินทาง')
   // สรุปรายสัปดาห์ (ส.–ศ.): คาบวันจันทร์ 06:00–07:40 = 2 คาบ ของโรงเรียนทดสอบ
   const summary = t.getByLabel('ข้อความสรุปรายสัปดาห์')
-  await expect(summary).toHaveValue(/จำนวน 2 คาบ/)
+  await expect(summary).toHaveValue(/\d+\/\d+ โรงเรียนทดสอบ 2 คาบ/)
+  await expect(summary).toHaveValue(/รวม 2 คาบ/)
   await t.getByLabel('ชื่อครู (บรรทัดแรก)').fill('ครูทดสอบ')
   await expect(summary).toHaveValue(/^ครูทดสอบ\n\n/)
   await expect(summary).toHaveValue(/เดินทาง /)
+  // ตารางเป้าคาบซ่อนไว้ก่อน · กดปุ่มเพื่อแสดง
+  await expect(t.getByTestId('targets')).toHaveCount(0)
+  await expect(t.getByTestId('targets-summary')).toBeVisible()
+  await t.getByRole('button', { name: 'แสดง ▾' }).click()
   const target = t.getByLabel('เป้าคาบต่อสัปดาห์ โรงเรียนทดสอบ ชั้น 1')
   await target.fill('3')
   await target.blur()

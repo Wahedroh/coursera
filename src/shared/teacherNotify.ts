@@ -15,6 +15,8 @@ export const teacherNotifySchema = z.object({
   quiet: z.object({ on: z.boolean(), from: HHMM, to: HHMM }),
   /** แจ้งเตือนนำทางไปสอน (ล่วงหน้าตามที่ตั้งรายโรงเรียน · แตะแล้วเปิด Google Maps) — ส่งได้แม้ช่วงห้ามรบกวน */
   navigate: z.object({ on: z.boolean() }).default({ on: true }),
+  /** ศุกร์: เตือนส่งสรุปรายสัปดาห์ (ต้องส่งก่อน 21:00) */
+  weeklySummary: z.object({ on: z.boolean(), at: HHMM }).default({ on: true, at: '18:00' }),
 })
 export type TeacherNotifySettings = z.infer<typeof teacherNotifySchema>
 
@@ -28,6 +30,7 @@ export const DEFAULT_TEACHER_NOTIFY: TeacherNotifySettings = {
   released: { on: false },
   quiet: { on: true, from: '21:00', to: '06:30' },
   navigate: { on: true },
+  weeklySummary: { on: true, at: '18:00' },
 }
 
 export type TeacherNotification = { id: string; kind: string; title: string; body: string; url: string; createdAt: number; read: boolean }

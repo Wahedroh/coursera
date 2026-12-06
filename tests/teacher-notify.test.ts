@@ -168,3 +168,24 @@ it('นำทางไปสอนตอนเช้าตรู่ (ช่ว�
   expect(await drainTeacher(db(), at('06:02'), sender)).toBe(1)
   expect(sent).toHaveLength(1)
 })
+
+it('ศุกร์: เตือนส่งสรุปรายสัปดาห์ก่อน 21:00 (ค่าเริ่มต้น 18:00) · ครั้งเดียวต่อสัปดาห์ · วันอื่นไม่เตือน · ปิดได้', async () => {
+  const cookie = await loginTeacher()
+  const FRI = ymd(Date.parse(`${WED}T12:00:00+07:00`) + 2 * 86400_000)
+  const fri = (hhmm: string) => Date.parse(`${FRI}T${hhmm}:00+07:00`)
+  const weekly = async () => (await titles(cookie)).filter((x: string) => x.includes('สรุปรายสัปดาห์'))
+  await generateTeacherNotifications(db(), at('19:00')) // พุธ
+  await generateTeacherNotifications(db(), fri('17:55'))
+  expect(await weekly()).toEqual([])
+  await generateTeacherNotifications(db(), fri('18:00'))
+  await generateTeacherNotifications(db(), fri('20:30'))
+  expect(await weekly()).toEqual(['📝 ส่งสรุปรายสัปดาห์ก่อน 21:00'])
+  const inbox = await json(await getJson('/api/teacher/notifications', cookie))
+  expect(inbox.items.find((n: { title: string }) => n.title.includes('สรุปรายสัปดาห์')).url).toBe('/teacher/workload')
+  // ตั้งเวลาเองได้ · ปิดได้
+  const s = await json(await getJson('/api/teacher/notify-settings', cookie))
+  expect(s.weeklySummary).toEqual({ on: true, at: '18:00' })
+  await putJson('/api/teacher/notify-settings', { ...s, weeklySummary: { on: false, at: '18:00' } }, cookie)
+  await generateTeacherNotifications(db(), Date.parse(`${FRI}T18:00:00+07:00`) + 7 * 86400_000)
+  expect(await weekly()).toHaveLength(1)
+})

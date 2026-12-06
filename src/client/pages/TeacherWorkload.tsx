@@ -24,10 +24,29 @@ const shiftMonth = (ym: string, n: number) => {
 const monthLabel = (ym: string) => new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.parse(`${ym}-01`))
 
 /** ภาระสอน: เป้าคาบ/สัปดาห์เทียบตารางสอน · คาบที่สอนและการเดินทางรายวัน/รายเดือน (หักวันที่ปิด) */
+/** จำว่าเปิด/ซ่อนตารางเป้าคาบไว้ (เครื่องนี้) */
+const TARGETS_OPEN_KEY = 'workload.targetsOpen'
+
 export default function TeacherWorkload() {
   const handle = useTeacherErrorHandler()
   const [error, setError] = useState<string | null>(null)
   const [targets, setTargets] = useState<WorkloadTargets | null>(null)
+  const [showTargets, setShowTargets] = useState(() => {
+    try {
+      return localStorage.getItem(TARGETS_OPEN_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleTargets = () => {
+    const v = !showTargets
+    setShowTargets(v)
+    try {
+      localStorage.setItem(TARGETS_OPEN_KEY, v ? '1' : '0')
+    } catch {
+      // ไม่จำก็ได้
+    }
+  }
   const [month, setMonth] = useState(todayStr().slice(0, 7))
   const [range, setRange] = useState<WorkloadRange | null>(null)
   const [makeup, setMakeup] = useState<MakeupSummary | null>(null)
@@ -121,11 +140,21 @@ export default function TeacherWorkload() {
       <WeeklySummary />
       <div className="grid gap-4 xl:grid-cols-2 items-start">
         <Card className="p-4">
-          <b>ต่อสัปดาห์: เป้าคาบ vs ตารางสอน</b>
-          <p className="text-xs text-stone-500 pb-2">ใส่เป้าคาบของแต่ละห้อง · คาบในตารางคิดช่วงละ 50 นาที (เลือกจำนวนคาบเองได้ที่แต่ละช่วง)</p>
-          {!targets && <Loading />}
-          {targets && (
-            <table className="w-full text-sm" data-testid="targets">
+          <div className="flex flex-wrap items-center gap-2">
+            <b className="mr-auto">ต่อสัปดาห์: เป้าคาบ vs ตารางสอน</b>
+            {targets && (
+              <span className="text-sm text-stone-600 whitespace-nowrap" data-testid="targets-summary">
+                เป้า {targets.target} · ในตาราง {targets.scheduled} · {status(targets.target || null, targets.scheduled)}
+              </span>
+            )}
+            <button type="button" onClick={toggleTargets} aria-expanded={showTargets} aria-controls="targets-detail" className="rounded-xl border-2 border-line bg-white px-3 py-1 text-sm font-bold">
+              {showTargets ? 'ซ่อน ▴' : 'แสดง ▾'}
+            </button>
+          </div>
+          {showTargets && <p className="text-xs text-stone-500 py-2">ใส่เป้าคาบของแต่ละห้อง · คาบในตารางคิดช่วงละ 50 นาที (เลือกจำนวนคาบเองได้ที่แต่ละช่วง)</p>}
+          {showTargets && !targets && <Loading />}
+          {showTargets && targets && (
+            <table id="targets-detail" className="w-full text-sm" data-testid="targets">
               <thead>
                 <tr className="text-left text-stone-500 border-b-2 border-stone-100">
                   <th className="py-1.5 pr-2 font-semibold">โรงเรียน / ห้อง</th>
