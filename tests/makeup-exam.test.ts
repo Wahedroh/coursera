@@ -310,3 +310,28 @@ it('ชุดข้อสอบไม่มีเฉลยในระบบ (�
   expect(d.answers).toEqual([1, 0, 1, 2]) // ลำดับข้อ/ตัวเลือกต้นฉบับ = ตรงกับกระดาษ ZipGrade
   expect((await putJson(`/api/teacher/makeup-exams/${id}/grade`, { score: 16, note: '' }, teacher)).status).toBe(200)
 })
+
+it('ครูแก้สอบย้อนหลังที่อนุมัติแล้ว: รหัสเดิม · แจ้งนักเรียนว่าแก้ · ออนไซต์ระบุวันเดียว ไม่หมดสิทธิ์ทันทีหลังวันสอบ', async () => {
+  const { teacher, sc, itemId, setId, s } = await setup()
+  const { id } = await json(await postJson('/api/student/makeups', { scoreItemId: itemId, reason: 'ป่วย' }, { cookie: sc }))
+  const { code } = await json(await putJson(`/api/teacher/makeup-exams/${id}/approve`, { mode: 'online', ...window(), capPct: 100, examSetId: setId, shuffle: true }, teacher))
+  // แก้เวลา/เพดาน (ชุดเดิม) → รหัสเดิม
+  const later = { opensAt: Date.now() + 86400_000, closesAt: Date.now() + 2 * 86400_000, durationMin: 45 }
+  const edit = await json(await putJson(`/api/teacher/makeup-exams/${id}/approve`, { mode: 'online', ...later, capPct: 80, examSetId: setId, shuffle: true }, teacher))
+  expect(edit.code).toBe(code)
+  const row = (await json(await getJson('/api/teacher/makeup-exams', teacher))).active.find((r: { id: string }) => r.id === id)
+  expect(row).toMatchObject({ code, capPct: 80, durationMin: 45, opensAt: later.opensAt })
+  const box = await json(await getJson('/api/student/push/notifications', sc))
+  expect(box.items[0].title).toMatch(/^✏️ ครูแก้นัดสอบย้อนหลัง: สอบย่อย 3/)
+
+  // เปลี่ยนเป็นออนไซต์ วันเดียว (00:00–23:59 เวลาไทย)
+  const day = Date.parse('2026-12-14T00:00:00+07:00')
+  const r2 = await putJson(`/api/teacher/makeup-exams/${id}/approve`, { mode: 'paper', opensAt: day, closesAt: day + 86400_000 - 60_000, durationMin: 60, capPct: 100, examSetId: null }, teacher)
+  expect(r2.status).toBe(200)
+  const box2 = await json(await getJson('/api/student/push/notifications', sc))
+  expect(box2.items[0].body).toBe('สอบกระดาษกับครู วันที่ 14 ธ.ค.')
+  // พ้นวันสอบแล้วครูยังไม่ได้ใส่คะแนน → ยังไม่หมดสิทธิ์ (มีเวลาใส่คะแนน 7 วัน)
+  expect((await sweepMakeups(db(), day + 2 * 86400_000)).expired).toBe(0)
+  expect((await sweepMakeups(db(), day + 9 * 86400_000)).expired).toBe(1)
+  void s
+})

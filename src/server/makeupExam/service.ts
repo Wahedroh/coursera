@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm'
 import {
   ANSWER_GRACE_MS,
   answerKey,
@@ -164,18 +164,26 @@ async function prepareApprove(db: Db, a: MakeupApprove, t: number) {
     updatedAt: t,
   }
 }
-async function notifyApproved(db: Db, r: { id: string; studentId: string; scoreItemId: string }, a: MakeupApprove, t: number) {
+async function notifyApproved(db: Db, r: { id: string; studentId: string; scoreItemId: string }, a: MakeupApprove, t: number, edited = false) {
   const item = await itemOf(db, r.scoreItemId)
   const when = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(a.opensAt)
-  await enqueue(db, [{ studentId: r.studentId, title: `✅ ครูอนุมัติสอบย้อนหลัง: ${item.title}`, body: a.mode === 'online' ? `สอบออนไลน์ เริ่มได้ ${when} · ขอรหัสเริ่มสอบจากครู` : `สอบกระดาษกับครู ${when}`, url: '/me/scores', dedupeKey: `mkok:${r.id}:${t}` }], t)
+  const day = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' }).format(a.opensAt)
+  const title = edited ? `✏️ ครูแก้นัดสอบย้อนหลัง: ${item.title}` : `✅ ครูอนุมัติสอบย้อนหลัง: ${item.title}`
+  await enqueue(db, [{ studentId: r.studentId, title, body: a.mode === 'online' ? `สอบออนไลน์ เริ่มได้ ${when} · ขอรหัสเริ่มสอบจากครู` : `สอบกระดาษกับครู วันที่ ${day}`, url: '/me/scores', dedupeKey: `${edited ? 'mked' : 'mkok'}:${r.id}:${t}` }], t)
 }
 
 export async function approveMakeup(db: Db, id: string, a: MakeupApprove, t: number): Promise<{ code: string }> {
   const r = await getExam(db, id)
   if (r.status !== 'pending' && r.status !== 'approved') throw apiError('makeup_state', 'คำขอนี้อนุมัติไม่ได้แล้ว', 409)
   const v = await prepareApprove(db, a, t)
-  await db.update(makeupExams).set(v).where(eq(makeupExams.id, id))
-  await notifyApproved(db, r, a, t)
+  // แก้นัดที่อนุมัติแล้ว: รหัสเริ่มสอบเดิม (ครูบอกนักเรียนไปแล้ว) · ชุดเดิมคงลำดับสลับเดิม
+  const edited = r.status === 'approved'
+  if (edited && r.code) v.code = r.code
+  if (edited && r.examSetId === v.examSetId && v.seed !== null && r.seed !== null) v.seed = r.seed
+  // เปลี่ยนรายละเอียดไม่ได้ถ้านักเรียนเริ่มสอบไปแล้ว (เงื่อนไขกันชน)
+  const done = await db.update(makeupExams).set(v).where(and(eq(makeupExams.id, id), eq(makeupExams.status, r.status))).returning({ id: makeupExams.id })
+  if (!done.length) throw apiError('makeup_state', 'คำขอนี้อนุมัติไม่ได้แล้ว', 409)
+  await notifyApproved(db, r, a, t, edited)
   return { code: v.code }
 }
 
@@ -535,6 +543,8 @@ export async function submitMakeup(db: Db, id: string, studentId: string, device
  * - อนุมัติแล้วแต่ไม่ได้เริ่มจนเลยเวลาปิด → หมดสิทธิ์ · คำขอที่ค้างจนเลยกำหนด → หมดสิทธิ์
  * - ขาดสอบ เลยกำหนด และไม่มีคำขอที่ยังเปิด → ได้ 0 (หมายเหตุ "หมดสิทธิ์สอบย้อนหลัง")
  */
+const PAPER_GRADE_DAYS = 7
+
 export async function sweepMakeups(db: Db, t: number): Promise<{ submitted: number; expired: number; zeroed: number }> {
   const running = await db.select().from(makeupExams).where(and(eq(makeupExams.status, 'in_progress'), lt(makeupExams.startedAt, t)))
   let submitted = 0
@@ -546,7 +556,8 @@ export async function sweepMakeups(db: Db, t: number): Promise<{ submitted: numb
   const exp1 = await db
     .update(makeupExams)
     .set({ status: 'expired', updatedAt: t })
-    .where(and(eq(makeupExams.status, 'approved'), lt(makeupExams.closesAt, t)))
+    // ออนไซต์: ครูมีเวลาใส่คะแนนอีก PAPER_GRADE_DAYS วันหลังวันสอบ
+    .where(and(eq(makeupExams.status, 'approved'), or(and(ne(makeupExams.mode, 'paper'), lt(makeupExams.closesAt, t)), lt(makeupExams.closesAt, t - PAPER_GRADE_DAYS * 86400_000))))
     .returning({ id: makeupExams.id })
   const exp2 = await db.run(sql`
     UPDATE makeup_exams SET status = 'expired', updated_at = ${t}
