@@ -75,6 +75,16 @@ test('สอบย้อนหลังออนไลน์: ขาดสอบ
   await expect(flash).toContainText(/รหัสเริ่มสอบ \d{6}/)
   const code = (await flash.textContent())!.match(/\d{6}/)![0]
   await expect(t.getByTestId('code-3')).toContainText(code)
+  // ครูแก้นัดได้: ค่าเดิมเติมให้ · ออนไซต์เหลือแค่วันสอบ · บันทึกแล้วรหัสเดิม
+  await row.getByRole('button', { name: '✏️ แก้ไข' }).click()
+  await expect(row.getByLabel('เพดานคะแนน')).toHaveValue('80')
+  await row.getByRole('radio', { name: /ออนไซต์/ }).click()
+  await expect(row.getByLabel('วันสอบ')).toBeVisible()
+  await expect(row.getByLabel('เริ่มสอบได้ตั้งแต่')).toHaveCount(0)
+  await row.getByRole('radio', { name: /ออนไลน์/ }).click()
+  await row.getByRole('button', { name: 'บันทึกการแก้ไข' }).click()
+  await expect(flash).toContainText(`แก้ไขแล้ว · แจ้งนักเรียนแล้ว · รหัสเริ่มสอบเดิม ${code}`)
+  await expect(t.getByTestId('code-3')).toContainText(code)
 
   // นักเรียน: เข้าห้องสอบ → รหัสผิดไม่ได้ → รหัสถูกเริ่มสอบ
   await s.reload()

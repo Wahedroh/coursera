@@ -13,6 +13,7 @@ import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 
 const fmt = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const bkkDayFmt = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' })
 const dayFmt = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', day: 'numeric', month: 'short' })
 const TONE: Record<MakeupStatus, 'amber' | 'blue' | 'green' | 'red' | 'gray' | 'purple'> = { pending: 'amber', approved: 'blue', in_progress: 'purple', submitted: 'amber', graded: 'green', rejected: 'red', expired: 'gray' }
 const input = 'w-full border-2 border-line rounded-xl px-2 py-1 bg-white text-sm'
@@ -83,13 +84,22 @@ export default function TeacherMakeupExams() {
                       🔑 {r.code}
                     </span>
                   )}
-                  <span>
-                    {r.mode === 'online' ? 'ออนไลน์' : 'ออนไซต์ (กระดาษ)'} · เริ่มได้ {r.opensAt && fmt.format(r.opensAt)} – {r.closesAt && fmt.format(r.closesAt)} · {r.durationMin} นาที · เพดาน {r.capPct}%{r.proctor ? ' · 📷 กล้อง' : ''}
+                  <span data-testid={`plan-${r.student.zipgradeId}`}>
+                    {r.mode === 'online' ? (
+                      <>
+                        ออนไลน์ · เริ่มได้ {r.opensAt && fmt.format(r.opensAt)} – {r.closesAt && fmt.format(r.closesAt)} · {r.durationMin} นาที · เพดาน {r.capPct}%{r.proctor ? ' · 📷 กล้อง' : ''}
+                      </>
+                    ) : (
+                      <>
+                        ออนไซต์ (กระดาษ) · วันสอบ {r.opensAt && bkkDayFmt.format(r.opensAt)} · เพดาน {r.capPct}%
+                      </>
+                    )}
                   </span>
                   <Link to={`/teacher/makeup-exams/${r.id}`} className="underline text-board">
                     {r.mode === 'paper' ? 'ใส่คะแนน' : 'ดูรายละเอียด'}
                   </Link>
                 </div>
+                {r.status === 'approved' && <ApproveForm key={`${r.id}-${r.opensAt}-${r.closesAt}-${r.capPct}-${r.mode}`} r={r} edit sets={sets} onDone={done} onError={(e) => setError(handle(e))} label="✏️ แก้ไข" />}
               </Row>
             ))}
           </Section>
@@ -175,6 +185,7 @@ function Row({ r, now, children }: { r: TeacherMakeupRow; now: number; children:
 
 function ApproveForm({
   r,
+  edit,
   grant,
   itemSetId,
   deadline,
@@ -184,6 +195,8 @@ function ApproveForm({
   label,
 }: {
   r?: TeacherMakeupRow
+  /** แก้นัดที่อนุมัติแล้ว (เติมค่าเดิม · รหัสเริ่มสอบเดิม) */
+  edit?: boolean
   grant?: { scoreItemId: string; studentId: string }
   /** ชุดข้อสอบที่ครูเลือกไว้ในรายการสอบ (เลือกให้อัตโนมัติ) */
   itemSetId?: string | null
@@ -193,18 +206,20 @@ function ApproveForm({
   onError: (e: unknown) => void
   label?: string
 }) {
-  const [open, setOpen] = useState(!!r)
+  const [open, setOpen] = useState(!!r && !edit)
   const end = deadline ?? r?.deadline ?? null
   const now = Date.now()
+  const prev = edit ? r : undefined
   const [mode, setMode] = useState<'online' | 'paper'>(r?.mode ?? 'online')
-  const [opensAt, setOpensAt] = useState(epochToLocal(now))
-  const [closesAt, setClosesAt] = useState(epochToLocal(end && end > now ? Math.min(end, now + 3 * 86400_000) : now + 3 * 86400_000))
-  const [duration, setDuration] = useState(30)
-  const [cap, setCap] = useState(100)
-  const preferred = r?.item.examSetId ?? itemSetId ?? null
+  const [opensAt, setOpensAt] = useState(epochToLocal(prev?.opensAt ?? now))
+  const [closesAt, setClosesAt] = useState(epochToLocal(prev?.closesAt ?? (end && end > now ? Math.min(end, now + 3 * 86400_000) : now + 3 * 86400_000)))
+  const [day, setDay] = useState(epochToLocal(prev?.opensAt ?? now).slice(0, 10))
+  const [duration, setDuration] = useState(prev?.durationMin ?? 30)
+  const [cap, setCap] = useState(prev?.capPct ?? 100)
+  const preferred = prev?.examSetId ?? r?.item.examSetId ?? itemSetId ?? null
   const [setId, setSetId] = useState(preferred ?? sets[0]?.id ?? '')
   const [shuffle, setShuffle] = useState(true)
-  const [proctor, setProctor] = useState(true)
+  const [proctor, setProctor] = useState(prev ? prev.proctor : true)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -220,9 +235,14 @@ function ApproveForm({
   async function approve() {
     setBusy(true)
     try {
-      const body = { mode, opensAt: localToEpoch(opensAt), closesAt: localToEpoch(closesAt), durationMin: duration, capPct: cap, examSetId: mode === 'online' ? setId || null : null, shuffle, proctor: mode === 'online' && proctor }
+      // ออนไซต์: ระบุแค่วันสอบ (ทั้งวันตามเวลาไทย)
+      const when = mode === 'paper' ? { opensAt: localToEpoch(`${day}T00:00`), closesAt: localToEpoch(`${day}T23:59`), durationMin: 60 } : { opensAt: localToEpoch(opensAt), closesAt: localToEpoch(closesAt), durationMin: duration }
+      const body = { mode, ...when, capPct: cap, examSetId: mode === 'online' ? setId || null : null, shuffle, proctor: mode === 'online' && proctor }
       const res = r ? await api<{ code: string }>(`/api/teacher/makeup-exams/${r.id}/approve`, { method: 'PUT', body }) : await api<{ code: string }>('/api/teacher/makeup-exams', { body: { ...body, ...grant } })
-      onDone(mode === 'online' ? `อนุมัติแล้ว · รหัสเริ่มสอบ ${res.code} (บอกนักเรียนตอนนัดสอบ)` : 'อนุมัติแล้ว (สอบออนไซต์) · ใส่คะแนนหลังสอบ')
+      if (edit) {
+        setOpen(false)
+        onDone(mode === 'online' ? `แก้ไขแล้ว · แจ้งนักเรียนแล้ว · รหัสเริ่มสอบเดิม ${res.code}` : 'แก้ไขแล้ว · แจ้งนักเรียนแล้ว')
+      } else onDone(mode === 'online' ? `อนุมัติแล้ว · รหัสเริ่มสอบ ${res.code} (บอกนักเรียนตอนนัดสอบ)` : 'อนุมัติแล้ว (สอบออนไซต์) · ใส่คะแนนหลังสอบ')
     } catch (e) {
       onError(e)
     } finally {
@@ -250,18 +270,27 @@ function ApproveForm({
           </button>
         ))}
       </div>
-      <label>
-        เริ่มสอบได้ตั้งแต่
-        <input type="datetime-local" aria-label="เริ่มสอบได้ตั้งแต่" className={input} value={opensAt} onChange={(e) => setOpensAt(e.target.value)} />
-      </label>
-      <label>
-        ถึง (เริ่มได้ไม่เกิน)
-        <input type="datetime-local" aria-label="เริ่มสอบได้ถึง" className={input} value={closesAt} onChange={(e) => setClosesAt(e.target.value)} />
-      </label>
-      <label>
-        เวลาทำ (นาที)
-        <input type="number" aria-label="เวลาทำ (นาที)" min={5} max={240} className={input} value={duration} onChange={(e) => setDuration(Number(e.target.value) || 30)} />
-      </label>
+      {mode === 'paper' ? (
+        <label>
+          วันสอบ
+          <input type="date" aria-label="วันสอบ" className={input} value={day} onChange={(e) => setDay(e.target.value)} />
+        </label>
+      ) : (
+        <>
+          <label>
+            เริ่มสอบได้ตั้งแต่
+            <input type="datetime-local" aria-label="เริ่มสอบได้ตั้งแต่" className={input} value={opensAt} onChange={(e) => setOpensAt(e.target.value)} />
+          </label>
+          <label>
+            ถึง (เริ่มได้ไม่เกิน)
+            <input type="datetime-local" aria-label="เริ่มสอบได้ถึง" className={input} value={closesAt} onChange={(e) => setClosesAt(e.target.value)} />
+          </label>
+          <label>
+            เวลาทำ (นาที)
+            <input type="number" aria-label="เวลาทำ (นาที)" min={5} max={240} className={input} value={duration} onChange={(e) => setDuration(Number(e.target.value) || 30)} />
+          </label>
+        </>
+      )}
       <label>
         เพดานคะแนน (% ของคะแนนเต็ม)
         <select aria-label="เพดานคะแนน" className={input} value={cap} onChange={(e) => setCap(Number(e.target.value))}>
@@ -304,10 +333,10 @@ function ApproveForm({
         </>
       )}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <Button onClick={() => void approve()} disabled={busy || (mode === 'online' && !setId)}>
-          {r ? 'อนุมัติ' : (label ?? 'ให้สิทธิ์สอบ')}
+        <Button onClick={() => void approve()} disabled={busy || (mode === 'online' && !setId) || (mode === 'paper' && !day)}>
+          {edit ? 'บันทึกการแก้ไข' : r ? 'อนุมัติ' : (label ?? 'ให้สิทธิ์สอบ')}
         </Button>
-        {r && (
+        {r && !edit && (
           <>
             <input aria-label="เหตุผลที่ไม่อนุมัติ" placeholder="เหตุผล (ถ้าไม่อนุมัติ)" className="flex-1 min-w-32 rounded-xl border-2 border-line px-2 py-1" value={note} onChange={(e) => setNote(e.target.value)} />
             <button type="button" disabled={busy} onClick={() => void reject()} className="rounded-xl border-2 border-red-300 px-3 py-1 font-bold text-red-700">
@@ -315,7 +344,7 @@ function ApproveForm({
             </button>
           </>
         )}
-        {!r && (
+        {(!r || edit) && (
           <button type="button" className="text-stone-500 underline" onClick={() => setOpen(false)}>
             ยกเลิก
           </button>
