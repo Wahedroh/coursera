@@ -4,12 +4,12 @@ import { newId, now, type Db } from '../src/server/db/client'
 let counter = 0
 const unique = () => `${Date.now().toString(36)}${(counter++).toString(36)}`
 
-export async function seedClass(db: Db, overrides: { schoolName?: string; name?: string; grade?: number | null } = {}) {
+export async function seedClass(db: Db, overrides: { schoolName?: string; schoolId?: string; name?: string; grade?: number | null } = {}) {
   const u = unique()
-  const schoolId = newId()
+  const schoolId = overrides.schoolId ?? newId()
   const classId = newId()
   const joinCode = u.toUpperCase().slice(-6).padStart(6, 'X')
-  await db.insert(schools).values({ id: schoolId, name: overrides.schoolName ?? `โรงเรียน ${u}`, createdAt: now() })
+  if (!overrides.schoolId) await db.insert(schools).values({ id: schoolId, name: overrides.schoolName ?? `โรงเรียน ${u}`, createdAt: now() })
   await db.insert(classes).values({
     id: classId,
     schoolId,
