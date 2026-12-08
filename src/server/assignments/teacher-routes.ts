@@ -15,6 +15,7 @@ import { setNotSubmitted,
   deleteAssignment,
   getAssignment,
   getSubmission,
+  gradeOnTime,
   gradeSubmission,
   gradebook,
   listForClass,
@@ -79,6 +80,12 @@ teacherAssignmentRoutes.put('/assignments/:id/not-submitted/:studentId', async (
 teacherAssignmentRoutes.put('/assignments/:id/paper/:studentId', async (c) =>
   c.json(await recordPaper(getDb(c.env), c.req.param('id'), c.req.param('studentId'), await parseBody(c, paperInputSchema), now())),
 )
+
+/** ให้คะแนนเท่ากันทุกคนที่ส่งตรงเวลาและรอตรวจ */
+teacherAssignmentRoutes.post('/assignments/:id/grade-on-time', async (c) => {
+  const { score } = await parseBody(c, z.object({ score: z.number().min(0) }))
+  return c.json(await gradeOnTime(getDb(c.env), c.req.param('id'), score, now()))
+})
 
 /** ส่งสาย ↔ นับว่าตรงเวลา (ครูแก้ได้) */
 teacherAssignmentRoutes.put('/submissions/:id/on-time', async (c) => {

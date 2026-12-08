@@ -66,3 +66,30 @@ it('ครูส่งกลับให้แก้ แล้วนักเร
   const r = await json(await putJson(`/api/teacher/assignments/${asg}/paper/${a.id}`, { score: 7, late: false, comment: '' }, cookie))
   expect(r.submissionId).toBe('ret1')
 })
+
+it('ให้คะแนนรวดเดียวเฉพาะคนที่ส่งตรงเวลาและรอตรวจ: คนสาย/ตรวจแล้ว/ยังไม่ส่ง ไม่ถูกแตะ · ได้ EXP ตรงเวลา · คะแนนเกินไม่ได้', async () => {
+  const { cookie, classId, a, b, asg } = await setup(Date.now() + 3600_000)
+  const c = await seedStudent(db(), classId)
+  const d = await seedStudent(db(), classId)
+  const e = await seedStudent(db(), classId)
+  const { submissions } = await import('../src/server/db/schema')
+  const t = Date.now()
+  await db().insert(submissions).values([
+    { id: 'on1', assignmentId: asg, studentId: a.id, status: 'submitted', submittedAt: t, updatedAt: t },
+    { id: 'on2', assignmentId: asg, studentId: b.id, status: 'submitted', submittedAt: t, updatedAt: t },
+    { id: 'late1', assignmentId: asg, studentId: c.id, status: 'late', submittedAt: t + 7200_000, updatedAt: t },
+    { id: 'gr1', assignmentId: asg, studentId: d.id, status: 'graded', score: 4, submittedAt: t, updatedAt: t },
+  ])
+  expect((await postJson(`/api/teacher/assignments/${asg}/grade-on-time`, { score: 11 }, { cookie })).status).toBe(400)
+  const r = await json(await postJson(`/api/teacher/assignments/${asg}/grade-on-time`, { score: 10 }, { cookie }))
+  expect(r).toEqual({ count: 2 })
+  expect(await cell(classId, a.id, asg, cookie)).toEqual(expect.objectContaining({ status: 'graded', score: 10 }))
+  expect(await cell(classId, b.id, asg, cookie)).toEqual(expect.objectContaining({ status: 'graded', score: 10 }))
+  expect(await cell(classId, c.id, asg, cookie)).toEqual(expect.objectContaining({ status: 'late', score: null }))
+  expect(await cell(classId, d.id, asg, cookie)).toEqual(expect.objectContaining({ status: 'graded', score: 4 }))
+  expect(await cell(classId, e.id, asg, cookie)).toEqual(expect.objectContaining({ status: 'missing' }))
+  expect(await exp(await studentCookie(a.id))).toBe(25)
+  expect(await exp(await studentCookie(b.id))).toBe(25)
+  // กดซ้ำ = ไม่มีใครเหลือ
+  expect(await json(await postJson(`/api/teacher/assignments/${asg}/grade-on-time`, { score: 10 }, { cookie }))).toEqual({ count: 0 })
+})
