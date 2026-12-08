@@ -1,0 +1,21 @@
+import { expect, test } from '@playwright/test'
+
+test('ตั้งค่าแจ้งเตือนครู: เปิด/ปิด "หมดคาบ" ได้ และจำค่าไว้', async ({ page: t }) => {
+  await t.goto('/teacher/login')
+  await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
+  await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
+  await expect(t.getByRole('heading', { name: /สวัสดีครับครู/ })).toBeVisible()
+  await t.goto('/teacher/notifications')
+  await t.getByRole('button', { name: /^(⚙\S*\s*)?ตั้งค่า$/ }).first().click()
+  const sw = t.getByRole('switch', { name: 'หมดคาบ', exact: true })
+  await expect(sw).toHaveAttribute('aria-checked', 'true')
+  await sw.scrollIntoViewIfNeeded()
+  await sw.click()
+  await expect(sw).toHaveAttribute('aria-checked', 'false')
+  await expect.poll(async () => (await (await t.request.get('/api/teacher/notify-settings')).json()).schoolEnd.on).toBe(false)
+  await t.reload()
+  await t.getByRole('button', { name: /^(⚙\S*\s*)?ตั้งค่า$/ }).first().click()
+  await expect(t.getByRole('switch', { name: 'หมดคาบ', exact: true })).toHaveAttribute('aria-checked', 'false')
+  await t.getByRole('switch', { name: 'หมดคาบ', exact: true }).click()
+  await expect.poll(async () => (await (await t.request.get('/api/teacher/notify-settings')).json()).schoolEnd.on).toBe(true)
+})

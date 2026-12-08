@@ -163,6 +163,7 @@ export default function TeacherNotifications() {
                   ตั้งรายโรงเรียน
                 </Link>,
               )}
+              {row('bell', 'หมดคาบ', 'ตรงเวลาจบคาบสุดท้ายของแต่ละโรงเรียน · บอกว่าต่อไปไปที่ไหน', s.schoolEnd.on, (on) => void save({ ...s, schoolEnd: { on } }))}
               {row('moon', 'ช่วงห้ามรบกวน', 'ไม่ส่งช่วงนี้ เก็บไว้ส่งเมื่อพ้นช่วง', s.quiet.on, (on) => void save({ ...s, quiet: { ...s.quiet, on } }),
                 <span className="flex items-center gap-1 text-xs">
                   <input type="time" aria-label="ห้ามรบกวนตั้งแต่" className={input} value={s.quiet.from} onChange={(e) => e.target.value && void save({ ...s, quiet: { ...s.quiet, from: e.target.value } })} />–

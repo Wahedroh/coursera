@@ -147,6 +147,28 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
     }
   }
 
+  // หมดคาบ: ตรงเวลาจบคาบสุดท้ายของแต่ละโรงเรียน (ช่วงคาบติดกันที่เดียวกัน) · cron ทุก 5 นาที จึงเผื่อ 15 นาที ไม่เตือนย้อนหลังนานกว่านั้น
+  if (s.schoolEnd.on && !(await isPaused(db))) {
+    const stops = (await dayPlan(db, date)).stops.filter((x) => !x.closed && x.kind !== 'appointment' && x.end)
+    const toMs = (hhmm: string) => dayStart + (Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))) * 60_000
+    for (let i = 0; i < stops.length; i++) {
+      const st = stops[i]
+      const next = stops[i + 1]
+      if (next && next.key === st.key) continue
+      let periods = 0
+      for (let j = i; j >= 0 && stops[j].key === st.key; j--) periods += stops[j].periods
+      const endAt = toMs(st.end!)
+      if (t >= endAt && t < endAt + 15 * 60_000)
+        await add({
+          kind: 'school-end',
+          title: `🔔 หมดคาบที่ ${st.name} (${st.end})`,
+          body: `สอน ${periods} คาบ · ${next ? `ต่อไป ${next.name} ${next.start} น.` : 'วันนี้สอนครบแล้ว 🎉'}`,
+          url: '/teacher',
+          dedupeKey: `end:${date}:${st.key}:${st.end}`,
+        })
+    }
+  }
+
   // สรุปงานรอตรวจ วันละครั้ง
   const at = Number(s.toGrade.at.slice(0, 2)) * 60 + Number(s.toGrade.at.slice(3, 5))
   if (s.toGrade.on && minute >= at) {
