@@ -27,6 +27,7 @@ export default function TeacherGradebook() {
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>((location.state as { flash?: string } | null)?.flash ?? null)
   const [paper, setPaper] = useState<{ studentId: string; assignmentId: string } | null>(null)
+  const [bulk, setBulk] = useState<string | null>(null)
 
   const load = useCallback(() => {
     api<Gradebook>(`/api/teacher/classes/${id}/gradebook`).then(setGb).catch((e) => setError(handle(e)))
@@ -64,6 +65,20 @@ export default function TeacherGradebook() {
       setError(null)
       const next = goNext ? nextPending(gb, paper.assignmentId, paper.studentId) : undefined
       setPaper(next ? { studentId: next.id, assignmentId: paper.assignmentId } : null)
+      load()
+    } catch (e) {
+      setError(handle(e))
+    }
+  }
+
+  /** ให้คะแนนเท่ากันทุกคนที่ส่งตรงเวลาและรอตรวจ */
+  async function gradeOnTime(assignmentId: string, score: number) {
+    const a = gb?.assignments.find((x) => x.id === assignmentId)
+    try {
+      const { count } = await api<{ count: number }>(`/api/teacher/assignments/${assignmentId}/grade-on-time`, { body: { score } })
+      setFlash(`ให้ ${score} คะแนน ${count} คนที่ส่งตรงเวลา · ${a?.title ?? ''}`)
+      setError(null)
+      setBulk(null)
       load()
     } catch (e) {
       setError(handle(e))
@@ -111,6 +126,9 @@ export default function TeacherGradebook() {
               </Link>
             </div>
           </div>
+          {bulk && (
+            <BulkForm key={bulk} gb={gb} assignmentId={bulk} onSave={gradeOnTime} onClose={() => setBulk(null)} />
+          )}
           {paper && (
             <PaperForm
               key={`${paper.studentId}|${paper.assignmentId}`}
@@ -138,8 +156,8 @@ export default function TeacherGradebook() {
               <table className="text-sm border-separate border-spacing-0">
                 <thead>
                   <tr className="text-xs text-stone-500 align-bottom">
-                    <th className="p-2 text-left sticky left-0 bg-white">#</th>
-                    <th className="p-2 text-left sticky left-6 bg-white min-w-36">ชื่อ</th>
+                    <th className="p-2 text-left sticky left-0 z-10 bg-white">#</th>
+                    <th className="p-2 text-left sticky left-6 z-10 bg-white min-w-36">ชื่อ</th>
                     {gb.assignments.map((a) => (
                       <th key={a.id} className="p-2 min-w-28 text-center font-semibold">
                         <Link to={`/teacher/assignments/${a.id}/edit`} className="block text-ink hover:underline">
@@ -152,6 +170,16 @@ export default function TeacherGradebook() {
                         <button type="button" onClick={() => copyMissing(a.id)} className="mt-1 rounded-md border border-line px-1.5 py-0.5 font-normal" aria-label={`คัดลอกรายชื่อคนยังไม่ส่ง ${a.title}`}>
                           <Icon n="clipboard" /> ยังไม่ส่ง
                         </button>
+                        {onTimePending(gb, a.id).length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => (setPaper(null), setBulk(a.id))}
+                            className="mt-1 block mx-auto rounded-md bg-board-soft px-1.5 py-0.5 font-bold text-board"
+                            aria-label={`ให้คะแนนคนส่งตรงเวลา ${a.title}`}
+                          >
+                            ✓ ให้คะแนนรวด ({onTimePending(gb, a.id).length})
+                          </button>
+                        )}
                       </th>
                     ))}
                   </tr>
@@ -159,8 +187,8 @@ export default function TeacherGradebook() {
                 <tbody>
                   {gb.students.map((s, i) => (
                     <tr key={s.id} className="border-t border-stone-100">
-                      <td className="p-2 text-stone-500 sticky left-0 bg-white">{i + 1}</td>
-                      <td className="p-2 whitespace-nowrap sticky left-6 bg-white">
+                      <td className="p-2 text-stone-500 sticky left-0 z-10 bg-white">{i + 1}</td>
+                      <td className="p-2 whitespace-nowrap sticky left-6 z-10 bg-white">
                         {s.firstName} {s.lastName}
                         <span className="block text-xs text-stone-500 font-mono">{s.zipgradeId}</span>
                       </td>
@@ -179,7 +207,7 @@ export default function TeacherGradebook() {
                             {pending ? (
                               <button
                                 type="button"
-                                onClick={() => setPaper({ studentId: s.id, assignmentId: a.id })}
+                                onClick={() => (setBulk(null), setPaper({ studentId: s.id, assignmentId: a.id }))}
                                 aria-label={`บันทึกส่งกระดาษ ${s.firstName} ${s.lastName} · ${a.title}`}
                                 title={`${v.label} — แตะเพื่อบันทึกส่งกระดาษ`}
                                 className={paper?.studentId === s.id && paper.assignmentId === a.id ? 'rounded-lg ring-2 ring-board' : ''}
@@ -205,6 +233,60 @@ export default function TeacherGradebook() {
         </>
       )}
     </TeacherLayout>
+  )
+}
+
+/** คนที่ส่งตรงเวลา (ในระบบหรือกระดาษ) และยังรอตรวจ */
+function onTimePending(gb: Gradebook, assignmentId: string) {
+  return gb.students.filter((s) => s.cells[assignmentId]?.status === 'submitted')
+}
+
+function BulkForm({ gb, assignmentId, onSave, onClose }: { gb: Gradebook; assignmentId: string; onSave: (assignmentId: string, score: number) => Promise<void>; onClose: () => void }) {
+  const a = gb.assignments.find((x) => x.id === assignmentId)!
+  const list = onTimePending(gb, assignmentId)
+  const [score, setScore] = useState(String(a.maxScore))
+  const [busy, setBusy] = useState(false)
+  const n = score.trim() === '' ? NaN : Number(score.replace(',', '.'))
+  const bad = !(Number.isFinite(n) && n >= 0 && n <= a.maxScore)
+  return (
+    <Card className="p-4 flex flex-col gap-3 border-board" data-testid="bulk-grade">
+      <div className="flex justify-between gap-2">
+        <div>
+          <p className="font-bold">✓ ให้คะแนนรวด · {a.title}</p>
+          <p className="text-sm text-stone-600">คนที่ส่งตรงเวลาและรอตรวจ {list.length} คน (คนส่งสาย/ตรวจแล้ว ไม่ถูกเปลี่ยน)</p>
+        </div>
+        <button type="button" onClick={onClose} className="text-sm text-stone-500 self-start">
+          ปิด
+        </button>
+      </div>
+      <p className="text-xs text-stone-600">{list.map((s) => `${s.firstName} ${s.lastName}`).join(' · ')}</p>
+      <form
+        className="flex flex-wrap gap-3 items-end"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (bad) return
+          setBusy(true)
+          await onSave(assignmentId, n)
+          setBusy(false)
+        }}
+      >
+        <label className="text-sm font-semibold">
+          คะแนน (เต็ม {a.maxScore})
+          <input
+            autoFocus
+            inputMode="decimal"
+            aria-label="คะแนนให้ทุกคนที่ส่งตรงเวลา"
+            className={`block w-24 border-2 rounded-xl px-3 py-2 bg-white ${bad ? 'border-red-500 bg-red-50' : 'border-line'}`}
+            value={score}
+            onChange={(e) => setScore(e.target.value)}
+          />
+        </label>
+        <Button type="submit" disabled={busy || bad}>
+          ให้ {list.length} คน
+        </Button>
+      </form>
+      {bad && <p className="text-xs text-red-600">คะแนนต้องอยู่ระหว่าง 0–{a.maxScore}</p>}
+    </Card>
   )
 }
 

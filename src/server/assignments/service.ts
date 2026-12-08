@@ -391,3 +391,19 @@ export async function undoPaper(db: Db, submissionId: string): Promise<void> {
     db.delete(submissions).where(eq(submissions.id, submissionId)),
   ])
 }
+
+/** ให้คะแนนเท่ากันรวดเดียว: เฉพาะคนที่ส่งตรงเวลาและยังรอตรวจ (สาย/ตรวจแล้ว/ส่งกลับแก้ ไม่แตะ) · EXP ตรงเวลา */
+export async function gradeOnTime(db: Db, assignmentId: string, score: number, t: number): Promise<{ count: number }> {
+  const a = await getAssignment(db, assignmentId)
+  if (!(score >= 0 && score <= a.maxScore)) throw apiError('invalid_score', `คะแนนต้องอยู่ระหว่าง 0 ถึง ${a.maxScore}`, 400)
+  const delta = assignmentExp(a.expReward, score, a.maxScore, false)
+  const due = a.dueAt ?? Number.MAX_SAFE_INTEGER
+  const pick = sql`status = 'submitted' AND submitted_at <= ${due} AND assignment_id = ${assignmentId}
+    AND student_id IN (SELECT id FROM students WHERE class_id = ${a.classId} AND active = 1)`
+  // EXP ก่อน แล้วค่อยเปลี่ยนสถานะ (ตัวกรองเดียวกัน · ถ้ามีคนถูกตรวจแยกระหว่างนี้ การตรวจนั้นทับ EXP เอง)
+  await db.run(sql`INSERT INTO point_events (id, student_id, delta, reason, source, ref_id, created_at)
+      SELECT lower(hex(randomblob(13))), student_id, ${delta}, ${`ส่งงาน: ${a.title}`}, 'assignment', id, ${t} FROM submissions WHERE ${pick}
+      ON CONFLICT (source, ref_id) DO UPDATE SET delta = excluded.delta`)
+  const upd = await db.run(sql`UPDATE submissions SET status = 'graded', score = ${score}, graded_at = ${t}, updated_at = ${t} WHERE ${pick}`)
+  return { count: upd.meta.changes ?? 0 }
+}
