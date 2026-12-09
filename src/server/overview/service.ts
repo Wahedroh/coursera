@@ -341,6 +341,16 @@ export async function overview(
         stats.set(id, n > 0 ? `ค้างรวม ${baht(n)}` : "จ่ายครบทุกรายการ");
       break;
     }
+    case "chat": {
+      const rows = await db.all<{ classId: string; enabled: number; n: number; reps: number }>(sql`
+        SELECT c.id AS classId, coalesce(cs.enabled, 0) AS enabled,
+          (SELECT count(*) FROM chat_messages m WHERE m.class_id = c.id AND m.deleted_at IS NULL AND m.created_at > ${Date.now() - 86400_000}) AS n,
+          (SELECT count(*) FROM chat_reports r JOIN chat_messages m ON m.id = r.message_id WHERE m.class_id = c.id AND m.deleted_at IS NULL) AS reps
+        FROM classes c LEFT JOIN chat_settings cs ON cs.class_id = c.id`);
+      for (const r of rows)
+        stats.set(r.classId, r.enabled ? `เปิดอยู่ · 24 ชม. ล่าสุด ${r.n} ข้อความ${r.reps ? ` · 🚩 รายงาน ${r.reps}` : ""}` : "ปิดอยู่");
+      break;
+    }
     case "faces": {
       const rows = await db.all<{ classId: string; ok: number; wait: number }>(sql`
         SELECT s.class_id AS classId, sum(f.approved_key IS NOT NULL) AS ok, sum(f.pending_key IS NOT NULL) AS wait

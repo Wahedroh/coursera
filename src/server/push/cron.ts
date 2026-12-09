@@ -6,6 +6,7 @@ import type { Env } from '../env'
 import { termWindow } from '../terms/service'
 import { drain, type PushSender } from './service'
 import { enqueueEventReminders } from '../calendar/service'
+import { purgeChat } from '../chat/service'
 import { purgeProctorPhotos, remindMakeupDeadlines, sweepMakeups } from '../makeupExam/service'
 
 const DAY = 86400_000
@@ -35,7 +36,9 @@ export async function runCron(env: Pick<Env, 'DB' | 'BUCKET'>, t: number, send?:
   const makeupReminders = await remindMakeupDeadlines(getDb(env), t)
   // ภาพคุมสอบ: ลบเองหลังให้คะแนน 30 วัน
   const proctorPurged = await purgeProctorPhotos(getDb(env), env.BUCKET, t)
+  // แชทห้อง: ลบข้อความเก่ากว่า 30 วัน
+  const chatPurged = await purgeChat(getDb(env), t)
   const teacher = await generateTeacherNotifications(getDb(env), t)
   const teacherPushed = await drainTeacher(getDb(env), t, send)
-  return { released, reminders, events, makeups, makeupReminders, proctorPurged, teacher, teacherPushed, ...(await drain(getDb(env), t, send)) }
+  return { released, reminders, events, makeups, makeupReminders, proctorPurged, chatPurged, teacher, teacherPushed, ...(await drain(getDb(env), t, send)) }
 }

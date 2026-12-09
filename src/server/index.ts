@@ -47,6 +47,7 @@ import { teacherWeekRoutes } from './teacherWeek/routes'
 import { studentBattleRoutes, teacherBattleRoutes } from './battle/routes'
 import { studentCardRoutes, teacherCardRoutes } from './cardgame/routes'
 import { studentReportRoutes, teacherAnalysisRoutes } from './analysis/routes'
+import { studentChatRoutes, teacherChatRoutes } from './chat/routes'
 import { runCron } from './push/cron'
 import type { Env } from './env'
 import { apiError, onError } from './http'
@@ -78,6 +79,7 @@ app.route('/api/teacher', teacherScoreRoutes)
 app.route('/api/teacher', teacherVideoRoutes)
 app.route('/api/teacher', teacherMaterialRoutes)
 app.route('/api/teacher', teacherAnnouncementRoutes)
+app.route('/api/teacher', teacherChatRoutes)
 app.route('/api/teacher', teacherWatchlistRoutes)
 app.route('/api/teacher', teacherExportRoutes)
 app.route('/api/teacher', teacherFeeRoutes)
@@ -110,6 +112,7 @@ app.route('/api/student/grade', studentGradeRoutes)
 app.route('/api/student/videos', studentVideoRoutes)
 app.route('/api/student/materials', studentMaterialRoutes)
 app.route('/api/student/announcements', studentAnnouncementRoutes)
+app.route('/api/student/chat', studentChatRoutes)
 app.route('/api/student/fees', studentFeeRoutes)
 app.route('/api/student/quests', studentQuestRoutes)
 app.route('/api/student/push', studentPushRoutes)

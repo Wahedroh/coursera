@@ -29,6 +29,7 @@ export const CLASS_MENU: MenuEntry[] = [
   { label: 'วิเคราะห์รายคน', kind: 'analysis', path: (id) => `/teacher/classes/${id}/analysis` },
   { label: 'ใบสรุปผล', kind: 'report-cards', path: (id) => `/teacher/classes/${id}/report-cards` },
   { label: 'คลิปย้อนหลัง', kind: 'videos', empty: 'ยังไม่มีคลิป', path: (id) => `/teacher/classes/${id}/videos` },
+  { label: 'แชทห้อง', kind: 'chat', path: (id) => `/teacher/classes/${id}/chat` },
   { label: 'ประกาศ', kind: 'announcements', empty: 'ยังไม่มีประกาศ', path: (id) => `/teacher/classes/${id}/announcements` },
   { label: 'เอกสารเรียน', kind: 'materials', empty: 'ยังไม่มีเอกสาร', path: (id) => `/teacher/classes/${id}/materials` },
   { label: 'ค่าเอกสาร', kind: 'fees', empty: 'ยังไม่มีรายการค่าเอกสาร', path: (id) => `/teacher/classes/${id}/fees` },

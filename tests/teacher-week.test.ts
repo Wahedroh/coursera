@@ -36,7 +36,8 @@ it('วันนี้ + 4 วันข้างหน้า: วันสอบ
   expect(await planSummary(db(), '2026-11-26')).toEqual({ count: 1, body: 'สอบ สอบกลางภาค (ม.2/1)' })
   await generateTeacherNotifications(db(), at('2026-11-25', '17:05'))
   await generateTeacherNotifications(db(), at('2026-11-25', '17:10'))
-  const titles = (await json(await getJson('/api/teacher/notifications', cookie))).items.map((n: { title: string }) => n.title)
+  // อ่านจากตารางตรง ๆ (กล่องแจ้งเตือนแสดงแค่ 14 วัน — วันที่ตายตัวในเทสต์จะหลุดช่วง)
+  const titles = (await env.DB.prepare('SELECT title FROM teacher_notifications').all<{ title: string }>()).results.map((n) => n.title)
   expect(titles.filter((t: string) => t.startsWith('🗓️ พรุ่งนี้มี 1 เรื่อง'))).toHaveLength(1)
   expect(titles).toContain('📅 วันนี้มี 1 เรื่อง')
 
