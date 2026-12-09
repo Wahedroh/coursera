@@ -17,6 +17,7 @@ export const OVERVIEW_KINDS = [
   'materials',
   'fees',
   'faces',
+  'chat',
 ] as const
 export type OverviewKind = (typeof OVERVIEW_KINDS)[number]
 export const isOverviewKind = (k: string): k is OverviewKind => (OVERVIEW_KINDS as readonly string[]).includes(k)

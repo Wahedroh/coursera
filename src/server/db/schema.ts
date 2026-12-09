@@ -857,3 +857,65 @@ export const studentFaces = sqliteTable('student_faces', {
   rejectedAt: integer('rejected_at'),
   updatedAt: integer('updated_at').notNull(),
 })
+
+/** แชทห้อง: ข้อความ (student_id null = ครู) · ลบแล้วเก็บแถวไว้แสดง "ข้อความถูกลบ" · ลบถาวรเมื่อเกิน 30 วัน */
+export const chatMessages = sqliteTable(
+  'chat_messages',
+  {
+    id: text('id').primaryKey(),
+    classId: text('class_id')
+      .notNull()
+      .references(() => classes.id),
+    studentId: text('student_id').references(() => students.id),
+    body: text('body').notNull(),
+    createdAt: integer('created_at').notNull(),
+    /** เปลี่ยนเมื่อลบ/มีคนรายงาน (ใช้ดูว่าต้องโหลดใหม่ไหม) */
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+    deletedBy: text('deleted_by', { enum: ['self', 'teacher'] }),
+  },
+  (t) => [index('chat_messages_class_idx').on(t.classId, t.createdAt), index('chat_messages_student_idx').on(t.studentId)],
+)
+
+export const chatSettings = sqliteTable('chat_settings', {
+  classId: text('class_id')
+    .primaryKey()
+    .references(() => classes.id),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  openFrom: text('open_from').notNull().default('06:00'),
+  openTo: text('open_to').notNull().default('21:00'),
+  words: text('words', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+  updatedAt: integer('updated_at').notNull(),
+})
+
+/** ห้ามส่งชั่วคราว (until null = จนกว่าครูปลด) */
+export const chatMutes = sqliteTable('chat_mutes', {
+  studentId: text('student_id')
+    .primaryKey()
+    .references(() => students.id),
+  until: integer('until'),
+  createdAt: integer('created_at').notNull(),
+})
+
+export const chatReports = sqliteTable(
+  'chat_reports',
+  {
+    id: text('id').primaryKey(),
+    messageId: text('message_id')
+      .notNull()
+      .references(() => chatMessages.id),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('chat_reports_unique').on(t.messageId, t.studentId)],
+)
+
+/** อ่านถึงเมื่อไร (นับข้อความใหม่) */
+export const chatReads = sqliteTable('chat_reads', {
+  studentId: text('student_id')
+    .primaryKey()
+    .references(() => students.id),
+  readAt: integer('read_at').notNull(),
+})

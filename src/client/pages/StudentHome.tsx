@@ -54,6 +54,7 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
   const [streak, setStreak] = useState<Streak | null>(null)
   const [avatar, setAvatar] = useState<{ nickname: string; config: AvatarConfig; isDefault: boolean; pets: string[] } | null>(null)
   const [pet, setPet] = useState<PetState | null>(null)
+  const [chat, setChat] = useState<{ enabled: boolean; unread: number } | null>(null)
 
   useEffect(() => {
     api<Me>('/api/me')
@@ -76,6 +77,9 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
       .catch(() => {})
     api<StudentBadge[]>('/api/student/badges')
       .then((b) => setBadges(b.filter((x) => x.earned)))
+      .catch(() => {})
+    api<{ enabled: boolean; unread: number }>('/api/student/chat/unread')
+      .then(setChat)
       .catch(() => {})
     api<StudentFee[]>('/api/student/fees')
       .then((fs) => setFeeOwed(fs.reduce((n, f) => n + f.outstanding, 0)))
@@ -182,6 +186,11 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
           </Link>
         )}
         <div className="flex flex-wrap gap-2 mt-3">
+          {chat?.enabled && (
+            <Link to="/me/chat" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold" data-testid="home-chat">
+              💬 แชทห้อง{chat.unread > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5 text-xs text-white">{chat.unread > 99 ? '99+' : chat.unread}</span>}
+            </Link>
+          )}
           <Link to="/me/progress" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold">
             ⭐ ตัวละครและแต้มของฉัน
           </Link>

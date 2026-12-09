@@ -34,6 +34,8 @@ import TeacherScoreEntry from './pages/TeacherScoreEntry'
 import TeacherScores from './pages/TeacherScores'
 import TeacherGrade from './pages/TeacherGrade'
 import TeacherGradebook from './pages/TeacherGradebook'
+import TeacherChat from './pages/TeacherChat'
+import StudentChat from './pages/StudentChat'
 import TeacherInsights from './pages/TeacherInsights'
 import TeacherCalendar from './pages/TeacherCalendar'
 import TeacherCardGame from './pages/TeacherCardGame'
@@ -79,6 +81,7 @@ export default function App() {
         <Route path="/me/card-game/:id" element={<StudentCardGame />} />
         <Route path="/me/fees" element={<StudentFees />} />
         <Route path="/me/leave" element={<StudentLeave />} />
+        <Route path="/me/chat" element={<StudentChat />} />
         <Route path="/me/remedial/:id" element={<StudentRemedial />} />
         <Route path="/me/avatar" element={<StudentAvatar />} />
         <Route path="/me/makeup/:id" element={<StudentMakeupExam />} />
@@ -101,6 +104,7 @@ export default function App() {
         <Route path="/teacher/classes/:id" element={<TeacherClass />} />
         <Route path="/teacher/students/:id" element={<TeacherStudent />} />
         <Route path="/teacher/classes/:id/gradebook" element={<TeacherGradebook />} />
+        <Route path="/teacher/classes/:id/chat" element={<TeacherChat />} />
         <Route path="/teacher/classes/:id/attendance" element={<TeacherAttendance />} />
         <Route path="/teacher/classes/:id/seating" element={<TeacherSeating />} />
         <Route path="/teacher/classes/:id/faces" element={<TeacherFaces />} />
