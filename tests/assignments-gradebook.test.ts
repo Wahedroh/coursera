@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import { beforeEach, expect, it } from 'vitest'
 import { getDb, newId, now } from '../src/server/db/client'
 import { submissions } from '../src/server/db/schema'
-import { missingText } from '../src/shared/assignments'
+import { assignmentShareText, missingText } from '../src/shared/assignments'
 import { getJson, json, loginTeacher, resetDb, seedAssignment, seedClass, seedStudent } from './helpers'
 
 const db = () => getDb(env)
@@ -31,7 +31,7 @@ it('gradebook มีทุกคน×ทุกงาน และไม่รว
 it('missingText ตรงรูปแบบ', () => {
   const gb = {
     class: { id: 'c', name: 'ห้อง' },
-    assignments: [{ id: 'a', title: 'ใบงาน 4', dueAt: null, maxScore: 10 }],
+    assignments: [{ id: 'a', title: 'ใบงาน 4', dueAt: null, maxScore: 10, createdAt: 0 }],
     students: [
       { id: '1', zipgradeId: '11', title: 'เด็กหญิง', firstName: 'สมใจ', lastName: 'ใจดี', cells: { a: { status: 'missing' as const, score: null, submissionId: null } } },
       { id: '2', zipgradeId: '12', title: null, firstName: 'มานี', lastName: 'มีนา', cells: { a: { status: 'submitted' as const, score: null, submissionId: 'x' } } },
@@ -39,4 +39,25 @@ it('missingText ตรงรูปแบบ', () => {
     ],
   }
   expect(missingText(gb, 'a')).toBe('ใบงาน 4 — ยังไม่ส่ง 2 คน\n1. เด็กหญิงสมใจ ใจดี (11)\n2. เด็กชายชูใจ ใฝ่รู้ (13) — ครูส่งกลับให้แก้')
+})
+
+it('assignmentShareText: ชื่องาน วันที่สั่ง กำหนดส่ง', () => {
+  const assigned = Date.parse('2026-12-09T08:15:00+07:00')
+  const due = Date.parse('2026-12-11T16:30:00+07:00')
+  const a = { title: 'ใบงาน 4', dueAt: due, createdAt: assigned }
+  expect(assignmentShareText('ม.4/1', a, 'https://x.dev')).toBe(
+    '📚 งาน: ใบงาน 4\n🏫 ห้อง ม.4/1\n📅 สั่งวันที่ พุธ 9 ธ.ค. 69\n⏰ กำหนดส่ง ศุกร์ 11 ธ.ค. 69 เวลา 16:30 น.\n👉 ส่งงานในแอปผู้ช่วยครู: https://x.dev',
+  )
+  // ไม่มีกำหนดส่ง · ไม่ใส่ลิงก์
+  expect(assignmentShareText('ม.4/1', { ...a, dueAt: null })).toBe('📚 งาน: ใบงาน 4\n🏫 ห้อง ม.4/1\n📅 สั่งวันที่ พุธ 9 ธ.ค. 69\n⏰ ไม่มีกำหนดส่ง')
+  // ตั้งเวลาเผยแพร่ไว้ → วันที่สั่ง = วันที่จะเผยแพร่
+  expect(assignmentShareText('ม.4/1', { ...a, publishAt: due, dueAt: null })).toContain('📅 สั่งวันที่ ศุกร์ 11 ธ.ค. 69')
+})
+
+it('gradebook ส่ง createdAt ของงานมาด้วย', async () => {
+  const cookie = await loginTeacher()
+  const { classId } = await seedClass(db(), {})
+  await seedAssignment(classId, { title: 'งาน 1' })
+  const gb = await json(await getJson(`/api/teacher/classes/${classId}/gradebook`, cookie))
+  expect(typeof gb.assignments[0].createdAt).toBe('number')
 })

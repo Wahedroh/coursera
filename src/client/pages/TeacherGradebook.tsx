@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { api } from '../api'
-import { missingText, type Gradebook, type GradebookCell } from '../../shared/assignments'
+import { assignmentShareText, missingText, type Gradebook, type GradebookCell } from '../../shared/assignments'
 import type { ScoreBook } from '../../shared/scores'
 import { exportGradebook } from '../lib/excel'
 import { formatDue } from '../lib/format'
@@ -28,6 +28,7 @@ export default function TeacherGradebook() {
   const [flash, setFlash] = useState<string | null>((location.state as { flash?: string } | null)?.flash ?? null)
   const [paper, setPaper] = useState<{ studentId: string; assignmentId: string } | null>(null)
   const [bulk, setBulk] = useState<string | null>(null)
+  const [share, setShare] = useState<string | null>(null)
 
   const load = useCallback(() => {
     api<Gradebook>(`/api/teacher/classes/${id}/gradebook`).then(setGb).catch((e) => setError(handle(e)))
@@ -126,6 +127,7 @@ export default function TeacherGradebook() {
               </Link>
             </div>
           </div>
+          {share && <ShareForm key={share} gb={gb} assignmentId={share} onClose={() => setShare(null)} />}
           {bulk && (
             <BulkForm key={bulk} gb={gb} assignmentId={bulk} onSave={gradeOnTime} onClose={() => setBulk(null)} />
           )}
@@ -170,10 +172,18 @@ export default function TeacherGradebook() {
                         <button type="button" onClick={() => copyMissing(a.id)} className="mt-1 rounded-md border border-line px-1.5 py-0.5 font-normal" aria-label={`คัดลอกรายชื่อคนยังไม่ส่ง ${a.title}`}>
                           <Icon n="clipboard" /> ยังไม่ส่ง
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => (setPaper(null), setBulk(null), setShare(a.id))}
+                          className="mt-1 block mx-auto rounded-md border border-line px-1.5 py-0.5 font-normal"
+                          aria-label={`คัดลอกรายละเอียดงานไปแชร์ ${a.title}`}
+                        >
+                          <Icon n="export" /> คัดลอกงาน
+                        </button>
                         {onTimePending(gb, a.id).length > 0 && (
                           <button
                             type="button"
-                            onClick={() => (setPaper(null), setBulk(a.id))}
+                            onClick={() => (setPaper(null), setShare(null), setBulk(a.id))}
                             className="mt-1 block mx-auto rounded-md bg-board-soft px-1.5 py-0.5 font-bold text-board"
                             aria-label={`ให้คะแนนคนส่งตรงเวลา ${a.title}`}
                           >
@@ -239,6 +249,50 @@ export default function TeacherGradebook() {
 /** คนที่ส่งตรงเวลา (ในระบบหรือกระดาษ) และยังรอตรวจ */
 function onTimePending(gb: Gradebook, assignmentId: string) {
   return gb.students.filter((s) => s.cells[assignmentId]?.status === 'submitted')
+}
+
+/** ข้อความแนะนำงาน (ชื่องาน · วันที่สั่ง · กำหนดส่ง) แก้ได้ก่อนคัดลอกไปวางในกลุ่มแชต */
+function ShareForm({ gb, assignmentId, onClose }: { gb: Gradebook; assignmentId: string; onClose: () => void }) {
+  const a = gb.assignments.find((x) => x.id === assignmentId)!
+  const [text, setText] = useState(() => assignmentShareText(gb.class.name, a, window.location.origin))
+  const [copied, setCopied] = useState<boolean | null>(null)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+  return (
+    <Card className="p-4 flex flex-col gap-3 border-board" data-testid="share-assignment">
+      <div className="flex justify-between gap-2">
+        <div>
+          <p className="font-bold">
+            <Icon n="export" /> คัดลอกงาน · {a.title}
+          </p>
+          <p className="text-sm text-stone-600">แก้ข้อความได้ก่อนคัดลอก แล้วไปวางในกลุ่ม LINE / Facebook ของห้อง</p>
+        </div>
+        <button type="button" onClick={onClose} className="text-sm text-stone-500 self-start">
+          ปิด
+        </button>
+      </div>
+      <textarea
+        aria-label="ข้อความแนะนำงาน"
+        className="w-full border-2 border-line rounded-xl px-3 py-2 bg-white text-sm leading-relaxed"
+        rows={text.split('\n').length + 1}
+        value={text}
+        onChange={(e) => (setText(e.target.value), setCopied(null))}
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" onClick={copy}>
+          <Icon n="clipboard" /> คัดลอกข้อความ
+        </Button>
+        {copied === true && <span className="text-sm font-semibold text-board">คัดลอกแล้ว ✓ วางในกลุ่มแชตได้เลย</span>}
+        {copied === false && <span className="text-sm text-red-600">คัดลอกไม่ได้ — กดค้างในกล่องข้อความแล้วเลือก "คัดลอก" แทน</span>}
+      </div>
+    </Card>
+  )
 }
 
 function BulkForm({ gb, assignmentId, onSave, onClose }: { gb: Gradebook; assignmentId: string; onSave: (assignmentId: string, score: number) => Promise<void>; onClose: () => void }) {

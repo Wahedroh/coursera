@@ -54,7 +54,7 @@ export async function listForClass(db: Db, classId: string, win?: TermWindow): P
     .where(and(eq(students.classId, classId), eq(students.active, true)))
   return rows
     .sort((a, b) => (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity) || a.createdAt - b.createdAt)
-    .map(({ createdAt: _c, ...r }) => {
+    .map((r) => {
       const c: Record<StudentStatus, number> = { submitted: 0, late: 0, graded: 0, returned: 0, missing: 0 }
       for (const x of counts) if (x.assignmentId === r.id) c[x.status] = x.n
       c.missing = total - c.submitted - c.late - c.graded - c.returned
@@ -207,7 +207,7 @@ export async function gradebook(db: Db, classId: string, win?: TermWindow): Prom
   const [cls] = await db.select({ id: classes.id, name: classes.name }).from(classes).where(eq(classes.id, classId))
   if (!cls) throw apiError('class_not_found', 'ไม่พบห้องเรียนนี้', 404)
   const w = win ?? (await termWindow(db))
-  const list = (await listForClass(db, classId, w)).map(({ id, title, dueAt, maxScore, published, publishAt }) => ({ id, title, dueAt, maxScore, published, publishAt }))
+  const list = (await listForClass(db, classId, w)).map(({ id, title, dueAt, maxScore, createdAt, published, publishAt }) => ({ id, title, dueAt, maxScore, createdAt, published, publishAt }))
   const roster = await db
     .select({ id: students.id, zipgradeId: students.zipgradeId, title: students.title, firstName: students.firstName, lastName: students.lastName })
     .from(students)

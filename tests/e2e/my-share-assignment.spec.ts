@@ -1,0 +1,33 @@
+import { expect, test } from '@playwright/test'
+
+test('ตารางทวงงาน: คัดลอกงาน (ชื่องาน วันที่สั่ง กำหนดส่ง) ไปแชร์', async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })
+  const t = await ctx.newPage()
+  await t.goto('/teacher/login')
+  await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
+  await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
+  await expect(t.getByRole('heading', { name: /สวัสดีครับครู/ })).toBeVisible()
+  const schools = await (await t.request.get('/api/teacher/classes')).json()
+  const cls = schools.flatMap((s: { classes: { id: string; name: string }[] }) => s.classes).find((c: { name: string }) => c.name === 'โรงเรียนทดสอบ ชั้น 1')
+  const due = Date.parse('2030-03-15T16:30:00+07:00')
+  await t.request.post('/api/teacher/assignments', { data: { title: 'ใบงานแชร์ต่อ', instructions: '', attachmentKeys: [], maxScore: 5, submitMode: 'image', dueAt: due, classIds: [cls.id] } })
+
+  await t.goto(`/teacher/classes/${cls.id}/gradebook`)
+  await t.getByRole('button', { name: 'คัดลอกรายละเอียดงานไปแชร์ ใบงานแชร์ต่อ' }).click()
+  const box = t.getByTestId('share-assignment')
+  const text = box.getByLabel('ข้อความแนะนำงาน')
+  await expect(text).toHaveValue(/📚 งาน: ใบงานแชร์ต่อ/)
+  await expect(text).toHaveValue(/🏫 ห้อง โรงเรียนทดสอบ ชั้น 1/)
+  await expect(text).toHaveValue(/📅 สั่งวันที่ /)
+  await expect(text).toHaveValue(/⏰ กำหนดส่ง ศุกร์ 15 มี\.ค\. 73 เวลา 16:30 น\./)
+  await expect(text).toHaveValue(new RegExp(`ส่งงานในแอปผู้ช่วยครู: ${new URL(baseURL!).origin}`))
+  // แก้ข้อความก่อนคัดลอกได้
+  await text.fill(`${await text.inputValue()}\nทำให้ครบทุกข้อนะ`)
+  await box.getByRole('button', { name: 'คัดลอกข้อความ' }).click()
+  await expect(box.getByText('คัดลอกแล้ว ✓')).toBeVisible()
+  const clip = await t.evaluate(() => navigator.clipboard.readText())
+  expect(clip).toContain('📚 งาน: ใบงานแชร์ต่อ')
+  expect(clip).toContain('ทำให้ครบทุกข้อนะ')
+  await box.getByRole('button', { name: 'ปิด' }).click()
+  await expect(box).toHaveCount(0)
+})

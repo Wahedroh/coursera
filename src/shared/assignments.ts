@@ -25,6 +25,7 @@ export type AssignmentSummary = {
   dueAt: number | null
   maxScore: number
   submitMode: SubmitMode
+  createdAt: number
   counts: Record<StudentStatus, number>
   published?: boolean
   publishAt?: number | null
@@ -54,8 +55,28 @@ export type SubmissionInput = z.infer<typeof submissionInputSchema>
 export type GradebookCell = { status: StudentStatus; score: number | null; submissionId: string | null; onPaper?: boolean; closed?: boolean }
 export type Gradebook = {
   class: { id: string; name: string }
-  assignments: { id: string; title: string; dueAt: number | null; maxScore: number; published?: boolean; publishAt?: number | null }[]
+  assignments: { id: string; title: string; dueAt: number | null; maxScore: number; createdAt: number; published?: boolean; publishAt?: number | null }[]
   students: { id: string; zipgradeId: string; title: string | null; firstName: string; lastName: string; cells: Record<string, GradebookCell> }[]
+}
+
+const shareDay = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' })
+const shareTime = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** ข้อความแนะนำงาน (ชื่องาน · วันที่สั่ง · กำหนดส่ง) ให้ครูคัดลอกไปแชร์ในกลุ่มแชต
+ *  วันที่สั่ง = วันที่ตั้งเวลาเผยแพร่ไว้ (ถ้ายังไม่ถึง) ไม่งั้นวันที่สร้างงาน */
+export function assignmentShareText(
+  className: string,
+  a: { title: string; dueAt: number | null; createdAt: number; publishAt?: number | null },
+  appUrl?: string,
+): string {
+  const due = a.dueAt === null ? 'ไม่มีกำหนดส่ง' : `กำหนดส่ง ${shareDay.format(a.dueAt)} เวลา ${shareTime.format(a.dueAt)} น.`
+  return [
+    `📚 งาน: ${a.title}`,
+    `🏫 ห้อง ${className}`,
+    `📅 สั่งวันที่ ${shareDay.format(a.publishAt ?? a.createdAt)}`,
+    `⏰ ${due}`,
+    ...(appUrl ? [`👉 ส่งงานในแอปผู้ช่วยครู: ${appUrl}`] : []),
+  ].join('\n')
 }
 
 /** ข้อความรายชื่อคนยังไม่ส่ง (รวมคนที่ครูส่งกลับให้แก้) สำหรับวางในกลุ่มแชตของห้อง */
