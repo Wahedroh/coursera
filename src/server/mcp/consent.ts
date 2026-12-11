@@ -25,18 +25,18 @@ const PAGE_HEADERS = {
 function shell(body: string): string {
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>เชื่อมต่อ Claude · ผู้ช่วยครู</title><style>
-body{margin:0;font-family:system-ui,-apple-system,'Noto Sans Thai',sans-serif;background:#f6f7fb;color:#1f2937}
+body{margin:0;font-family:system-ui,-apple-system,'Noto Sans Thai',sans-serif;background:#faf7f0;color:#1f2937}
 main{max-width:420px;margin:0 auto;padding:24px 16px}
 .card{background:#fff;border-radius:16px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 h1{font-size:20px;margin:0 0 12px}p{line-height:1.6;margin:8px 0}
-.who{font-weight:700}.host{font-family:ui-monospace,monospace;background:#eef2ff;padding:2px 6px;border-radius:6px}
+.who{font-weight:700}.host{font-family:ui-monospace,monospace;background:#e3f1ea;padding:2px 6px;border-radius:6px}
 ul{padding-left:20px;line-height:1.7;margin:8px 0}.ok{color:#047857}.no{color:#b91c1c}
 .warn{background:#fef3c7;border-radius:10px;padding:10px;margin:10px 0}
 .err{background:#fee2e2;color:#991b1b;border-radius:10px;padding:10px;margin:10px 0}
 label{display:block;margin:14px 0 6px;font-weight:600}
 input[type=password]{width:100%;box-sizing:border-box;font-size:16px;padding:12px;border:1px solid #cbd5e1;border-radius:10px}
 .row{display:flex;gap:10px;margin-top:16px}button{flex:1;font-size:16px;padding:12px;border-radius:10px;border:0;cursor:pointer}
-.yes{background:#4f46e5;color:#fff}.deny{background:#e5e7eb;color:#111827}
+.yes{background:#1f5e46;color:#fff}.deny{background:#e5e7eb;color:#111827}
 </style></head><body><main><div class="card">${body}</div></main></body></html>`
 }
 
