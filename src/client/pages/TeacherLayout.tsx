@@ -20,6 +20,7 @@ const NAV: { to: string; label: string; icon: IconName; end: boolean }[] = [
   { to: '/teacher/export', label: 'ส่งออกข้อมูล', icon: 'download', end: false },
   { to: '/teacher/import', label: 'นำเข้ารายชื่อ', icon: 'import', end: false },
   { to: '/teacher/storage', label: 'พื้นที่ไฟล์', icon: 'folder', end: false },
+  { to: '/teacher/connectors', label: 'เชื่อมต่อ Claude', icon: 'laptop', end: false },
 ]
 
 /** จำนวนแจ้งเตือนที่ยังไม่อ่าน + ใบลารออนุมัติ (โหลดซ้ำทุก 2 นาที) */

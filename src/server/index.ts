@@ -5,8 +5,9 @@ import { teacherCopyRoutes } from './copy/routes'
 import { teacherOverviewRoutes } from './overview/routes'
 import { Hono } from 'hono'
 import OAuthProvider from '@cloudflare/workers-oauth-provider'
-import { consentRoutes, MCP_SCOPES } from './mcp/consent'
-import { mcpHandler } from './mcp/handler'
+import { consentRoutes } from './mcp/consent'
+import { oauthOptions } from './mcp/provider'
+import { connectorRoutes } from './mcp/routes'
 import { secureHeaders } from 'hono/secure-headers'
 import { sessionMiddleware } from './auth/middleware'
 import { studentAuthRoutes } from './auth/student-routes'
@@ -132,6 +133,7 @@ app.route('/api/student', studentBossRoutes)
 app.route('/api/student', studentFaceRoutes)
 app.route('/api/student', studentAuthRoutes)
 app.route('/api/files', fileRoutes)
+app.route('/api/teacher', connectorRoutes)
 
 app.route('/oauth', consentRoutes)
 
@@ -141,26 +143,11 @@ app.all('/api/*', () => {
 
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw))
 
-/** connector ให้ Claude อ่านงานครู: OAuth (หน้าขออนุญาตใช้รหัสครู) + /mcp อ่านอย่างเดียว
- *  resource ต้องเป็น URL เต็มของ /mcp — สร้างตามโดเมนที่เรียกเข้ามา (โดเมนจริง / ทดสอบ) แล้วเก็บไว้ใช้ซ้ำ */
+/** connector ให้ Claude อ่านงานครู (OAuth + /mcp) — ตั้งค่าใน mcp/provider.ts */
 const providers = new Map<string, OAuthProvider<Env>>()
 function providerFor(origin: string): OAuthProvider<Env> {
   let p = providers.get(origin)
-  if (!p) {
-    p = new OAuthProvider<Env>({
-      apiRoute: '/mcp',
-      apiHandler: mcpHandler,
-      defaultHandler: app,
-      authorizeEndpoint: '/oauth/authorize',
-      tokenEndpoint: '/oauth/token',
-      clientRegistrationEndpoint: '/oauth/register',
-      scopesSupported: MCP_SCOPES,
-      resourceMetadata: { resource: `${origin}/mcp`, resource_name: 'ผู้ช่วยครู' },
-      accessTokenTTL: 3600,
-      refreshTokenTTL: 30 * 86400,
-    })
-    providers.set(origin, p)
-  }
+  if (!p) providers.set(origin, (p = new OAuthProvider<Env>(oauthOptions(origin, app))))
   return p
 }
 const isMcpPath = (path: string) => path === '/mcp' || path.startsWith('/mcp/') || path.startsWith('/oauth/') || path.startsWith('/.well-known/')

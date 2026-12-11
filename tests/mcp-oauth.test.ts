@@ -1,6 +1,6 @@
 import { env, SELF } from 'cloudflare:test'
 import { beforeEach, expect, it } from 'vitest'
-import { resetDb } from './helpers'
+import { del, getJson, json, loginTeacher, resetDb } from './helpers'
 
 beforeEach(resetDb)
 
@@ -138,4 +138,19 @@ it('metadata ของ OAuth ตอบเป็น JSON', async () => {
   const m = (await r.json()) as { token_endpoint: string; registration_endpoint: string }
   expect(m.token_endpoint).toBe(`${BASE}/oauth/token`)
   expect(m.registration_endpoint).toBe(`${BASE}/oauth/register`)
+})
+
+it('หน้าตั้งค่าครู: เห็นรายการที่เชื่อมต่อ · ตัดการเชื่อมต่อแล้ว token เดิมใช้ไม่ได้', async () => {
+  const token = await mintToken()
+  expect((await rpc(token, INIT)).status).toBe(200)
+  expect((await getJson('/api/teacher/connectors')).status).toBe(401)
+  const cookie = await loginTeacher()
+  const list = await json(await getJson('/api/teacher/connectors', cookie))
+  expect(list.url).toBe('http://x/mcp')
+  expect(list.clients).toHaveLength(1)
+  expect(list.clients[0].clientName).toBe('Claude <b>')
+  expect(list.clients[0].createdAt).toBeGreaterThan(Date.now() - 60_000)
+  expect(await json(await del('/api/teacher/connectors', cookie))).toEqual({ revoked: 1 })
+  expect((await rpc(token, INIT)).status).toBe(401)
+  expect((await json(await getJson('/api/teacher/connectors', cookie))).clients).toEqual([])
 })
