@@ -255,6 +255,22 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await t.getByLabel('ชื่อครู (บรรทัดแรก)').fill('ครูทดสอบ')
   await expect(summary).toHaveValue(/^ครูทดสอบ\n\n/)
   await expect(summary).toHaveValue(/เดินทาง /)
+  // เลือกโรงเรียนที่จะคัดลอก: มีสอน 2 โรงเรียน → เอาโรงเรียนตัวอย่างออก แล้วใส่กลับ
+  const other = schools.flatMap((s: { classes: { id: string; name: string }[] }) => s.classes).find((c: { name: string }) => c.name.startsWith('โรงเรียนตัวอย่าง'))
+  const { id: otherSlot } = await (await t.request.post('/api/teacher/timetable', { data: { classId: other.id, weekday: 2, start: '06:00', end: '07:40' } })).json()
+  await t.reload()
+  await expect(summary).toHaveValue(/โรงเรียนตัวอย่าง 2 คาบ/)
+  await expect(summary).toHaveValue(/รวม 4 คาบ/)
+  await t.getByLabel('คัดลอก โรงเรียนตัวอย่าง').uncheck()
+  await expect(summary).not.toHaveValue(/โรงเรียนตัวอย่าง/)
+  await expect(summary).toHaveValue(/รวม 2 คาบ/)
+  await t.reload() // จำที่เลือกไว้
+  await expect(t.getByLabel('คัดลอก โรงเรียนตัวอย่าง')).not.toBeChecked()
+  await expect(summary).toHaveValue(/รวม 2 คาบ/)
+  await t.getByLabel('คัดลอก โรงเรียนตัวอย่าง').check()
+  await expect(summary).toHaveValue(/รวม 4 คาบ/)
+  await t.request.delete(`/api/teacher/timetable/${otherSlot}`)
+  await t.reload()
   // ตารางเป้าคาบซ่อนไว้ก่อน · กดปุ่มเพื่อแสดง
   await expect(t.getByTestId('targets')).toHaveCount(0)
   await expect(t.getByTestId('targets-summary')).toBeVisible()
