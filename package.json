@@ -15,6 +15,7 @@
     "deploy": "vite build && wrangler deploy --config dist/classroom/wrangler.json"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.2",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.14",
     "html-to-image": "1.11.13",
