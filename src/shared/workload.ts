@@ -236,12 +236,20 @@ const classLabel = (name: string) => {
   return m ? `ม.${m[1]}` : name
 }
 
+/** โรงเรียนที่มีสอนในช่วงนี้ (ไม่รวมนัดหมาย/ที่ปิด) เรียงตามที่พบก่อน — ให้ครูเลือกว่าจะคัดลอกโรงเรียนไหน */
+export function summarySchools(days: DayPlan[]): string[] {
+  const out: string[] = []
+  for (const d of days) for (const s of d.stops) if (s.kind !== 'appointment' && !s.closed && !out.includes(s.name)) out.push(s.name)
+  return out
+}
+
 /**
  * ข้อความสรุปรายสัปดาห์ แบบที่ครูส่งทุกสัปดาห์:
  * ชื่อครู · "1/12 ประสาน 4 คาบ" เรียงตามวัน/เวลา (ชดเชยแยกบรรทัด บอกห้องและวันที่ชด) · รวมคาบ · เดินทางรวม + ต่อโรงเรียน
  * ไม่นับที่ที่ปิด · โรงเรียนที่ตั้งไม่นับคาบไม่มีบรรทัดคาบ · ที่ตั้งไม่นับการเดินทางไม่อยู่ในบรรทัดเดินทาง
+ * `schools` = เฉพาะโรงเรียนที่ครูเลือกจะคัดลอก (ไม่ส่ง = ทุกโรงเรียน)
  */
-export function weeklySummaryText(days: DayPlan[], teacherName: string): string {
+export function weeklySummaryText(days: DayPlan[], teacherName: string, schools?: ReadonlySet<string>): string {
   const lines: string[] = []
   const tripOrder: string[] = []
   const trips = new Map<string, number>()
@@ -252,7 +260,8 @@ export function weeklySummaryText(days: DayPlan[], teacherName: string): string 
     let prev: string | null = null
     for (const s of d.stops) {
       if (s.closed) continue
-      if (s.kind === 'appointment') {
+      // นัดหมาย / โรงเรียนที่ครูไม่ได้เลือก: ไม่นับคาบ ไม่นับเดินทาง (แต่ถือว่าย้ายที่แล้ว)
+      if (s.kind === 'appointment' || (schools && !schools.has(s.name))) {
         prev = s.key
         continue
       }

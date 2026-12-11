@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summaryWeek, weekOf, weeklySummaryText, type DayPlan, type Stop } from '../src/shared/workload'
+import { summarySchools, summaryWeek, weekOf, weeklySummaryText, type DayPlan, type Stop } from '../src/shared/workload'
 
 const stop = (name: string, periods: number, o: Partial<Stop> = {}): Stop => ({
   kind: 'school', key: name, name, start: '08:00', end: '09:00', periods, classes: [], closed: null, lat: null, lng: null, nav: '', countPeriods: true, countTrips: true, ...o,
@@ -39,5 +39,18 @@ describe('สรุปรายสัปดาห์', () => {
     const days = [day('2026-11-09', [stop('ประทีป', 3, { countPeriods: false }), stop('ดรุณ', 2, { countTrips: false }), stop('ดรุณ', 1, { kind: 'makeup', key: 'ดรุณ2', classes: [{ id: 'x', name: 'ห้องพิเศษ', periods: 1 }], makeup: { id: 'm', mode: 'onsite', meetUrl: null, forDate: null, reason: null, note: '' } })])]
     expect(weeklySummaryText(days, '')).toBe('9/11 ดรุณ 2 คาบ\n9/11 ดรุณ 1 คาบ(ชดเชย ห้องพิเศษ)\n\nรวม 3 คาบ\nเดินทาง 2  ประทีป1 ดรุณ1')
     expect(weeklySummaryText([], 'ครู')).toBe('ครู\n\nรวม 0 คาบ')
+  })
+
+  it('เลือกโรงเรียนที่จะคัดลอก: โรงเรียนที่ไม่เลือกไม่มีบรรทัดคาบ ไม่นับรวม และไม่อยู่ในบรรทัดเดินทาง (รวมชดเชยของโรงเรียนนั้น)', () => {
+    const days = [
+      day('2026-12-07', [stop('ประสาน', 2), stop('ประทีป', 3), stop('ประสาน', 1)]),
+      day('2026-12-08', [online('ประทีป', 2), stop('บำรุง', 4)]),
+    ]
+    expect(summarySchools(days)).toEqual(['ประสาน', 'ประทีป', 'บำรุง'])
+    expect(weeklySummaryText(days, '', new Set(['ประสาน', 'บำรุง']))).toBe(
+      '7/12 ประสาน 3 คาบ\n8/12 บำรุง 4 คาบ\n\nรวม 7 คาบ\nเดินทาง 3  ประสาน2 บำรุง1',
+    )
+    // ไม่ส่ง = ทุกโรงเรียน (เหมือนเดิม)
+    expect(weeklySummaryText(days, '')).toContain('รวม 12 คาบ')
   })
 })
