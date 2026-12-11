@@ -1,3 +1,4 @@
+import { NO_NICKNAME } from '../src/shared/battle'
 import { env } from 'cloudflare:test'
 import { eq } from 'drizzle-orm'
 import { beforeEach, expect, it } from 'vitest'
@@ -42,10 +43,10 @@ it('กระดานจัดอันดับ: แต้มเท่าก�
   await postJson('/api/teacher/points', { studentIds: [ids[0], ids[1]], delta: 5, reason: 'x' }, { cookie })
   await putJson(`/api/teacher/classes/${classId}/settings/leaderboard`, { enabled: true }, cookie)
   const board = await json(await getJson('/api/student/leaderboard', await studentCookie(ids[2])))
-  expect(board.map((r: { rank: number; firstName: string }) => [r.rank, r.firstName])).toEqual([
-    [1, 'ก'],
-    [1, 'ข'],
-    [3, 'ค'],
+  expect(board.map((r: { rank: number; nickname: string }) => [r.rank, r.nickname])).toEqual([
+    [1, NO_NICKNAME],
+    [1, NO_NICKNAME],
+    [3, NO_NICKNAME],
   ])
 })
 

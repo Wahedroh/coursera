@@ -24,7 +24,7 @@ type Progress = {
   items: string[]
   gifts: number
 }
-type Rank = { rank: number; firstName: string; exp: number; level: number; isMe: boolean; avatar: AvatarConfig }
+type Rank = { rank: number; nickname: string; exp: number; level: number; isMe: boolean; avatar: AvatarConfig }
 
 export default function StudentProgress() {
   const navigate = useNavigate()
@@ -215,8 +215,8 @@ export default function StudentProgress() {
                 <div key={i} className={`flex justify-between items-center px-2 py-1.5 text-sm ${r.isMe ? 'bg-board-soft rounded-lg font-bold' : ''}`}>
                   <span className="flex items-center gap-2">
                     <span className="w-5 text-right">{r.rank}.</span>
-                    <AvatarArt config={r.avatar} size={2} label={r.firstName} />
-                    {r.firstName}
+                    <AvatarArt config={r.avatar} size={2} label={r.nickname} />
+                    {r.nickname}
                   </span>
                   <span>
                     LV {r.level} · {r.exp}

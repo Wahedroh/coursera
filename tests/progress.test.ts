@@ -1,3 +1,4 @@
+import { NO_NICKNAME } from '../src/shared/battle'
 import { env } from 'cloudflare:test'
 import { beforeEach, expect, it } from 'vitest'
 import { getDb } from '../src/server/db/client'
@@ -71,8 +72,8 @@ it('leaderboard ปิด 403 / เปิดแล้วเรียงถูก
   expect((await putJson(`/api/teacher/classes/${classId}/settings/leaderboard`, { enabled: true }, teacher)).status).toBe(200)
   const lb = await json(await getJson('/api/student/leaderboard', ac))
   expect(lb).toEqual([
-    { rank: 1, firstName: 'บี', exp: 30, level: 0, isMe: false, avatar: expect.any(Object) },
-    { rank: 2, firstName: 'เอ', exp: 20, level: 0, isMe: true, avatar: expect.any(Object) },
+    { rank: 1, nickname: NO_NICKNAME, exp: 30, level: 0, isMe: false, avatar: expect.any(Object) },
+    { rank: 2, nickname: NO_NICKNAME, exp: 20, level: 0, isMe: true, avatar: expect.any(Object) },
   ])
   expect((await json(await getJson(`/api/teacher/classes/${classId}/settings`, teacher))).leaderboardEnabled).toBe(true)
 })
