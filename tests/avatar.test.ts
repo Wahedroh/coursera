@@ -1,3 +1,4 @@
+import { NO_NICKNAME } from '../src/shared/battle'
 import { env } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AVATAR_H, AVATAR_W, avatarConfigSchema, avatarPixels, DEFAULT_AVATAR, HAIR_COLORS, shownPet, HAIR_STYLES, HEADWEAR, HEADWEAR_COLORS, isSpecialJob, JOB_IDS, JOBS, OUTFIT_COLORS, SKINS } from '../src/shared/avatar'
@@ -147,7 +148,7 @@ describe('API ตัวละคร', () => {
     expect(shownPet({ pet: null }, [])).toBeNull()
   })
 
-  it('กระดานจัดอันดับแสดงตัวละครของแต่ละคน (ไม่แสดงชื่อในเกม)', async () => {
+  it('กระดานจัดอันดับแสดงตัวละครและชื่อเล่นในเกม (ไม่แสดงชื่อจริง)', async () => {
     const cookie = await loginTeacher()
     const { classId } = await seedClass(db())
     const a = await seedStudent(db(), classId, { firstName: 'มานี' })
@@ -156,8 +157,9 @@ describe('API ตัวละคร', () => {
     const ca = await studentCookie(a.id)
     await putJson('/api/student/avatar', { nickname: 'เทพฟิสิกส์', config: CFG }, ca)
     const board = await json(await getJson('/api/student/leaderboard', await studentCookie(b.id)))
-    expect(board.find((r: { firstName: string }) => r.firstName === 'มานี').avatar).toEqual({ ...SAVED, hand: 'none', offhand: 'none', pet: null })
-    expect(board.find((r: { firstName: string }) => r.firstName === 'ปิติ').avatar).toEqual(DEFAULT_AVATAR)
-    expect(JSON.stringify(board)).not.toContain('เทพฟิสิกส์')
+    expect(board.find((r: { nickname: string }) => r.nickname === 'เทพฟิสิกส์').avatar).toEqual({ ...SAVED, hand: 'none', offhand: 'none', pet: null })
+    expect(board.find((r: { nickname: string }) => r.nickname === NO_NICKNAME).avatar).toEqual(DEFAULT_AVATAR)
+    expect(JSON.stringify(board)).not.toContain('มานี')
+    expect(JSON.stringify(board)).not.toContain('ปิติ')
   })
 })

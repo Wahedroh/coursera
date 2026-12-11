@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import { avatarConfigSchema, DEFAULT_AVATAR, type AvatarConfig } from '../../shared/avatar'
+import { NO_NICKNAME } from '../../shared/battle'
 import { charactersOfSeason, RARITY_WEIGHTS, type Character, type Rarity } from '../../shared/characters'
 import { BONUS_CHANCE, EGG_ITEMS, missingItems, TEST_ZIPGRADE_IDS } from '../../shared/eggItems'
 import { EXP_PER_LEVEL, EXP_SOURCES, levelOf, type ExpBreakdown, type ExpSource } from '../../shared/points'
@@ -252,7 +253,8 @@ export async function leaderboard(db: Db, classId: string, studentId: string) {
   return sorted
     .map((r, i) => ({ r, rank: sorted.findIndex((x) => x.exp === r.exp) + 1, i }))
     .filter(({ rank }) => rank <= 10)
-    .map(({ r, rank }) => ({ rank, firstName: r.firstName, exp: r.exp, level: levelOf(r.exp), isMe: r.id === studentId, avatar: parseAvatar(r.avatar) }))
+    // แสดงชื่อเล่นในเกมแทนชื่อจริง (ยังไม่ตั้ง → NO_NICKNAME)
+    .map(({ r, rank }) => ({ rank, nickname: r.nickname?.trim() || NO_NICKNAME, exp: r.exp, level: levelOf(r.exp), isMe: r.id === studentId, avatar: parseAvatar(r.avatar) }))
 }
 
 /** ค่าที่เก็บไว้ผิดรูปแบบ (เช่น ตัวเลือกที่ถูกเอาออกในเวอร์ชันหลัง) → ใช้ค่าเริ่มต้น */
