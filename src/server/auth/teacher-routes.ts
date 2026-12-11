@@ -11,7 +11,7 @@ import { hitRateLimit, refundRateLimit } from './rate-limit'
 import { clearSessionCookie, createSession, revokeSession, setSessionCookie } from './sessions'
 
 // ต่อ IP: กันเดารหัสจากเครื่องเดียว / รวมทุก IP: กันการเดาแบบกระจาย — ตั้งสูงพอที่ครูเปลี่ยนเครือข่ายหลายครั้งไม่โดนล็อก
-const LIMITS = {
+export const TEACHER_LOGIN_LIMITS = {
   ip: { limit: 10, windowMs: 15 * 60 * 1000 },
   global: { limit: 300, windowMs: 60 * 60 * 1000 },
 }
@@ -23,8 +23,8 @@ teacherAuthRoutes.post('/teacher/login', async (c) => {
   const db = getDb(c.env)
   const ipKey = `teacher-login:ip:${getClientIp(c)}`
   // จองสิทธิ์ก่อนตรวจรหัส (นับแบบ atomic): ยิงพร้อมกันหลายคำขอก็ลอดเพดานไม่ได้
-  const ipOver = await hitRateLimit(db, ipKey, LIMITS.ip.limit, LIMITS.ip.windowMs)
-  const globalOver = await hitRateLimit(db, 'teacher-login', LIMITS.global.limit, LIMITS.global.windowMs)
+  const ipOver = await hitRateLimit(db, ipKey, TEACHER_LOGIN_LIMITS.ip.limit, TEACHER_LOGIN_LIMITS.ip.windowMs)
+  const globalOver = await hitRateLimit(db, 'teacher-login', TEACHER_LOGIN_LIMITS.global.limit, TEACHER_LOGIN_LIMITS.global.windowMs)
   if (ipOver || globalOver) throw apiError('too_many_attempts', 'ลองหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่', 429)
   if (!(await verifySecret(password, c.env.TEACHER_PASSWORD_HASH))) {
     throw apiError('invalid_password', 'รหัสผ่านไม่ถูกต้อง', 401)

@@ -4,6 +4,9 @@ import { teacherTimetableRoutes } from './timetable/routes'
 import { teacherCopyRoutes } from './copy/routes'
 import { teacherOverviewRoutes } from './overview/routes'
 import { Hono } from 'hono'
+import OAuthProvider from '@cloudflare/workers-oauth-provider'
+import { consentRoutes, MCP_SCOPES } from './mcp/consent'
+import { mcpHandler } from './mcp/handler'
 import { secureHeaders } from 'hono/secure-headers'
 import { sessionMiddleware } from './auth/middleware'
 import { studentAuthRoutes } from './auth/student-routes'
@@ -130,14 +133,46 @@ app.route('/api/student', studentFaceRoutes)
 app.route('/api/student', studentAuthRoutes)
 app.route('/api/files', fileRoutes)
 
+app.route('/oauth', consentRoutes)
+
 app.all('/api/*', () => {
   throw apiError('not_found', 'ไม่พบหน้าที่ต้องการ', 404)
 })
 
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw))
 
+/** connector ให้ Claude อ่านงานครู: OAuth (หน้าขออนุญาตใช้รหัสครู) + /mcp อ่านอย่างเดียว
+ *  resource ต้องเป็น URL เต็มของ /mcp — สร้างตามโดเมนที่เรียกเข้ามา (โดเมนจริง / ทดสอบ) แล้วเก็บไว้ใช้ซ้ำ */
+const providers = new Map<string, OAuthProvider<Env>>()
+function providerFor(origin: string): OAuthProvider<Env> {
+  let p = providers.get(origin)
+  if (!p) {
+    p = new OAuthProvider<Env>({
+      apiRoute: '/mcp',
+      apiHandler: mcpHandler,
+      defaultHandler: app,
+      authorizeEndpoint: '/oauth/authorize',
+      tokenEndpoint: '/oauth/token',
+      clientRegistrationEndpoint: '/oauth/register',
+      scopesSupported: MCP_SCOPES,
+      resourceMetadata: { resource: `${origin}/mcp`, resource_name: 'ผู้ช่วยครู' },
+      accessTokenTTL: 3600,
+      refreshTokenTTL: 30 * 86400,
+    })
+    providers.set(origin, p)
+  }
+  return p
+}
+const isMcpPath = (path: string) => path === '/mcp' || path.startsWith('/mcp/') || path.startsWith('/oauth/') || path.startsWith('/.well-known/')
+
 export default {
-  fetch: app.fetch,
+  fetch: (req: Request, env: Env, ctx: ExecutionContext) => {
+    const url = new URL(req.url)
+    // แอปเดิมไม่ผ่าน provider (ไม่ต้องสร้าง provider สำหรับ http ในเทสต์ / ไม่แตะ KV)
+    const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+    if (!isMcpPath(url.pathname) || (url.protocol !== 'https:' && !loopback)) return app.fetch(req, env, ctx)
+    return providerFor(url.origin).fetch(req, env, ctx)
+  },
   /** ทุก 30 นาที: เตือนงานใกล้ครบกำหนด + ส่งการแจ้งเตือนที่ค้าง */
   scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     ctx.waitUntil(runCron(env, Date.now()).then((r) => console.log('cron', JSON.stringify(r))))
