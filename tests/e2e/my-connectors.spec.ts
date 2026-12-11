@@ -29,9 +29,11 @@ test('เชื่อมต่อ Claude: ลิงก์ /mcp · หน้า�
   const reg = await (await t.request.post('/oauth/register', { data: { redirect_uris: [REDIRECT], client_name: 'Claude', token_endpoint_auth_method: 'none' } })).json()
   const q = new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: REDIRECT, code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', code_challenge_method: 'S256', scope: 'read', state: 'abc' })
   let landed = ''
-  await t.route('https://claude.ai/**', (r) => {
-    landed = r.request().url()
-    return r.fulfill({ status: 200, body: 'ok' })
+  // page.route ไม่ดักคำขอที่มาจาก redirect — อ่าน Location ของ 302 แทน (และไม่ให้ออกไปเว็บจริง)
+  await t.route('https://claude.ai/**', (r) => r.fulfill({ status: 200, body: 'ok' }))
+  t.on('response', (r) => {
+    const loc = r.headers()['location'] ?? ''
+    if (r.status() === 302 && loc.startsWith('https://claude.ai/')) landed = loc
   })
   await t.goto(`/oauth/authorize?${q}`)
   await expect(t.getByRole('heading', { name: 'อนุญาตให้ Claude อ่านงานครู?' })).toBeVisible()
