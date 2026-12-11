@@ -4,10 +4,13 @@ import { resizeImage } from '../lib/image'
 import { MAX_VIDEO_QUESTIONS, type VideoQuestion } from '../../shared/videos'
 import { VIDEO_WATCH_RATIO } from '../../shared/points'
 import Icon from './Icon'
+import PasteQuestions from './PasteQuestions'
 
 const input = 'w-full border-2 border-line rounded-xl px-3 py-1.5 bg-white text-sm'
 const LETTERS_TH = ['ก', 'ข', 'ค', 'ง']
 type Q = VideoQuestion & { image?: string; seconds?: number }
+/** ข้อที่ยังไม่ได้กรอกอะไรเลย */
+const isEmpty = (q: Q) => !q.q.trim() && !q.image && q.choices.every((c) => !c.trim())
 const TIMES = [0, 10, 20, 30, 45, 60, 90, 120]
 
 /** คำถามท้ายคลิป (ไม่บังคับ) — ติ๊กวงกลมหน้าตัวเลือกที่ถูก */
@@ -58,6 +61,15 @@ export default function VideoQuestionsEditor({
     <fieldset className="flex flex-col gap-2">
       <legend className="text-sm font-semibold">{legend}</legend>
       <p className="text-xs text-stone-500">{hint}</p>
+      {value.length < max && (
+        <PasteQuestions
+          room={max - value.filter((q) => !isEmpty(q)).length}
+          needAnswer={!noAnswer}
+          letters={letters ?? LETTERS_TH}
+          // ข้อว่างที่ยังไม่ได้กรอก (เช่นข้อเริ่มต้น) ถูกแทนที่ · ข้อที่มีอยู่แล้วเก็บไว้ ต่อท้ายข้อใหม่
+          onAdd={(qs) => onChange([...value.filter((q) => !isEmpty(q)), ...qs])}
+        />
+      )}
       {value.map((q, i) => (
         <div key={i} className="rounded-xl border border-line bg-stone-50 p-2 flex flex-col gap-1.5">
           <div className="flex gap-2 items-center">
