@@ -56,6 +56,7 @@ import TeacherLibrary from './pages/TeacherLibrary'
 import TeacherNotifications from './pages/TeacherNotifications'
 import TeacherImport from './pages/TeacherImport'
 import TeacherStorage from './pages/TeacherStorage'
+import TeacherConnectors from './pages/TeacherConnectors'
 import TeacherGrades from './pages/TeacherGrades'
 import TeacherLogin from './pages/TeacherLogin'
 import TeacherMakeupExams, { TeacherMakeupExamDetail } from './pages/TeacherMakeupExams'
@@ -126,6 +127,7 @@ export default function App() {
         <Route path="/teacher/classes/:id/fees" element={<TeacherFees />} />
         <Route path="/teacher/fee-items/:id" element={<TeacherFeeItem />} />
         <Route path="/teacher/storage" element={<TeacherStorage />} />
+        <Route path="/teacher/connectors" element={<TeacherConnectors />} />
         <Route path="/teacher/classes/:id/grades" element={<TeacherGrades />} />
         <Route path="/teacher/classes/:id/at-risk" element={<TeacherAtRisk />} />
         <Route path="/teacher/attendance/:dayId/qr" element={<TeacherCheckinScreen />} />

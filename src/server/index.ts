@@ -4,6 +4,10 @@ import { teacherTimetableRoutes } from './timetable/routes'
 import { teacherCopyRoutes } from './copy/routes'
 import { teacherOverviewRoutes } from './overview/routes'
 import { Hono } from 'hono'
+import OAuthProvider from '@cloudflare/workers-oauth-provider'
+import { consentRoutes } from './mcp/consent'
+import { oauthOptions } from './mcp/provider'
+import { connectorRoutes } from './mcp/routes'
 import { secureHeaders } from 'hono/secure-headers'
 import { sessionMiddleware } from './auth/middleware'
 import { studentAuthRoutes } from './auth/student-routes'
@@ -129,6 +133,9 @@ app.route('/api/student', studentBossRoutes)
 app.route('/api/student', studentFaceRoutes)
 app.route('/api/student', studentAuthRoutes)
 app.route('/api/files', fileRoutes)
+app.route('/api/teacher', connectorRoutes)
+
+app.route('/oauth', consentRoutes)
 
 app.all('/api/*', () => {
   throw apiError('not_found', 'ไม่พบหน้าที่ต้องการ', 404)
@@ -136,8 +143,23 @@ app.all('/api/*', () => {
 
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw))
 
+/** connector ให้ Claude อ่านงานครู (OAuth + /mcp) — ตั้งค่าใน mcp/provider.ts */
+const providers = new Map<string, OAuthProvider<Env>>()
+function providerFor(origin: string): OAuthProvider<Env> {
+  let p = providers.get(origin)
+  if (!p) providers.set(origin, (p = new OAuthProvider<Env>(oauthOptions(origin, app))))
+  return p
+}
+const isMcpPath = (path: string) => path === '/mcp' || path.startsWith('/mcp/') || path.startsWith('/oauth/') || path.startsWith('/.well-known/')
+
 export default {
-  fetch: app.fetch,
+  fetch: (req: Request, env: Env, ctx: ExecutionContext) => {
+    const url = new URL(req.url)
+    // แอปเดิมไม่ผ่าน provider (ไม่ต้องสร้าง provider สำหรับ http ในเทสต์ / ไม่แตะ KV)
+    const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+    if (!isMcpPath(url.pathname) || (url.protocol !== 'https:' && !loopback)) return app.fetch(req, env, ctx)
+    return providerFor(url.origin).fetch(req, env, ctx)
+  },
   /** ทุก 30 นาที: เตือนงานใกล้ครบกำหนด + ส่งการแจ้งเตือนที่ค้าง */
   scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     ctx.waitUntil(runCron(env, Date.now()).then((r) => console.log('cron', JSON.stringify(r))))
