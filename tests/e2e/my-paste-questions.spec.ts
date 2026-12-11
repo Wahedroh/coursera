@@ -34,7 +34,7 @@ test('ชุดข้อสอบ: วางข้อความทั้งช
   await t.getByLabel('✅ ระบบตรวจให้ — ใส่เฉลยในระบบ').check()
   await t.getByLabel('ชื่อชุดข้อสอบ').fill('ชุดวางข้อความ')
 
-  await t.getByRole('button', { name: /วางข้อความ/ }).click()
+  // ชุดใหม่: กล่องวางข้อความเปิดรอไว้เลย
   await t.getByLabel('ข้อความข้อสอบ').fill(TEXT)
   const box = t.getByTestId('paste-questions')
   await expect(box.getByRole('status')).toHaveText('พบ 3 ข้อ · ต้องแก้ 1 ข้อ')
@@ -59,4 +59,19 @@ test('ชุดข้อสอบ: วางข้อความทั้งช
   const set = await (await t.request.get(`/api/teacher/exam-sets/${id}`)).json()
   expect(set.questions.map((q: { answer: number }) => q.answer)).toEqual([1, 2, 2])
   expect(set.questions[1].choices).toEqual(['กรัม (g)', 'นิวตัน (N)', 'กิโลกรัม (kg)', 'จูล (J)'])
+})
+
+test('เกมการ์ด QR: สร้างชุดคำถาม → กล่องวางข้อความเปิดรอ → วางแล้วได้ทุกข้อ', async ({ page: t }) => {
+  await t.goto('/teacher/login')
+  await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
+  await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
+  await expect(t.getByRole('heading', { name: /สวัสดีครับครู/ })).toBeVisible()
+  await t.goto('/teacher/card-game')
+  await t.getByRole('button', { name: '+ สร้างชุดคำถาม' }).click()
+  await t.getByLabel('ข้อความข้อสอบ').fill('1. 2+2\nA. 3\nB. 4 *\n\n2. 3+3\nA. 6 *\nB. 7')
+  await t.getByTestId('paste-questions').getByRole('button', { name: 'เพิ่ม 2 ข้อ' }).click()
+  await expect(t.getByLabel('คำถามข้อ 2', { exact: true })).toHaveValue('3+3')
+  await expect(t.getByLabel('ข้อ 1 คำตอบที่ถูกคือ B')).toBeChecked()
+  // เพิ่มแล้วกล่องปิด เหลือปุ่มไว้วางเพิ่ม
+  await expect(t.getByRole('button', { name: /วางข้อความ/ })).toBeVisible()
 })

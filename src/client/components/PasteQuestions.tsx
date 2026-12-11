@@ -7,8 +7,9 @@ type Out = { q: string; choices: string[]; answer: number }
  * วางข้อสอบทั้งชุดเป็นข้อความ → ดูตัวอย่าง แตะแก้เฉลย → เพิ่มต่อท้ายรายการเดิม
  * needAnswer = ชุดนี้ต้องมีเฉลยทุกข้อ (ZipGrade ไม่ต้อง)
  */
-export default function PasteQuestions({ room, needAnswer, letters, onAdd }: { room: number; needAnswer: boolean; letters: readonly string[]; onAdd: (qs: Out[]) => void }) {
-  const [open, setOpen] = useState(false)
+export default function PasteQuestions({ room, needAnswer, letters, onAdd, startOpen = false }: { room: number; needAnswer: boolean; letters: readonly string[]; onAdd: (qs: Out[]) => void; startOpen?: boolean }) {
+  // ชุดใหม่ที่ยังไม่มีข้อ: เปิดกล่องวางรอไว้เลย (ทางหลักในการสร้างชุด)
+  const [open, setOpen] = useState(startOpen)
   const [text, setText] = useState('')
   /** เฉลยที่ครูแตะเลือกในตัวอย่าง (index ข้อ → ตัวเลือก) */
   const [picked, setPicked] = useState<Record<number, number>>({})

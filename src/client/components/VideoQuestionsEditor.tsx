@@ -65,6 +65,7 @@ export default function VideoQuestionsEditor({
         <PasteQuestions
           room={max - value.filter((q) => !isEmpty(q)).length}
           needAnswer={!noAnswer}
+          startOpen={max > 3 && value.every(isEmpty)}
           letters={letters ?? LETTERS_TH}
           // ข้อว่างที่ยังไม่ได้กรอก (เช่นข้อเริ่มต้น) ถูกแทนที่ · ข้อที่มีอยู่แล้วเก็บไว้ ต่อท้ายข้อใหม่
           onAdd={(qs) => onChange([...value.filter((q) => !isEmpty(q)), ...qs])}
