@@ -4,6 +4,7 @@ import { api } from '../api'
 import { WEEKDAY_SHORT } from '../../shared/timetable'
 import { CLOSURE_LABEL, type MakeupSummary, type WorkloadRange, type WorkloadTargets } from '../../shared/workload'
 import { Card, ErrorBox, Loading } from '../ui'
+import MadeUpBadge from '../components/MadeUpBadge'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
@@ -242,6 +243,7 @@ export default function TeacherWorkload() {
                             {s.kind === 'school' && !s.countTrips && <NoTrip />}
                           </span>
                           {s.closed && <span className="text-[11px] text-rose-700">ปิด: {CLOSURE_LABEL[s.closed.reason]}{s.closed.note ? ` · ${s.closed.note}` : ''}</span>}
+                          {s.closed && <MadeUpBadge stop={s} compact />}
                         </span>
                       ))}
                       <span className="ml-auto font-extrabold tabular-nums"><Icon n="car" /> {d.trips}</span>

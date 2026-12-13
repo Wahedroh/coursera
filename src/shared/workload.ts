@@ -165,7 +165,15 @@ export type Stop = {
   end: string | null
   periods: number
   classes: { id: string; name: string; periods: number }[]
-  closed: { reason: ClosureReason; note: string; closureId: string; allSchools: boolean; makeupNeeded: boolean } | null
+  closed: {
+    reason: ClosureReason
+    note: string
+    closureId: string
+    allSchools: boolean
+    makeupNeeded: boolean
+    /** คาบชดเชยที่สอนแทนคาบที่ปิดนี้แล้ว (ต่อห้อง) — ห้องในจุดนี้ที่อยู่ในรายการ = ชดแล้ว */
+    madeUp: { classId: string; date: string; mode: MakeupMode }[]
+  } | null
   lat: number | null
   lng: number | null
   nav: string

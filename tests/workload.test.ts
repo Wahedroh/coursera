@@ -209,6 +209,30 @@ describe('ตารางสอนตามช่วงเวลา', () => {
 })
 
 describe('สอนชดเชย', () => {
+  it('คาบที่ปิดแล้วสอนชดแล้ว ระบุว่าชดแล้ว (รายห้อง · แทนวันไหน)', async () => {
+    const { cookie, a, a2 } = await setup()
+    const { id: cid } = await json(await postJson('/api/teacher/closures', { schoolId: a.schoolId, from: '2030-01-07', to: '2030-01-08', reason: 'school-event', note: 'กีฬาสี' }, { cookie }))
+    const closedOn = async (d: string) => (await json(await getJson(`/api/teacher/route/day?date=${d}`, cookie))).stops.find((s: { closed: unknown }) => s.closed).closed
+    expect((await closedOn('2030-01-07')).madeUp).toEqual([])
+    // ม.5 ชดแทนวันที่ 7 · ม.1 ชดออนไลน์แทนวันที่ 7 · คาบชดของวันที่ 8 ไม่ทำให้วันที่ 7 ชดแล้ว
+    await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite', forDate: '2030-01-07' }, { cookie })
+    expect((await closedOn('2030-01-07')).madeUp).toEqual([{ classId: a.classId, date: '2030-01-12', mode: 'onsite' }])
+    await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a2], date: '2030-01-13', start: '19:00', end: '19:50', mode: 'online', meetUrl: 'https://meet.google.com/abc-defg-hij', forDate: '2030-01-08' }, { cookie })
+    expect((await closedOn('2030-01-07')).madeUp.map((m: { classId: string }) => m.classId)).toEqual([a.classId])
+    expect((await closedOn('2030-01-08')).madeUp).toEqual([{ classId: a2, date: '2030-01-13', mode: 'online' }])
+    // ช่วงเดียวกันในหน้าภาระสอนก็มีข้อมูลเดียวกัน
+    const w = await json(await getJson('/api/teacher/workload?from=2030-01-07&to=2030-01-07', cookie))
+    expect(w.days[0].stops.find((s: { closed: unknown }) => s.closed).closed.madeUp).toHaveLength(1)
+  })
+
+  it('คาบชดที่ไม่ระบุวันแทน: นับว่าชดแล้วเฉพาะการปิดวันเดียว', async () => {
+    const { cookie, a } = await setup()
+    const { id: one } = await json(await postJson('/api/teacher/closures', { schoolId: a.schoolId, from: '2030-01-07', to: '2030-01-07', reason: 'school-event', note: '' }, { cookie }))
+    await postJson('/api/teacher/makeups', { closureId: one, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite' }, { cookie })
+    const day = await json(await getJson('/api/teacher/route/day?date=2030-01-07', cookie))
+    expect(day.stops.find((s: { closed: unknown }) => s.closed).closed.madeUp).toEqual([{ classId: a.classId, date: '2030-01-12', mode: 'onsite' }])
+  })
+
   it('ค้างชดเชย → นัดที่โรงเรียน (นับเดินทาง) + ออนไลน์ Meet (ไม่นับเดินทาง) → ครบ · วันหยุดราชการไม่ต้องชดเชย', async () => {
     const { cookie, a, a2, b } = await setup()
     const s1 = await seedStudent(db(), a2)

@@ -45,7 +45,7 @@ type SlotRow = { id: string; classId: string; weekday: number; start: string; en
 type MakeupRow = typeof makeupClasses.$inferSelect
 type ClosureRow = typeof schoolClosures.$inferSelect
 type SchoolRow = SchoolPlace & { countPeriods: boolean; countTrips: boolean }
-type Ctx = { classes: Map<string, ClassRow>; schools: Map<string, SchoolRow>; slots: SlotRow[]; closures: ClosureRow[]; appts: Appointment[]; makeups: MakeupRow[]; makeupFor: Map<string, ClosureRow> }
+type Ctx = { classes: Map<string, ClassRow>; schools: Map<string, SchoolRow>; slots: SlotRow[]; closures: ClosureRow[]; appts: Appointment[]; makeups: MakeupRow[]; makeupFor: Map<string, ClosureRow>; madeUpFor: MakeupRow[] }
 
 async function activeClasses(db: Db): Promise<ClassRow[]> {
   return db.select({ id: classes.id, name: classes.name, schoolId: classes.schoolId, weeklyPeriods: classes.weeklyPeriods }).from(classes).where(eq(classes.archived, false)).orderBy(classes.name)
@@ -96,6 +96,10 @@ async function loadCtx(db: Db, from: string, to: string, withSlots = true): Prom
   const classMap = new Map(cls.map((c) => [c.id, c]))
   const linked = [...new Set(makeups.map((m) => m.closureId).filter((x): x is string => !!x))]
   const linkedRows = linked.length ? await db.select().from(schoolClosures).where(inArray(schoolClosures.id, linked)) : []
+  // คาบชดเชยที่ผูกกับการปิดในช่วงนี้ (วันที่ชดอยู่นอกช่วงก็ได้) — ใช้บอกว่าคาบที่ปิด "ชดแล้ว"
+  const closureIds = closures.map((c) => c.id)
+  const madeUpFor: MakeupRow[] = []
+  for (let i = 0; i < closureIds.length; i += 90) madeUpFor.push(...(await db.select().from(makeupClasses).where(inArray(makeupClasses.closureId, closureIds.slice(i, i + 90)))))
   return {
     classes: classMap,
     schools: new Map(sch.map((s) => [s.id, s])),
@@ -104,6 +108,7 @@ async function loadCtx(db: Db, from: string, to: string, withSlots = true): Prom
     appts,
     makeups: makeups.filter((m) => classMap.has(m.classId)),
     makeupFor: new Map(linkedRows.map((c) => [c.id, c])),
+    madeUpFor,
   }
 }
 
@@ -184,13 +189,23 @@ function planDay(ctx: Ctx, date: string, paused: boolean): DayPlan {
       end: s.end,
       periods,
       classes: [{ id: c.id, name: c.name, periods }],
-      closed: cl ? { reason: cl.reason as ClosureReason, note: cl.note, closureId: cl.id, allSchools: cl.schoolId === null, makeupNeeded: cl.makeupNeeded } : null,
+      closed: cl ? { reason: cl.reason as ClosureReason, note: cl.note, closureId: cl.id, allSchools: cl.schoolId === null, makeupNeeded: cl.makeupNeeded, madeUp: [] } : null,
       lat: sch?.lat ?? null,
       lng: sch?.lng ?? null,
       nav: navUrl({ lat: sch?.lat ?? null, lng: sch?.lng ?? null, name: sch?.name ?? '' }),
       countPeriods: sch?.countPeriods ?? true,
       countTrips: sch?.countTrips ?? true,
     })
+  }
+  // คาบที่ปิด: ห้องไหนสอนชดแล้ว — คาบชดของการปิดนี้ ที่ระบุว่าแทนวันนี้ (ไม่ระบุวัน = นับเฉพาะการปิดวันเดียว)
+  for (const st of stops) {
+    if (!st.closed) continue
+    const cl = ctx.closures.find((c) => c.id === st.closed!.closureId)
+    const ids = new Set(st.classes.map((c) => c.id))
+    st.closed.madeUp = ctx.madeUpFor
+      .filter((m) => m.closureId === st.closed!.closureId && ids.has(m.classId) && (m.forDate === date || (m.forDate === null && cl?.fromDate === cl?.toDate)))
+      .sort((x, y) => x.date.localeCompare(y.date) || x.start.localeCompare(y.start))
+      .map((m) => ({ classId: m.classId, date: m.date, mode: m.mode }))
   }
   const counted = stops.filter((s) => s.countPeriods)
   return {
