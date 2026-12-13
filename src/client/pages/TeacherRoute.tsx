@@ -4,6 +4,7 @@ import { api } from '../api'
 import { WEEKDAY_LABEL } from '../../shared/timetable'
 import { CLOSURE_LABEL, CLOSURE_REASONS, NAV_LEAD_OPTIONS, navLeadLabel, slotPeriods, type Appointment, type Closure, type ClosureReason, type DayPlan, type MakeupItem, type SchoolPlace } from '../../shared/workload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
+import MadeUpBadge from '../components/MadeUpBadge'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
@@ -152,7 +153,7 @@ export default function TeacherRoute() {
                         <Icon n="closed" /> ปิด: {CLOSURE_LABEL[s.closed.reason]}
                         {s.closed.note ? ` · ${s.closed.note}` : ''} {s.closed.allSchools ? '(ทุกโรงเรียน)' : ''} — ไม่นับคาบ/การเดินทาง ไม่เตือน ไม่นำทาง
                       </span>
-                      {s.closed.makeupNeeded ? <b className="text-amber-700">ต้องสอนชดเชย</b> : <span className="text-stone-500">ไม่ต้องชดเชย</span>}
+                      <MadeUpBadge stop={s} />
                       <div className="flex flex-wrap gap-2 w-full">
                         <button
                           type="button"
