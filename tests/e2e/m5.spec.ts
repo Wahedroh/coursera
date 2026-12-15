@@ -9,7 +9,7 @@ test('นักเรียนแต่งตัวละคร บันทึ�
   await page.getByRole('link', { name: /แต่งตัวละครของคุณเอง/ }).click()
   await expect(page.getByRole('heading', { name: 'แต่งตัวละครของฉัน' })).toBeVisible()
   await page.getByLabel('ชื่อในเกม').fill('นักบินน้อย')
-  await page.getByRole('button', { name: 'หญิง' }).click()
+  await page.getByRole('button', { name: 'หญิง', exact: true }).click()
   await page.getByRole('button', { name: 'หางม้า' }).click()
   await page.getByRole('button', { name: 'สีผม 5' }).click()
   await page.getByRole('button', { name: 'นักบินอวกาศ' }).click()

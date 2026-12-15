@@ -6,6 +6,7 @@ import ProctorCam from '../components/ProctorCam'
 import { openCamera, stopCamera } from '../lib/camera'
 import { fileUrl } from '../lib/upload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
+import MathText from '../components/MathText'
 
 const DEVICE_KEY = 'exam-device'
 let memDevice = ''
@@ -334,14 +335,14 @@ export default function StudentMakeupExam() {
                 <div key={i} data-testid="exam-q">
                 <Card className="p-4 flex flex-col gap-2">
                   <p className="font-semibold whitespace-pre-wrap">
-                    {i + 1}. {q.q}
+                    {i + 1}. <MathText text={q.q} />
                   </p>
                   {q.image && <img src={fileUrl(q.image)} alt={`รูปข้อ ${i + 1}`} className="max-h-72 self-start rounded border border-line" draggable={false} />}
                   <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={`ข้อ ${i + 1}`}>
                     {q.choices.map((c, k) => (
                       <button key={k} type="button" role="radio" aria-checked={answers[i] === k} onClick={() => pick(i, k)} className={`flex items-start gap-2 rounded-xl border-2 px-3 py-2 text-left ${answers[i] === k ? 'border-board bg-board-soft' : 'border-line bg-white'}`}>
                         <b className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-xs ${answers[i] === k ? 'border-board bg-board text-white' : 'border-line'}`}>{EXAM_LETTERS[k]}</b>
-                        <span>{c}</span>
+                        <span><MathText text={c} /></span>
                       </button>
                     ))}
                   </div>

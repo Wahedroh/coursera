@@ -22,13 +22,17 @@ export function parseYouTubeId(input: string): string | null {
   return id && ID_RE.test(id) ? id : null
 }
 
+/** ความยาวโจทย์/ตัวเลือก (เผื่อสูตร LaTeX) — ใช้ร่วมกับการ์ดเกมและชุดข้อสอบ */
+export const Q_TEXT_MAX = 1000
+export const CHOICE_TEXT_MAX = 300
+
 /** คำถามท้ายคลิป: ตัวเลือก 2–4 ข้อ · answer = ลำดับตัวเลือกที่ถูก (เริ่ม 0)
  *  โจทย์เป็นข้อความ รูป หรือทั้งสองอย่าง · มีรูปแล้วเว้นตัวเลือกว่างได้ (นักเรียนเห็นเป็น ก ข ค ง) */
 export const videoQuestionSchema = z
   .object({
-    q: z.string().trim().max(300),
+    q: z.string().trim().max(Q_TEXT_MAX),
     image: z.string().regex(/^quiz\/[A-Za-z0-9]+\.(jpg|png|webp)$/).optional(),
-    choices: z.array(z.string().trim().max(150)).min(2).max(4),
+    choices: z.array(z.string().trim().max(CHOICE_TEXT_MAX)).min(2).max(4),
     answer: z.number().int().min(0).max(3),
   })
   .refine((x) => x.answer < x.choices.length)

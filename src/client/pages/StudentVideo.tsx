@@ -7,6 +7,7 @@ import type { StudentVideo as Video, VideoWatchResult } from '../../shared/video
 import { ErrorBox, Loading } from '../ui'
 import { EXP_RULES, VIDEO_WATCH_RATIO } from '../../shared/points'
 import Icon from '../components/Icon'
+import MathText from '../components/MathText'
 
 export default function StudentVideo() {
   const { id = '' } = useParams()
@@ -135,7 +136,7 @@ export default function StudentVideo() {
                 {v.quiz.map((q, i) => (
                   <fieldset key={i} className="flex flex-col gap-1">
                     <legend className="font-semibold text-sm mb-1">
-                      {i + 1}. {q.q}
+                      {i + 1}. <MathText text={q.q} />
                     </legend>
                     {q.image && (
                       <a href={fileUrl(q.image)} target="_blank" rel="noreferrer" className="block mb-1">
@@ -146,7 +147,7 @@ export default function StudentVideo() {
                       <label key={k} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm bg-white ${answers[i] === k ? 'border-board ring-2 ring-board/20' : 'border-line'}`}>
                         <input type="radio" name={`q-${i}`} checked={answers[i] === k} onChange={() => setAnswers((a) => a.map((x, j) => (j === i ? k : x)))} />
                         <b className="w-4 text-stone-500">{['ก', 'ข', 'ค', 'ง'][k]}</b>
-                        {c}
+                        <span><MathText text={c} /></span>
                       </label>
                     ))}
                   </fieldset>

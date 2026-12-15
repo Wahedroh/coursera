@@ -6,6 +6,7 @@ import { fileUrl } from '../lib/upload'
 import { ErrorBox, Loading } from '../ui'
 import Icon from '../components/Icon'
 import { useStartIn } from '../components/CardGameParts'
+import MathText from '../components/MathText'
 
 const COLORS = ['bg-red-500', 'bg-blue-500', 'bg-amber-500', 'bg-green-600']
 
@@ -116,13 +117,13 @@ export default function StudentCardGame() {
                 {g.mine === null ? 'ข้อนี้ไม่ได้ตอบ' : g.mine === g.correct ? '✅ ถูกต้อง!' : '❌ ยังไม่ถูก'}
                 <span className="block text-sm font-semibold">
                   คำตอบคือ {LETTERS[g.correct!]}
-                  {g.question.choices[g.correct!] ? ` · ${g.question.choices[g.correct!]}` : ''}
+                  {g.question.choices[g.correct!] ? <> · <MathText text={g.question.choices[g.correct!]} /></> : ''}
                 </span>
               </div>
             )}
             {(g.question.q || g.question.image) && (
               <div className="rounded-2xl bg-white border-2 border-line p-3 font-semibold">
-                {g.question.q}
+                <MathText text={g.question.q} />
                 {g.question.image && <img src={fileUrl(g.question.image)} alt={`รูปโจทย์ข้อ ${g.current + 1}`} className={`max-h-[40vh] mx-auto rounded-xl ${g.question.q ? 'mt-2' : ''}`} />}
               </div>
             )}
@@ -142,7 +143,7 @@ export default function StudentCardGame() {
                     className={`flex items-center gap-3 rounded-2xl p-4 text-left text-lg font-extrabold text-white transition ${COLORS[k]} ${dim ? 'opacity-40' : ''} ${picked ? 'ring-4 ring-ink ring-offset-2' : ''} disabled:cursor-default`}
                   >
                     <span className="w-10 h-10 rounded-xl bg-white/90 text-stone-900 flex items-center justify-center text-xl shrink-0">{LETTERS[k]}</span>
-                    <span className="flex-1">{c || <span className="opacity-80 font-semibold">ตัวเลือก {LETTERS[k]}</span>}</span>
+                    <span className="flex-1">{c ? <MathText text={c} /> : <span className="opacity-80 font-semibold">ตัวเลือก {LETTERS[k]}</span>}</span>
                     {right && '✓'}
                   </button>
                 )

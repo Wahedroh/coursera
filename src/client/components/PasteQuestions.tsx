@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { parseQuestions, type ParsedQuestion } from '../../shared/pasteQuestions'
+import MathText from './MathText'
 
 type Out = { q: string; choices: string[]; answer: number }
 
@@ -66,7 +67,7 @@ export default function PasteQuestions({ room, needAnswer, letters, onAdd, start
               return (
                 <li key={i} className={`rounded-lg border p-2 text-sm ${iss.length ? 'border-red-300 bg-red-50' : 'border-line bg-stone-50'}`}>
                   <div className="font-semibold">
-                    {i + 1}. {p.q || <i className="text-red-700">(ไม่มีโจทย์)</i>}
+                    {i + 1}. {p.q ? <MathText text={p.q} /> : <i className="text-red-700">(ไม่มีโจทย์)</i>}
                   </div>
                   <div className="mt-1 flex flex-col gap-1">
                     {p.choices.map((c, k) => (
@@ -79,7 +80,7 @@ export default function PasteQuestions({ room, needAnswer, letters, onAdd, start
                         onClick={() => setPicked({ ...picked, [i]: k })}
                         className={`text-left rounded-lg px-2 py-1 border ${needAnswer && a === k ? 'border-board bg-board text-white font-semibold' : 'border-transparent'}`}
                       >
-                        {letters[k] ?? k + 1}. {c || <i>(ว่าง)</i>}
+                        {letters[k] ?? k + 1}. {c ? <MathText text={c} /> : <i>(ว่าง)</i>}
                       </button>
                     ))}
                   </div>
