@@ -6,7 +6,7 @@ import { requireTeacher } from '../auth/middleware'
 import { getDb, now } from '../db/client'
 import type { AppEnv } from '../env'
 import { apiError, parseBody } from '../http'
-import { enqueueForClasses } from '../push/service'
+import { enqueueForClasses, newVideoNotice } from '../push/service'
 import { pushInBackground } from '../push/routes'
 import { invalidateRelease } from './release'
 import { getNotifySettings, selfieDone } from '../teacherNotify/service'
@@ -79,5 +79,6 @@ teacherTimetableRoutes.put('/scheduled/:type/:id', async (c) => {
     const n = type === 'assignment' ? { title: '📝 งานใหม่', body: row.title, url: '/me?sheet=pending' } : { title: `📢 ${row.title}`, body: row.body ?? '', url: '/me' }
     await pushInBackground(c, (d) => enqueueForClasses(d, [row.classId], { ...n, dedupeKey: `pub:${type === 'assignment' ? 'a' : 'n'}:${id}` }, t))
   }
+  if (publishNow && type === 'video') await pushInBackground(c, (d) => enqueueForClasses(d, [row.classId], newVideoNotice(id, row.title), t))
   return c.json({ ok: true })
 })

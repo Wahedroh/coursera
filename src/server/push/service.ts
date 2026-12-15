@@ -34,6 +34,9 @@ export async function enqueue(db: Db, rows: NewNotification[], t: number): Promi
   for (let i = 0; i < values.length; i += 10) await db.insert(notifications).values(values.slice(i, i + 10)).onConflictDoNothing()
 }
 
+/** แจ้งเตือนคลิปใหม่ (กันแจ้งซ้ำต่อคลิป) */
+export const newVideoNotice = (id: string, title: string): Omit<NewNotification, 'studentId'> => ({ title: '🎬 คลิปใหม่', body: title, url: `/me/videos/${id}`, dedupeKey: `pub:v:${id}` })
+
 /** แจ้งนักเรียนทุกคน (ที่ใช้งานอยู่) ในห้องเหล่านี้ */
 export async function enqueueForClasses(db: Db, classIds: string[], n: Omit<NewNotification, 'studentId'>, t: number): Promise<void> {
   if (!classIds.length) return

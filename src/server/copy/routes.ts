@@ -4,7 +4,7 @@ import { requireTeacher } from '../auth/middleware'
 import { getDb, now } from '../db/client'
 import type { AppEnv } from '../env'
 import { apiError, parseBody } from '../http'
-import { enqueueForClasses } from '../push/service'
+import { enqueueForClasses, newVideoNotice } from '../push/service'
 import { pushInBackground } from '../push/routes'
 import { invalidateRelease } from '../timetable/release'
 import { copyItems, library, libraryPreview } from './service'
@@ -29,6 +29,10 @@ teacherCopyRoutes.post('/copy', async (c) => {
         )
     })
   }
+  if (live.length && input.type === 'video')
+    await pushInBackground(c, async (db) => {
+      for (const x of live) await enqueueForClasses(db, [x.classId], newVideoNotice(x.id, x.title), t)
+    })
   return c.json({ count: created.length, scheduled: created.filter((x) => !x.published).length })
 })
 
