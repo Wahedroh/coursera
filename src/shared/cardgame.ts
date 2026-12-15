@@ -40,7 +40,7 @@ export const cardQuestionSchema = z
 export const TIME_OPTIONS = [0, 10, 20, 30, 45, 60, 90, 120] as const
 /** เผื่อเวลาส่งคำตอบจากมือถือหลังหมดเวลา */
 export const TIME_GRACE_MS = 2000
-/** ครูกดเริ่มเกม → นับถอยหลังก่อนขึ้นข้อแรก (ให้นักเรียนเปิดเกมในเครื่องทัน) */
+/** สร้างเกม = ห้องรอ (นักเรียนอ่านกฎ ติ๊ก ✓) → ครูกด "เริ่มเกม" → นับถอยหลังก่อนขึ้นข้อแรก */
 export const START_COUNTDOWN_MS = 10_000
 
 export const cardQuizInputSchema = z.object({
@@ -66,10 +66,14 @@ export type CardGameState = {
   current: number
   /** เวลาเหลือของข้อปัจจุบัน (ms) · null = ไม่จำกัดเวลา · ไม่นับต่อหลังเฉลย */
   remainingMs: number | null
-  /** นับถอยหลังก่อนเริ่มเกม (ms) · 0 = เริ่มแล้ว */
+  /** ห้องรอ: ครูยังไม่กดเริ่มเกม */
+  lobby: boolean
+  /** นับถอยหลังก่อนเริ่มเกม (ms) · 0 = เริ่มแล้ว (หรือยังอยู่ห้องรอ) */
   startsInMs: number
   revealed: boolean
   ended: boolean
+  /** นักเรียนที่อ่านกฎแล้ว พร้อมเล่นในเครื่องตัวเอง (พร้อมตัวละคร) */
+  ready: { id: string; avatar: Record<string, unknown> | null }[]
   /** เลขที่ = ลำดับในห้อง (เริ่ม 1) */
   roster: { id: string; no: number; zipgradeId: string; name: string }[]
   /** คำตอบของข้อปัจจุบัน */
@@ -81,6 +85,13 @@ export type CardGameState = {
 }
 
 /** เกมที่นักเรียนเข้าร่วมในเครื่องตัวเองได้: เกมที่ยังไม่จบของห้อง ที่เริ่มภายใน 3 ชั่วโมง */
+/** กฎก่อนเล่นในเครื่องตัวเอง — ติ๊กครบทุกข้อจึงเข้าห้องรอได้ */
+export const CARD_RULES = [
+  'อยู่หน้าเกมจนจบ — สลับแอป ปิดหน้า หรือกดออก = จบเกมของฉันทันที ตอบต่อไม่ได้',
+  'ดูโจทย์แล้วแตะคำตอบ เปลี่ยนได้จนกว่าหมดเวลาหรือครูเฉลย',
+  'คิดเอง ตอบเอง ไม่เปิดหาคำตอบ ไม่บอกคำตอบเพื่อน',
+  `เล่นได้ ${CARD_EXP.join} EXP + ตอบถูกข้อละ ${CARD_EXP.correct} EXP`,
+] as const
 export const DEVICE_GAME_WINDOW_MS = 3 * 3600_000
 export const deviceAnswerSchema = z.object({ qIndex: z.number().int().min(0), answer: z.number().int().min(0).max(3) })
 export type StudentActiveGame = { id: string; quizTitle: string } | null
@@ -93,8 +104,14 @@ export type StudentCardGame = {
   /** ระหว่างนับถอยหลังก่อนเริ่มเกม: ยังไม่แสดงโจทย์ (q ว่าง ตัวเลือกว่าง) */
   question: { q: string; image?: string; choices: string[] }
   remainingMs: number | null
-  /** นับถอยหลังก่อนเริ่มเกม (ms) · 0 = เริ่มแล้ว */
+  /** ห้องรอ: ครูยังไม่กดเริ่มเกม */
+  lobby: boolean
+  /** นับถอยหลังก่อนเริ่มเกม (ms) · 0 = เริ่มแล้ว (หรือยังอยู่ห้องรอ) */
   startsInMs: number
+  /** ฉันอ่านกฎและติ๊กยอมรับแล้ว (ต้องพร้อมก่อนจึงตอบได้) */
+  ready: boolean
+  /** จำนวนคนที่พร้อมแล้วในห้อง */
+  readyCount: number
   revealed: boolean
   /** เฉลยของข้อปัจจุบัน (เฉพาะหลังเฉลย) */
   correct: number | null

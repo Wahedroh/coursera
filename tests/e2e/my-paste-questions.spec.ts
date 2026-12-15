@@ -100,7 +100,8 @@ test('เกมการ์ด: สูตร LaTeX → ตัวอย่าง�
 
   await t.getByLabel('ชุดคำถาม').selectOption({ label: 'สูตรพลังงาน (1 ข้อ)' })
   await t.getByLabel('ห้องที่เล่น').selectOption({ label: 'โรงเรียนทดสอบ ชั้น 1' })
-  await t.getByRole('button', { name: 'เริ่มเกม' }).click()
+  await t.getByRole('button', { name: 'เริ่มเกม', exact: true }).click()
+  await t.getByRole('button', { name: 'เริ่มเกม ▶' }).click()
   await t.getByRole('button', { name: 'เริ่มเลย ▶' }).click()
   await expect(t.getByTestId('game-question').locator('.katex')).toBeVisible()
   await expect(t.getByTestId('game-question')).not.toContainText('$')

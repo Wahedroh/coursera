@@ -282,6 +282,43 @@ describe('สอนชดเชย', () => {
     expect((await json(await getJson('/api/teacher/workload?from=2030-01-12&to=2030-01-12', cookie))).days[0].periods).toBe(2)
   })
 
+  it('ยังค้างชดเชยทั้งเทอม: รวมกี่คาบ แยกโรงเรียน → ห้อง → วันที่ปิด · ชดครบ/ไม่ต้องชดไม่แสดง', async () => {
+    const { cookie, a, a2, b } = await setup()
+    const owed = async () => json(await getJson('/api/teacher/makeups/owed', cookie))
+    expect(await owed()).toEqual({ total: 0, schools: [] })
+    const { id: c7 } = await json(await postJson('/api/teacher/closures', { schoolId: a.schoolId, from: '2030-01-07', to: '2030-01-07', reason: 'school-event', note: 'กีฬาสี' }, { cookie }))
+    const { id: c8 } = await json(await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-08', to: '2030-01-08', reason: 'other', note: 'น้ำท่วม' }, { cookie }))
+    await postJson('/api/teacher/closures', { schoolId: b.schoolId, from: '2030-01-14', to: '2030-01-14', reason: 'holiday', note: '' }, { cookie }) // วันหยุด = ไม่ต้องชด
+    // ม.5 ชดครบแล้ว (2 คาบ)
+    await postJson('/api/teacher/makeups', { closureId: c7, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite', forDate: '2030-01-07' }, { cookie })
+
+    const o = await owed()
+    expect(o.total).toBe(4)
+    expect(o.schools).toEqual([
+      {
+        name: 'ดรุณ',
+        owed: 2,
+        classes: [
+          {
+            id: a2,
+            name: 'ดรุณ ชั้น 1',
+            owed: 2,
+            closures: [
+              { id: c7, from: '2030-01-07', to: '2030-01-07', reason: 'school-event', note: 'กีฬาสี', closed: 1, madeUp: 0 },
+              { id: c8, from: '2030-01-08', to: '2030-01-08', reason: 'other', note: 'น้ำท่วม', closed: 1, madeUp: 0 },
+            ],
+          },
+        ],
+      },
+      { name: 'บำรุงอิสลาม', owed: 2, classes: [{ id: b.classId, name: 'บำรุงอิสลาม ชั้น 3', owed: 2, closures: [{ id: c8, from: '2030-01-08', to: '2030-01-08', reason: 'other', note: 'น้ำท่วม', closed: 2, madeUp: 0 }] }] },
+    ])
+    // ชดบางส่วน → ค้างลดลง · ตั้งว่าไม่ต้องชด → หายจากรายการ
+    await postJson('/api/teacher/makeups', { closureId: c8, classIds: [b.classId], date: '2030-01-12', start: '13:00', end: '13:50', mode: 'online', meetUrl: 'https://meet.google.com/abc-defg-hij', forDate: '2030-01-08' }, { cookie })
+    expect((await owed()).schools.find((x: { name: string }) => x.name === 'บำรุงอิสลาม').owed).toBe(1)
+    await putJson(`/api/teacher/closures/${c8}/makeup`, { needed: false }, cookie)
+    expect(await owed()).toMatchObject({ total: 1, schools: [{ name: 'ดรุณ', owed: 1 }] })
+  })
+
   it('คาบชดเชยวันนี้: เตือนก่อนเข้าคาบ', async () => {
     const { cookie, a } = await setup()
     await postJson('/api/teacher/makeups', { closureId: null, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite' }, { cookie })

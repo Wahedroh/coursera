@@ -148,9 +148,18 @@ export type MakeupSummary = {
     reason: ClosureReason
     note: string
     makeupNeeded: boolean
-    classes: { id: string; name: string; closed: number; madeUp: number; online: number }[]
+    classes: { id: string; name: string; schoolName: string; closed: number; madeUp: number; online: number }[]
   }[]
   totals: { closed: number; madeUp: number; online: number; notNeeded: number; owed: number }
+}
+/** คาบที่ยังต้องสอนชดเชย (ทั้งเทอม) แยกโรงเรียน → ห้อง → การปิดที่ยังชดไม่ครบ */
+export type OwedMakeups = {
+  total: number
+  schools: {
+    name: string
+    owed: number
+    classes: { id: string; name: string; owed: number; closures: { id: string; from: string; to: string; reason: ClosureReason; note: string; closed: number; madeUp: number }[] }[]
+  }[]
 }
 export type Appointment = { id: string; date: string; start: string; title: string; mapUrl: string | null; lat: number | null; lng: number | null }
 

@@ -344,6 +344,13 @@
       "when": 1797325701517,
       "tag": "0048_card_game_leaves",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1797335122593,
+      "tag": "0049_card_game_ready",
+      "breakpoints": true
     }
   ]
 }

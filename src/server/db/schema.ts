@@ -445,7 +445,7 @@ export const cardGames = sqliteTable(
     /** สำเนาคำถาม ณ ตอนเริ่มเกม (แก้ชุดคำถามทีหลังไม่กระทบผล) */
     questions: text('questions', { mode: 'json' }).$type<{ q: string; choices: string[]; answer: number; image?: string; seconds?: number }[]>().notNull(),
     current: integer('current').notNull().default(0),
-    /** เวลาที่เริ่มข้อปัจจุบัน (ใช้นับถอยหลังเมื่อข้อนั้นตั้งเวลาไว้) */
+    /** เวลาที่เริ่มข้อปัจจุบัน (ใช้นับถอยหลังเมื่อข้อนั้นตั้งเวลาไว้) · null = ห้องรอ (ครูยังไม่กดเริ่มเกม) */
     questionStartedAt: integer('question_started_at'),
     revealed: integer('revealed', { mode: 'boolean' }).notNull().default(false),
     endedAt: integer('ended_at'),
@@ -490,6 +490,21 @@ export const cardGameLeaves = sqliteTable(
     leftAt: integer('left_at').notNull(),
   },
   (t) => [uniqueIndex('card_game_leaves_unique').on(t.gameId, t.studentId), index('card_game_leaves_student_idx').on(t.studentId)],
+)
+
+/** นักเรียนที่อ่านกฎและติ๊กยอมรับแล้ว (พร้อมเล่นในเครื่องตัวเอง) — ต้องพร้อมก่อนจึงตอบในเครื่องได้ · จอครูโชว์ตัวละครในห้องรอ */
+export const cardGameReady = sqliteTable(
+  'card_game_ready',
+  {
+    gameId: text('game_id')
+      .notNull()
+      .references(() => cardGames.id),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id),
+    readyAt: integer('ready_at').notNull(),
+  },
+  (t) => [uniqueIndex('card_game_ready_unique').on(t.gameId, t.studentId), index('card_game_ready_student_idx').on(t.studentId)],
 )
 
 /** โน้ตของครูต่อนักเรียนรายเทอม (ใช้เป็น "ความเห็นครู" ในใบสรุปผล) */

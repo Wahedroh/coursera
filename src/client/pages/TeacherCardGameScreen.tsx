@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
-import { Countdown, GameControls, GameResults, useCardGame, useCountdown, useStartIn } from '../components/CardGameParts'
+import { avatarOf, Countdown, GameControls, GameResults, useCardGame, useCountdown, useStartIn } from '../components/CardGameParts'
+import { AvatarArt } from '../components/PixelArt'
 import { qrSvg } from '../components/QrCard'
 import { LETTERS, type CardGameResult } from '../../shared/cardgame'
 import { fileUrl } from '../lib/upload'
@@ -27,6 +28,14 @@ export default function TeacherCardGameScreen() {
   // หมดเวลา → เฉลยอัตโนมัติ (ครั้งเดียวต่อข้อ)
   const left = useCountdown(state)
   const startIn = useStartIn(state?.startsInMs, reload)
+  async function begin() {
+    try {
+      await api(`/api/teacher/card-games/${id}/begin`, { body: {} })
+      await reload()
+    } catch (e) {
+      onError(e)
+    }
+  }
   async function startNow() {
     try {
       await api(`/api/teacher/card-games/${id}/goto`, { body: { index: 0 } })
@@ -67,7 +76,7 @@ export default function TeacherCardGameScreen() {
             <Icon n="cards" /> {state.quizTitle} · {state.class.name}
           </h1>
         </div>
-        {!state.ended && (
+        {!state.ended && !state.lobby && (
           <div className="flex items-center gap-4">
             <Countdown left={left} big />
             <span className="text-xl">
@@ -109,6 +118,32 @@ export default function TeacherCardGameScreen() {
         ) : (
           <Loading />
         )
+      ) : state.lobby ? (
+        <section className="flex flex-1 flex-col items-center gap-5 text-center" data-testid="lobby">
+          <p className="text-2xl font-bold opacity-90">ห้องรอ · นักเรียนอ่านกฎ ติ๊ก ✓ แล้วรอครูเริ่มเกม</p>
+          <span className="rounded-full bg-amber-300 px-6 py-2 text-3xl font-extrabold text-amber-950" data-testid="lobby-ready-count">
+            พร้อมแล้ว {state.ready.length} / {state.roster.length} คน
+          </span>
+          <div className="flex w-full flex-wrap items-end justify-center gap-4" data-testid="lobby-players">
+            {state.ready.map((p) => {
+              const r = state.roster.find((x) => x.id === p.id)
+              const name = r?.name.split(' ')[0] ?? ''
+              return (
+                <div key={p.id} className="flex w-24 flex-col items-center gap-1">
+                  <AvatarArt config={avatarOf(p.avatar)} size={5} label={name} />
+                  <span className="w-full truncate rounded-lg bg-white/15 px-1 text-sm font-bold">{name}</span>
+                </div>
+              )
+            })}
+            {state.ready.length === 0 && <p className="text-lg opacity-70">ยังไม่มีใครเข้าห้องรอ</p>}
+          </div>
+          <p className="text-xl">
+            <Icon n="phone" /> มีมือถือ/iPad: เปิดแอป → แตะแบนเนอร์ <Icon n="cards" /> → อ่านกฎ ติ๊ก ✓ · ไม่มี → เตรียมชูการ์ด QR
+          </p>
+          <button type="button" onClick={() => void begin()} className="rounded-2xl bg-white px-8 py-4 text-2xl font-extrabold text-board">
+            เริ่มเกม ▶
+          </button>
+        </section>
       ) : startIn > 0 ? (
         <section className="flex flex-1 flex-col items-center justify-center gap-5 text-center" data-testid="start-countdown">
           <p className="text-2xl font-bold opacity-90">เกมจะเริ่มใน</p>

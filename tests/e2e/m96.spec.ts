@@ -299,6 +299,17 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await expect(t.getByTestId('day-stops')).toContainText('ปิด: กิจกรรมโรงเรียน · กีฬาสี')
   await expect(t.getByTestId('day-summary')).toContainText('0 คาบ · 0 ที่')
   await expect(t.getByTestId('closures')).toContainText('กีฬาสี')
+  // ยังต้องสอนชดเชย: รวมกี่คาบ ที่ไหน · แตะวันที่ปิด → ไปวันนั้น
+  const owed = t.getByTestId('owed-makeups')
+  await expect(owed.getByTestId('owed-total')).toContainText('คาบ')
+  await expect(owed.getByTestId('owed-school-โรงเรียนทดสอบ')).toContainText('กีฬาสี')
+  await t.getByRole('button', { name: 'วันถัดไป' }).click()
+  await owed.getByRole('button', { name: /^ดูวันปิด .*7 ม\.ค\./ }).first().click()
+  await expect(t.getByLabel('วันที่')).toHaveValue('2030-01-07')
+  await t.goto('/teacher')
+  await expect(t.getByTestId('owed-makeup-banner')).toContainText('ยังต้องสอนชดเชย')
+  await t.getByTestId('owed-makeup-banner').click()
+  await t.getByLabel('วันที่').fill('2030-01-07')
   // นัดสอนชดเชยออนไลน์ (Google Meet) วันถัดไป
   await t.getByRole('button', { name: '↺ นัดสอนชดเชย…' }).click()
   await t.getByRole('radio', { name: 'ออนไลน์ (Google Meet)' }).click()

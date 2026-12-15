@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
 import { WEEKDAY_LABEL } from '../../shared/timetable'
-import { CLOSURE_LABEL, CLOSURE_REASONS, NAV_LEAD_OPTIONS, navLeadLabel, slotPeriods, type Appointment, type Closure, type ClosureReason, type DayPlan, type MakeupItem, type SchoolPlace } from '../../shared/workload'
+import { CLOSURE_LABEL, CLOSURE_REASONS, NAV_LEAD_OPTIONS, navLeadLabel, slotPeriods, type Appointment, type Closure, type ClosureReason, type DayPlan, type MakeupItem, type OwedMakeups, type SchoolPlace } from '../../shared/workload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import MadeUpBadge from '../components/MadeUpBadge'
 import TeacherLayout from './TeacherLayout'
@@ -103,6 +103,7 @@ export default function TeacherRoute() {
       </div>
       <ErrorBox message={error} />
       {flash && <p className="rounded-xl bg-board-soft text-board px-3 py-2 text-sm font-semibold">{flash}</p>}
+      <OwedCard refresh={tick} onPick={(d) => { setDate(d); window.scrollTo({ top: 0, behavior: 'smooth' }) }} onError={fail} />
       <div className="grid gap-4 xl:grid-cols-[1fr_420px] items-start">
         <div className="flex flex-col gap-4">
           <Card className="p-4 flex flex-col gap-3">
@@ -302,6 +303,62 @@ type SchoolClasses = { schoolId: string; schoolName: string; classes: { id: stri
 const shortDay = (d: string) => new Intl.DateTimeFormat('th-TH', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(d))
 
 /** คาบสอนชดเชยทั้งหมด (60 วันย้อนหลัง – ล่วงหน้า) + เพิ่มเองได้ทั้งย้อนหลังและล่วงหน้า ไม่ต้องมีวันปิดก่อน */
+const span = (from: string, to: string) => (from === to ? shortDay(from) : `${shortDay(from)} – ${shortDay(to)}`)
+
+/** ยังต้องสอนชดเชยอีกกี่คาบ ที่ไหนบ้าง (ทั้งเทอม) · แตะวันที่ปิด → ไปวันนั้นเพื่อนัดชดเชย */
+function OwedCard({ refresh, onPick, onError }: { refresh: number; onPick: (date: string) => void; onError: (e: unknown) => void }) {
+  const [o, setO] = useState<OwedMakeups | null>(null)
+  useEffect(() => {
+    api<OwedMakeups>('/api/teacher/makeups/owed').then(setO).catch(onError)
+  }, [refresh, onError])
+  if (!o) return null
+  if (!o.total)
+    return (
+      <p className="rounded-xl bg-green-50 border border-green-200 px-3 py-2 text-sm font-semibold text-green-800" data-testid="owed-makeups">
+        ✓ ไม่มีคาบค้างสอนชดเชยในเทอมนี้
+      </p>
+    )
+  return (
+    <Card className="p-4 flex flex-col gap-3 border-amber-300" data-testid="owed-makeups">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <b className="text-lg">↺ ยังต้องสอนชดเชย <span className="text-red-700" data-testid="owed-total">{o.total} คาบ</span></b>
+        <span className="text-sm text-stone-600">{o.schools.map((s) => `${s.name} ${s.owed}`).join(' · ')}</span>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {o.schools.map((s) => (
+          <div key={s.name} className="rounded-xl border-2 border-line bg-white p-3 text-sm" data-testid={`owed-school-${s.name}`}>
+            <b className="flex items-center gap-1">
+              <Icon n="school" /> {s.name} <span className="ml-auto text-red-700">ค้าง {s.owed} คาบ</span>
+            </b>
+            <ul className="mt-1 flex flex-col gap-1.5">
+              {s.classes.map((k) => (
+                <li key={k.id} className="border-t border-stone-100 pt-1.5">
+                  <span className="font-semibold">{k.name}</span> <span className="text-red-700 font-bold">{k.owed} คาบ</span>
+                  <span className="flex flex-wrap gap-1 mt-0.5">
+                    {k.closures.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="rounded-lg bg-rose-50 border border-rose-200 px-2 py-0.5 text-xs text-rose-900"
+                        aria-label={`ดูวันปิด ${span(c.from, c.to)} ${k.name}`}
+                        onClick={() => onPick(c.from)}
+                      >
+                        ปิด {span(c.from, c.to)} · {c.note || CLOSURE_LABEL[c.reason]}
+                        {c.madeUp > 0 ? ` (ชดแล้ว ${c.madeUp}/${c.closed})` : ''}
+                      </button>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-stone-500">นับตั้งแต่เปิดเทอม รวมวันปิดที่ตั้งไว้ล่วงหน้า · ไม่นับวันที่ตั้ง "ไม่ต้องชดเชย" · แตะวันที่ปิดเพื่อไปนัดสอนชดเชย</p>
+    </Card>
+  )
+}
+
 function MakeupCard({ closures, refresh, onChanged, onError }: { closures: Closure[]; refresh: number; onChanged: () => void; onError: (e: unknown) => void }) {
   const [items, setItems] = useState<MakeupItem[] | null>(null)
   const [adding, setAdding] = useState(false)

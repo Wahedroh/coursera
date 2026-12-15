@@ -12,6 +12,7 @@ import {
   type MakeupItem,
   type MakeupMode,
   type MakeupSummary,
+  type OwedMakeups,
   type Closure,
   type ClosureInput,
   type ClosureReason,
@@ -26,6 +27,7 @@ import { announcements, classes, makeupClasses, schoolClosures, schools, setting
 import { slotActiveOn } from '../../shared/timetable'
 import { apiError } from '../http'
 import { createAnnouncements } from '../announcements/service'
+import { currentTerm } from '../terms/service'
 
 const DAY = 86400_000
 /** ตารางสอนหยุดชั่วคราว (ช่วงปิดเทอม) — อ่านตรงจาก settings เพื่อไม่ให้ import วนกับ timetable/service */
@@ -495,14 +497,15 @@ export async function makeupSummary(db: Db, from: string, to: string): Promise<M
   const school = new Map(sch.map((s) => [s.id, s]))
   const out: MakeupSummary['closures'] = []
   for (const c of closures) {
-    const rows = new Map<string, { id: string; name: string; closed: number; madeUp: number; online: number }>()
+    const rows = new Map<string, { id: string; name: string; schoolName: string; closed: number; madeUp: number; online: number }>()
+    const blank = (k: ClassRow) => ({ id: k.id, name: k.name, schoolName: school.get(k.schoolId)?.name ?? '', closed: 0, madeUp: 0, online: 0 })
     for (let d = c.fromDate; d <= c.toDate; d = addDays(d, 1)) {
       const wd = isoWeekday(d)
       for (const sl of slots) {
         if (sl.weekday !== wd || !slotActiveOn(sl, d)) continue
         const k = cls.find((x) => x.id === sl.classId)
         if (!k || (c.schoolId && k.schoolId !== c.schoolId) || school.get(k.schoolId)?.countPeriods === false) continue
-        const row = rows.get(k.id) ?? { id: k.id, name: k.name, closed: 0, madeUp: 0, online: 0 }
+        const row = rows.get(k.id) ?? blank(k)
         row.closed += slotPeriods(sl)
         rows.set(k.id, row)
       }
@@ -510,7 +513,7 @@ export async function makeupSummary(db: Db, from: string, to: string): Promise<M
     for (const m of made.filter((x) => x.closureId === c.id)) {
       const k = cls.find((x) => x.id === m.classId)
       if (!k) continue
-      const row = rows.get(k.id) ?? { id: k.id, name: k.name, closed: 0, madeUp: 0, online: 0 }
+      const row = rows.get(k.id) ?? blank(k)
       row.madeUp += slotPeriods(m)
       if (m.mode === 'online') row.online += slotPeriods(m)
       rows.set(k.id, row)
@@ -538,6 +541,30 @@ export async function makeupSummary(db: Db, from: string, to: string): Promise<M
       owed: all.filter((r) => r.needed).reduce((n, r) => n + Math.max(0, r.closed - r.madeUp), 0),
     },
   }
+}
+
+/** คาบที่ยังต้องสอนชดเชยทั้งเทอม (ตั้งแต่เปิดเทอม รวมวันปิดที่นัดไว้ล่วงหน้า) · ไม่นับการปิดที่ "ไม่ต้องชดเชย" */
+export async function owedMakeups(db: Db): Promise<OwedMakeups> {
+  const term = await currentTerm(db)
+  const sum = await makeupSummary(db, todayBangkok(term.startedAt), '9999-12-31')
+  const bySchool = new Map<string, OwedMakeups['schools'][number]>()
+  for (const c of sum.closures) {
+    if (!c.makeupNeeded) continue
+    for (const r of c.classes) {
+      const owed = r.closed - r.madeUp
+      if (owed <= 0) continue
+      const s = bySchool.get(r.schoolName) ?? { name: r.schoolName, owed: 0, classes: [] }
+      bySchool.set(r.schoolName, s)
+      let k = s.classes.find((x) => x.id === r.id)
+      if (!k) s.classes.push((k = { id: r.id, name: r.name, owed: 0, closures: [] }))
+      k.owed += owed
+      s.owed += owed
+      k.closures.push({ id: c.id, from: c.from, to: c.to, reason: c.reason, note: c.note, closed: r.closed, madeUp: r.madeUp })
+    }
+  }
+  const schoolsOut = [...bySchool.values()].sort((a, b) => a.name.localeCompare(b.name, 'th'))
+  for (const s of schoolsOut) s.classes.sort((a, b) => a.name.localeCompare(b.name, 'th'))
+  return { total: schoolsOut.reduce((n, s) => n + s.owed, 0), schools: schoolsOut }
 }
 
 /** คาบชดเชยของวันนี้ (ใช้กับแจ้งเตือนครู) */

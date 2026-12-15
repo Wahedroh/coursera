@@ -28,13 +28,23 @@ test('เกมการ์ด: นักเรียนสลับแอปร
   for (const d of '1357') await s.getByRole('button', { name: d, exact: true }).click()
   await expect(s.getByRole('heading', { name: /สวัสดี/ })).toBeVisible()
   await s.goto(`/me/card-game/${gameId}`)
-  await expect(s.getByTestId('device-start-countdown')).toBeVisible()
+  // อ่านกฎ: ระหว่างอ่าน สลับแอปได้ ไม่นับ
+  await expect(s.getByTestId('device-rules')).toContainText('สลับแอป')
+  await hideAndReturn(s)
+  for (const i of [1, 2, 3, 4]) await s.getByLabel(`กฎข้อ ${i}`).check()
+  await s.getByRole('button', { name: 'เข้าใจแล้ว พร้อมเล่น ✓' }).click()
+  await expect(s.getByTestId('device-lobby')).toBeVisible()
   await expect(s.getByTestId('device-stay-warning')).toBeVisible()
+  // ห้องรอ สลับแอปได้ ไม่นับ
+  await hideAndReturn(s)
+  await expect(s.getByTestId('device-lobby')).toBeVisible()
+
+  await t.goto(`/teacher/card-games/${gameId}`)
+  await t.getByRole('button', { name: 'เริ่มเกม ▶' }).click()
+  await expect(s.getByTestId('device-start-countdown')).toBeVisible({ timeout: 10_000 })
   // ระหว่างนับถอยหลัง สลับแอปได้ ไม่นับ
   await hideAndReturn(s)
   await expect(s.getByTestId('device-start-countdown')).toBeVisible()
-
-  await t.goto(`/teacher/card-games/${gameId}`)
   await t.getByRole('button', { name: 'เริ่มเลย ▶' }).click()
   await expect(s.getByTestId('device-q-no')).toHaveText('ข้อ 1 / 2')
   await s.getByRole('button', { name: 'ตอบ A 2' }).click()

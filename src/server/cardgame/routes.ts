@@ -5,7 +5,7 @@ import type { AppEnv, SessionInfo } from '../env'
 import { parseBody } from '../http'
 import { cardQuizInputSchema, deviceAnswerSchema, endGameSchema, scanBatchSchema, startGameSchema } from '../../shared/cardgame'
 import { z } from 'zod'
-import { activeGameFor, answerOnDevice, classCards, createQuiz, deleteGame, deleteQuiz, endGame, gameResult, gameState, getQuiz, goTo, leaveGame, listQuizzes, recentGames, recordScans, reveal, startGame, studentGameView, updateQuiz } from './service'
+import { activeGameFor, answerOnDevice, beginGame, classCards, createQuiz, deleteGame, deleteQuiz, endGame, gameResult, gameState, getQuiz, goTo, leaveGame, listQuizzes, markReady, recentGames, recordScans, reveal, startGame, studentGameView, updateQuiz } from './service'
 
 export const teacherCardRoutes = new Hono<AppEnv>()
 teacherCardRoutes.use('*', requireTeacher)
@@ -33,6 +33,10 @@ teacherCardRoutes.post('/card-games/:id/scans', async (c) => {
   const { qIndex, scans } = await parseBody(c, scanBatchSchema)
   return c.json(await recordScans(getDb(c.env), c.req.param('id'), qIndex, scans, now()))
 })
+teacherCardRoutes.post('/card-games/:id/begin', async (c) => {
+  await beginGame(getDb(c.env), c.req.param('id'), now())
+  return c.json({ ok: true })
+})
 teacherCardRoutes.post('/card-games/:id/reveal', async (c) => {
   await reveal(getDb(c.env), c.req.param('id'))
   return c.json({ ok: true })
@@ -56,4 +60,5 @@ studentCardRoutes.put('/:id/answer', async (c) => {
   const { qIndex, answer } = await parseBody(c, deviceAnswerSchema)
   return c.json(await answerOnDevice(getDb(c.env), c.req.param('id'), me(c), qIndex, answer, now()))
 })
+studentCardRoutes.post('/:id/ready', async (c) => c.json(await markReady(getDb(c.env), c.req.param('id'), me(c), now())))
 studentCardRoutes.post('/:id/leave', async (c) => c.json(await leaveGame(getDb(c.env), c.req.param('id'), me(c), now())))

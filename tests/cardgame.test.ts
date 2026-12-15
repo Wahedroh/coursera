@@ -228,7 +228,17 @@ describe('ตอบในเครื่องตัวเอง (iPad/มือ
     expect(await json(await getJson('/api/student/card-games/active', outsider))).toBeNull()
     expect((await getJson(`/api/student/card-games/${id}`, outsider)).status).toBe(404)
 
+    // ยังไม่อ่านกฎ: ไม่เห็นโจทย์ ตอบไม่ได้ → ติ๊กยอมรับแล้วเล่นได้
+    const ready = (c: string) => postJson(`/api/student/card-games/${id}/ready`, {}, { cookie: c })
+    expect(await json(await getJson(`/api/student/card-games/${id}`, fa))).toMatchObject({ ready: false, readyCount: 0, question: { q: '', choices: [] } })
+    const nr = await putJson(`/api/student/card-games/${id}/answer`, { qIndex: 0, answer: 0 }, fa)
+    expect(nr.status).toBe(403)
+    expect((await json(nr)).error.code).toBe('not_ready')
+    expect(await json(await ready(fa))).toEqual({ ready: true })
+    expect((await ready(outsider)).status).toBe(404)
+
     const v = await json(await getJson(`/api/student/card-games/${id}`, fa))
+    expect(v).toMatchObject({ ready: true, readyCount: 1 })
     expect(v).toMatchObject({ current: 0, total: 3, revealed: false, correct: null, mine: null, ended: false, question: { choices: ['คงสภาพ', 'เร่ง', 'ช้าลง', 'วน'] } })
     expect(JSON.stringify(v)).not.toContain('"answer"')
 
@@ -242,7 +252,8 @@ describe('ตอบในเครื่องตัวเอง (iPad/มือ
     const s = await json(await getJson(`/api/teacher/card-games/${id}`, teacher))
     expect(s.answers).toEqual({ [st[0].id]: 0, [st[1].id]: 2 })
     expect(s.devices).toEqual([st[0].id])
-    // ภูมิเปิดเครื่องทีหลัง → คำตอบในเครื่องแทนการ์ด
+    // ภูมิเปิดเครื่องทีหลัง (อ่านกฎก่อน) → คำตอบในเครื่องแทนการ์ด
+    await ready(phum)
     expect((await answer(phum, 0, 0)).status).toBe(200)
     expect((await json(await getJson(`/api/teacher/card-games/${id}`, teacher))).devices.sort()).toEqual([st[0].id, st[1].id].sort())
 
@@ -260,6 +271,7 @@ describe('ตอบในเครื่องตัวเอง (iPad/มือ
     expect(await json(await getJson(`/api/student/card-games/${id}`, fa))).toMatchObject({ ended: true, summary: { correct: 1, answered: 2, exp: 4 } })
     expect(await json(await getJson('/api/student/card-games/active', fa))).toBeNull()
     expect((await answer(fa, 1, 0)).status).toBe(409)
+    expect((await ready(fa)).status).toBe(409) // จบแล้ว
   })
 
   it('รูปโจทย์ข้อปัจจุบัน: นักเรียนในห้องเปิดได้ · ห้องอื่นเปิดไม่ได้ · หมดเวลาแล้วไม่รับ', async () => {
@@ -273,40 +285,72 @@ describe('ตอบในเครื่องตัวเอง (iPad/มือ
     await postJson(`/api/teacher/card-games/${id}/goto`, { index: 0 }, { cookie: teacher }) // เริ่มเลย (ข้ามนับถอยหลัง)
     expect((await getJson(`/api/files/${key}`, fa)).status).toBe(200)
     expect((await getJson(`/api/files/${key}`, outsider)).status).toBe(404)
-    const { answerOnDevice } = await import('../src/server/cardgame/service')
+    const { answerOnDevice, markReady } = await import('../src/server/cardgame/service')
     const me = { studentId: st[0].id, classId }
+    await markReady(db(), id, me, Date.now())
     await expect(answerOnDevice(db(), id, me, 0, 1, Date.now() + 13_000)).rejects.toMatchObject({ status: 409 })
     expect(await answerOnDevice(db(), id, me, 0, 1, Date.now() + 5_000)).toEqual({ ok: true })
   })
 })
 
-describe('นับถอยหลังก่อนเริ่มเกม', () => {
-  it('ครูกดเริ่ม → นับ 10 วินาที: ยังไม่เห็นโจทย์ ยังไม่รับคำตอบ · ครบเวลา/กด "เริ่มเลย" แล้วเล่นได้ · ข้อที่ตั้งเวลาเริ่มนับหลังนับถอยหลัง', async () => {
+describe('ห้องรอ → ครูกดเริ่มเกม → นับถอยหลัง', () => {
+  it('สร้างเกม = ห้องรอ: ไม่นับเวลา ไม่รับคำตอบ · นักเรียนติ๊กกฎแล้วจอครูเห็นตัวละคร · ครูกดเริ่ม → นับ 10 วินาที (กดซ้ำไม่รีเซ็ต) · ครบเวลา/กด "เริ่มเลย" แล้วเล่นได้', async () => {
     const teacher = await loginTeacher()
     const { classId } = await seedClass(db())
     const s = await seedStudent(db(), classId, { zipgradeId: '601' })
-    const sc = await studentCookie(s.id)
+    const s2 = await seedStudent(db(), classId, { zipgradeId: '602' })
+    const [sc, sc2] = [await studentCookie(s.id), await studentCookie(s2.id)]
+    const { studentAvatars } = await import('../src/server/db/schema')
+    await db().insert(studentAvatars).values({ studentId: s.id, nickname: 'นักบิน', config: { gender: 'f', skin: 2 }, updatedAt: 1 })
     const { recordScans, gameState } = await import('../src/server/cardgame/service')
     const { id: quizId } = await json(await postJson('/api/teacher/card-quizzes', { title: 'นับถอยหลัง', questions: [{ q: 'ข้อ 1', choices: ['ก', 'ข'], answer: 0, seconds: 20 }] }, { cookie: teacher }))
     const { id } = await json(await postJson('/api/teacher/card-games', { quizId, classId }, { cookie: teacher }))
+    const ready = (c: string) => postJson(`/api/student/card-games/${id}/ready`, {}, { cookie: c })
+
+    // ห้องรอ
+    const lob = await json(await getJson(`/api/teacher/card-games/${id}`, teacher))
+    expect(lob).toMatchObject({ lobby: true, startsInMs: 0, remainingMs: null, ready: [] })
+    expect(await json(await getJson('/api/student/card-games/active', sc))).toMatchObject({ id })
+    expect(await json(await getJson(`/api/student/card-games/${id}`, sc))).toMatchObject({ lobby: true, ready: false, remainingMs: null, question: { q: '', choices: [] } })
+    await ready(sc)
+    await ready(sc) // ซ้ำได้
+    expect(await json(await getJson(`/api/student/card-games/${id}`, sc))).toMatchObject({ lobby: true, ready: true, readyCount: 1, question: { q: '' } })
+    expect((await putJson(`/api/student/card-games/${id}/answer`, { qIndex: 0, answer: 0 }, sc)).status).toBe(409)
+    expect(await recordScans(db(), id, 0, [{ zipgradeId: '601', answer: 0 }], Date.now() + 60_000)).toMatchObject({ locked: true })
+    const r = (await json(await getJson(`/api/teacher/card-games/${id}`, teacher))).ready
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ id: s.id, avatar: { gender: 'f', skin: 2 } })
+    // ออกจากหน้าในห้องรอไม่นับ
+    expect(await json(await postJson(`/api/student/card-games/${id}/leave`, {}, { cookie: sc }))).toEqual({ left: false })
+
+    // ครูกด "เริ่มเกม" → นับถอยหลัง 10 วินาที
+    expect((await postJson(`/api/teacher/card-games/${id}/begin`, {}, { cookie: teacher })).status).toBe(200)
     const t0 = Date.now()
     const st = await json(await getJson(`/api/teacher/card-games/${id}`, teacher))
+    expect(st.lobby).toBe(false)
     expect(st.startsInMs).toBeGreaterThan(8_000)
     expect(st.startsInMs).toBeLessThanOrEqual(10_000)
     expect(st.remainingMs).toBe(20_000)
+    await new Promise((r) => setTimeout(r, 20))
+    await postJson(`/api/teacher/card-games/${id}/begin`, {}, { cookie: teacher }) // กดซ้ำไม่รีเซ็ต
+    expect((await json(await getJson(`/api/teacher/card-games/${id}`, teacher))).startsInMs).toBeLessThan(st.startsInMs)
     const sv = await json(await getJson(`/api/student/card-games/${id}`, sc))
-    expect(sv).toMatchObject({ startsInMs: expect.any(Number), question: { q: '', choices: [] } })
+    expect(sv).toMatchObject({ lobby: false, startsInMs: expect.any(Number), question: { q: '', choices: [] } })
     expect((await putJson(`/api/student/card-games/${id}/answer`, { qIndex: 0, answer: 0 }, sc)).status).toBe(409)
     expect(await recordScans(db(), id, 0, [{ zipgradeId: '601', answer: 0 }], t0 + 1_000)).toMatchObject({ locked: true })
     // ครบ 10 วินาที → เริ่มเอง: เวลาข้อแรกเต็ม 20 วินาที
     expect((await gameState(db(), id, t0 + 10_500)).startsInMs).toBe(0)
     expect(await recordScans(db(), id, 0, [{ zipgradeId: '601', answer: 1 }], t0 + 11_000)).toMatchObject({ accepted: 1 })
     expect((await gameState(db(), id, t0 + 11_000)).remainingMs).toBeGreaterThan(18_000)
-    // เกมใหม่ → ครูกด "เริ่มเลย"
+    // เกมใหม่ → ครูกด "เริ่มเลย" จากห้องรอได้เลย · คนที่ยังไม่อ่านกฎยังไม่เห็นโจทย์
     const { id: g2 } = await json(await postJson('/api/teacher/card-games', { quizId, classId }, { cookie: teacher }))
     await postJson(`/api/teacher/card-games/${g2}/goto`, { index: 0 }, { cookie: teacher })
-    expect((await json(await getJson(`/api/student/card-games/${g2}`, sc))).question.q).toBe('ข้อ 1')
-    expect((await putJson(`/api/student/card-games/${g2}/answer`, { qIndex: 0, answer: 0 }, sc)).status).toBe(200)
+    expect((await json(await getJson(`/api/student/card-games/${g2}`, sc2))).question.q).toBe('')
+    await postJson(`/api/student/card-games/${g2}/ready`, {}, { cookie: sc2 })
+    expect((await json(await getJson(`/api/student/card-games/${g2}`, sc2))).question.q).toBe('ข้อ 1')
+    expect((await putJson(`/api/student/card-games/${g2}/answer`, { qIndex: 0, answer: 0 }, sc2)).status).toBe(200)
+    // ลบเกม: ลบรายชื่อคนที่พร้อมด้วย
+    expect((await del(`/api/teacher/card-games/${g2}`, teacher)).status).toBe(200)
   })
 })
 
@@ -318,9 +362,16 @@ describe('ออกจากหน้าเกมระหว่างเล่�
     const leave = (c: string) => postJson(`/api/student/card-games/${id}/leave`, {}, { cookie: c })
     const answer = (c: string, qIndex: number, a: number) => putJson(`/api/student/card-games/${id}/answer`, { qIndex, answer: a }, c)
 
-    // ยังนับถอยหลัง: ออกได้ไม่เป็นไร
+    // ห้องรอ: ออกได้ไม่เป็นไร
+    expect(await json(await leave(fa))).toEqual({ left: false })
+    await postJson(`/api/student/card-games/${id}/ready`, {}, { cookie: fa })
+    await postJson(`/api/student/card-games/${id}/ready`, {}, { cookie: phum })
+    await postJson(`/api/teacher/card-games/${id}/begin`, {}, { cookie: teacher })
+    // นับถอยหลัง: ออกได้ไม่เป็นไร
     expect(await json(await leave(fa))).toEqual({ left: false })
     await postJson(`/api/teacher/card-games/${id}/goto`, { index: 0 }, { cookie: teacher }) // เริ่มเลย
+    // ยังไม่อ่านกฎ (ยังไม่ได้เล่น): ออกไม่นับ
+    expect(await json(await postJson(`/api/student/card-games/${id}/leave`, {}, { cookie: await studentCookie(st[2].id) }))).toEqual({ left: false })
     expect((await json(await getJson(`/api/student/card-games/${id}`, fa))).left).toBe(false)
     expect((await answer(fa, 0, 0)).status).toBe(200)
 

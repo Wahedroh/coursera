@@ -35,7 +35,7 @@ export default function CardGameBanner() {
     >
       <b className="text-lg"><Icon n="cards" /> ครูเริ่มเกมแล้ว!</b>
       <span className="block text-sm opacity-90">
-        {game.quizTitle} · แตะเพื่อตอบในเครื่องนี้ (ไม่ต้องชูการ์ด)
+        {game.quizTitle} · แตะเพื่ออ่านกฎ แล้วเล่นในเครื่องนี้ (ไม่ต้องชูการ์ด)
       </span>
     </Link>
   )

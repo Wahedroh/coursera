@@ -153,7 +153,7 @@ export function GameControls({
   )
 }
 
-const avatarOf = (v: unknown) => {
+export const avatarOf = (v: unknown) => {
   const r = avatarConfigSchema.safeParse(v)
   return r.success ? r.data : DEFAULT_AVATAR
 }
