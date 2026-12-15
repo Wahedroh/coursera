@@ -31,7 +31,7 @@ test('เกมการ์ด: นักเรียนสลับแอปร
   // อ่านกฎ: ระหว่างอ่าน สลับแอปได้ ไม่นับ
   await expect(s.getByTestId('device-rules')).toContainText('สลับแอป')
   await hideAndReturn(s)
-  for (const i of [1, 2, 3, 4]) await s.getByLabel(`กฎข้อ ${i}`).check()
+  for (const i of [1, 2, 3, 4, 5]) await s.getByLabel(`กฎข้อ ${i}`).check()
   await s.getByRole('button', { name: 'เข้าใจแล้ว พร้อมเล่น ✓' }).click()
   await expect(s.getByTestId('device-lobby')).toBeVisible()
   await expect(s.getByTestId('device-stay-warning')).toBeVisible()
