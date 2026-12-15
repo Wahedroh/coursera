@@ -2,7 +2,7 @@ import { and, desc, eq, gt, isNull, like, sql } from 'drizzle-orm'
 import { todayBangkok } from '../../shared/attendance'
 import { CARD_EXP, DEVICE_GAME_WINDOW_MS, START_COUNTDOWN_MS, TIME_GRACE_MS, type CardGameResult, type CardGameState, type CardQuizInput, type CardQuizSummary, type StudentActiveGame, type StudentCardGame } from '../../shared/cardgame'
 import { newId, type Db } from '../db/client'
-import { attendanceDays, cardAnswers, cardGameLeaves, cardGames, cardQuizzes, classes, pointEvents, scoreItems, scores, studentAvatars, students } from '../db/schema'
+import { attendanceDays, cardAnswers, cardGameLeaves, cardGameReady, cardGames, cardQuizzes, classes, pointEvents, scoreItems, scores, studentAvatars, students } from '../db/schema'
 import { apiError } from '../http'
 import { openDay, setStatuses } from '../attendance/service'
 
@@ -58,9 +58,22 @@ export async function startGame(db: Db, quizId: string, classId: string, t: numb
   const [cls] = await db.select({ id: classes.id }).from(classes).where(eq(classes.id, classId))
   if (!cls) throw apiError('class_not_found', 'ไม่พบห้องเรียนนี้', 404)
   const id = newId()
-  // ข้อแรกเริ่มหลังนับถอยหลัง (ครูกด "เริ่มเลย" ข้ามได้)
-  await db.insert(cardGames).values({ id, quizId, classId, questions: quiz.questions, questionStartedAt: t + START_COUNTDOWN_MS, createdAt: t })
+  // เริ่มที่ห้องรอ (questionStartedAt = null) · ครูกด "เริ่มเกม" → นับถอยหลัง (กด "เริ่มเลย" ข้ามได้)
+  await db.insert(cardGames).values({ id, quizId, classId, questions: quiz.questions, questionStartedAt: null, createdAt: t })
   return id
+}
+
+/** ห้องรอ: ครูยังไม่กดเริ่มเกม */
+const inLobby = (g: { endedAt: number | null; questionStartedAt: number | null }) => g.endedAt === null && g.questionStartedAt === null
+
+/** ครูกด "เริ่มเกม" จากห้องรอ → นับถอยหลังก่อนขึ้นข้อแรก (กดซ้ำไม่รีเซ็ตเวลา) */
+export async function beginGame(db: Db, id: string, t: number): Promise<void> {
+  const g = await getGame(db, id)
+  if (g.endedAt !== null) throw apiError('game_ended', 'เกมจบแล้ว', 409)
+  await db
+    .update(cardGames)
+    .set({ questionStartedAt: t + START_COUNTDOWN_MS })
+    .where(and(eq(cardGames.id, id), isNull(cardGames.questionStartedAt)))
 }
 
 /** ยังนับถอยหลังก่อนเริ่มเกมอยู่ (ms ที่เหลือ · 0 = เริ่มแล้ว) */
@@ -77,6 +90,9 @@ function remainingMs(g: { questions: { seconds?: number }[]; current: number; qu
 }
 
 /** นักเรียนที่ออกจากหน้าเกมระหว่างเล่น */
+async function readyIds(db: Db, gameId: string): Promise<string[]> {
+  return (await db.select({ id: cardGameReady.studentId }).from(cardGameReady).where(eq(cardGameReady.gameId, gameId)).orderBy(cardGameReady.readyAt)).map((r) => r.id)
+}
 async function leftIds(db: Db, gameId: string): Promise<Set<string>> {
   return new Set((await db.select({ id: cardGameLeaves.studentId }).from(cardGameLeaves).where(eq(cardGameLeaves.gameId, gameId))).map((r) => r.id))
 }
@@ -85,6 +101,16 @@ async function getGame(db: Db, id: string) {
   const [g] = await db.select().from(cardGames).where(eq(cardGames.id, id))
   if (!g) throw gameNotFound()
   return g
+}
+
+async function readyWithAvatars(db: Db, gameId: string): Promise<CardGameState['ready']> {
+  const rows = await db
+    .select({ id: cardGameReady.studentId, avatar: studentAvatars.config })
+    .from(cardGameReady)
+    .leftJoin(studentAvatars, eq(studentAvatars.studentId, cardGameReady.studentId))
+    .where(eq(cardGameReady.gameId, gameId))
+    .orderBy(cardGameReady.readyAt)
+  return rows.map((r) => ({ id: r.id, avatar: (r.avatar as Record<string, unknown> | null) ?? null }))
 }
 
 export async function gameState(db: Db, id: string, t = Date.now()): Promise<CardGameState> {
@@ -101,10 +127,12 @@ export async function gameState(db: Db, id: string, t = Date.now()): Promise<Car
     class: cls,
     questions: g.questions,
     current: g.current,
-    remainingMs: remainingMs(g, t),
+    remainingMs: inLobby(g) ? null : remainingMs(g, t),
+    lobby: inLobby(g),
     startsInMs: startsInMs(g, t),
     revealed: g.revealed,
     ended: g.endedAt !== null,
+    ready: await readyWithAvatars(db, id),
     roster: (await roster(db, g.classId)).map(({ id, no, zipgradeId, name }) => ({ id, no, zipgradeId, name })),
     answers: Object.fromEntries(ans.map((a) => [a.studentId, a.answer])),
     devices: ans.filter((a) => a.via === 'device').map((a) => a.studentId),
@@ -115,6 +143,8 @@ export async function gameState(db: Db, id: string, t = Date.now()): Promise<Car
 /** ยังรับคำตอบของข้อปัจจุบันไหม: ยังไม่เฉลย ยังไม่จบ และยังไม่หมดเวลา (เผื่อเวลาส่ง 2 วินาที) */
 function accepting(g: { endedAt: number | null; revealed: boolean; questions: { seconds?: number }[]; current: number; questionStartedAt: number | null }, t: number): boolean {
   if (g.endedAt !== null || g.revealed) return false
+  // ห้องรอ: ครูยังไม่กดเริ่มเกม
+  if (g.questionStartedAt === null) return false
   // ยังนับถอยหลังก่อนเริ่มเกม: ยังไม่รับ
   if (g.questionStartedAt !== null && t < g.questionStartedAt) return false
   const sec = g.questions[g.current]?.seconds ?? 0
@@ -177,15 +207,20 @@ export async function studentGameView(db: Db, id: string, me: { studentId: strin
   const wait = startsInMs(g, t)
   const correct = mine.filter((a) => g.questions[a.qIndex]?.answer === a.answer).length
   const [gone] = await db.select({ q: cardGameLeaves.qIndex }).from(cardGameLeaves).where(and(eq(cardGameLeaves.gameId, id), eq(cardGameLeaves.studentId, me.studentId)))
+  const ready = await readyIds(db, id)
+  const lobby = inLobby(g)
   return {
     id,
     quizTitle: quiz?.title ?? '',
     total: g.questions.length,
     current: g.current,
-    // ยังไม่เริ่ม / ออกจากเกมแล้ว: ไม่ส่งโจทย์
-    question: wait || gone ? { q: '', choices: [] } : { q: q.q, ...(q.image ? { image: q.image } : {}), choices: q.choices },
-    remainingMs: ended || g.revealed ? null : remainingMs(g, t),
+    // ห้องรอ / ยังไม่เริ่ม / ยังไม่อ่านกฎ / ออกจากเกมแล้ว: ไม่ส่งโจทย์
+    question: lobby || wait || gone || (!ended && !ready.includes(me.studentId)) ? { q: '', choices: [] } : { q: q.q, ...(q.image ? { image: q.image } : {}), choices: q.choices },
+    remainingMs: ended || g.revealed || lobby ? null : remainingMs(g, t),
+    lobby,
     startsInMs: wait,
+    ready: ready.includes(me.studentId),
+    readyCount: ready.length,
     revealed: g.revealed || ended,
     correct: g.revealed || ended ? q.answer : null,
     mine: mine.find((a) => a.qIndex === g.current)?.answer ?? null,
@@ -203,6 +238,8 @@ export async function answerOnDevice(db: Db, id: string, me: { studentId: string
   if (answer >= g.questions[g.current].choices.length) throw apiError('invalid_answer', 'ไม่มีตัวเลือกนี้', 400)
   const [gone] = await db.select({ q: cardGameLeaves.qIndex }).from(cardGameLeaves).where(and(eq(cardGameLeaves.gameId, id), eq(cardGameLeaves.studentId, me.studentId)))
   if (gone) throw apiError('left_game', 'ออกจากหน้าเกมระหว่างเล่นแล้ว — รอเพื่อนเล่นจบเกมนะ', 403)
+  const [ok] = await db.select({ at: cardGameReady.readyAt }).from(cardGameReady).where(and(eq(cardGameReady.gameId, id), eq(cardGameReady.studentId, me.studentId)))
+  if (!ok) throw apiError('not_ready', 'อ่านกฎและติ๊กยอมรับก่อนเล่น', 403)
   const [s] = await db.select({ active: students.active }).from(students).where(eq(students.id, me.studentId))
   if (!s?.active) throw apiError('not_in_class', 'ไม่พบชื่อในห้องนี้', 403)
   await db
@@ -212,12 +249,25 @@ export async function answerOnDevice(db: Db, id: string, me: { studentId: string
   return { ok: true }
 }
 
+/** นักเรียนอ่านกฎและติ๊กยอมรับครบ → พร้อมเล่น (เข้าห้องรอ หรือเข้าเล่นต่อถ้าเกมเริ่มแล้ว) */
+export async function markReady(db: Db, id: string, me: { studentId: string; classId: string }, t: number): Promise<{ ready: boolean }> {
+  const g = await gameOfClass(db, id, me.classId)
+  if (g.endedAt !== null) throw apiError('game_ended', 'เกมจบแล้ว', 409)
+  const [s] = await db.select({ active: students.active }).from(students).where(eq(students.id, me.studentId))
+  if (!s?.active) throw apiError('not_in_class', 'ไม่พบชื่อในห้องนี้', 403)
+  await db.insert(cardGameReady).values({ gameId: id, studentId: me.studentId, readyAt: t }).onConflictDoNothing()
+  return { ready: true }
+}
+
 /** นักเรียนออกจากหน้าเกม (สลับแอป/ปิดหน้า/กดออก) · นับเฉพาะตอนเกมกำลังเล่น (เริ่มแล้ว ยังไม่จบ) → จบเกมของคนนั้น */
 export async function leaveGame(db: Db, id: string, me: { studentId: string; classId: string }, t: number): Promise<{ left: boolean }> {
   const g = await gameOfClass(db, id, me.classId)
   const [already] = await db.select({ q: cardGameLeaves.qIndex }).from(cardGameLeaves).where(and(eq(cardGameLeaves.gameId, id), eq(cardGameLeaves.studentId, me.studentId)))
   if (already) return { left: true }
-  if (g.endedAt !== null || startsInMs(g, t) > 0) return { left: false }
+  if (g.endedAt !== null || inLobby(g) || startsInMs(g, t) > 0) return { left: false }
+  // ยังไม่อ่านกฎ (ยังไม่ได้เล่น): ไม่นับว่าออก
+  const [ok] = await db.select({ at: cardGameReady.readyAt }).from(cardGameReady).where(and(eq(cardGameReady.gameId, id), eq(cardGameReady.studentId, me.studentId)))
+  if (!ok) return { left: false }
   await db.insert(cardGameLeaves).values({ gameId: id, studentId: me.studentId, qIndex: g.current, leftAt: t }).onConflictDoNothing()
   return { left: true }
 }
@@ -313,6 +363,6 @@ export async function deleteGame(db: Db, id: string): Promise<{ removedExp: numb
   const g = await getGame(db, id)
   const ev = await db.delete(pointEvents).where(and(eq(pointEvents.source, 'live'), like(pointEvents.refId, `card:${id}:%`))).returning({ id: pointEvents.id })
   if (g.scoreItemId) await db.batch([db.delete(scores).where(eq(scores.itemId, g.scoreItemId)), db.delete(scoreItems).where(eq(scoreItems.id, g.scoreItemId))])
-  await db.batch([db.delete(cardAnswers).where(eq(cardAnswers.gameId, id)), db.delete(cardGameLeaves).where(eq(cardGameLeaves.gameId, id)), db.delete(cardGames).where(eq(cardGames.id, id))])
+  await db.batch([db.delete(cardAnswers).where(eq(cardAnswers.gameId, id)), db.delete(cardGameLeaves).where(eq(cardGameLeaves.gameId, id)), db.delete(cardGameReady).where(eq(cardGameReady.gameId, id)), db.delete(cardGames).where(eq(cardGames.id, id))])
   return { removedExp: ev.length, removedScoreItem: !!g.scoreItemId }
 }

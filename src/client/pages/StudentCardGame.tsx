@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiClientError } from '../api'
-import { LETTERS, type StudentCardGame as Game } from '../../shared/cardgame'
+import { CARD_RULES, LETTERS, type StudentCardGame as Game } from '../../shared/cardgame'
+import type { AvatarConfig } from '../../shared/avatar'
+import { AvatarArt } from '../components/PixelArt'
 import { fileUrl } from '../lib/upload'
 import { ErrorBox, Loading } from '../ui'
 import Icon from '../components/Icon'
-import { useStartIn } from '../components/CardGameParts'
+import { avatarOf, useStartIn } from '../components/CardGameParts'
 import MathText from '../components/MathText'
 
 const COLORS = ['bg-red-500', 'bg-blue-500', 'bg-amber-500', 'bg-green-600']
 
 /** นักเรียนตอบเกมการ์ดในเครื่องตัวเอง: ข้อเปลี่ยนตามจอครู · เปลี่ยนคำตอบได้จนกว่าหมดเวลา/เฉลย · เห็นเฉลยหลังครูกด
+ *  ก่อนเล่น: อ่านกฎ ติ๊ก ✓ ครบทุกข้อ → ห้องรอ (ตัวละครของฉัน) จนครูกดเริ่มเกม
  *  ออกจากหน้าเกมระหว่างเล่น (สลับแอป/ปิดหน้า/ย้อนกลับ/กดออก) = จบเกมของคนนั้น ตอบต่อไม่ได้ — กันออกไปหาคำตอบ */
 export default function StudentCardGame() {
   const { id = '' } = useParams()
@@ -22,6 +25,9 @@ export default function StudentCardGame() {
   const key = useRef('')
   const leaving = useRef(false)
   const [confirmExit, setConfirmExit] = useState(false)
+  const [checked, setChecked] = useState<boolean[]>(() => CARD_RULES.map(() => false))
+  const [readying, setReadying] = useState(false)
+  const [me, setMe] = useState<{ nickname: string; config: AvatarConfig } | null>(null)
   const navigate = useNavigate()
 
   const load = useCallback(
@@ -51,8 +57,27 @@ export default function StudentCardGame() {
     }
   }, [load])
   const startIn = useStartIn(g?.startsInMs, load)
-  /** เกมกำลังเล่นอยู่ (นับถอยหลังจบแล้ว ยังไม่จบเกม ยังไม่ออก) — ช่วงที่ออกจากหน้าแล้วนับว่าจบเกม */
-  const inPlay = !!g && !g.ended && !g.left && startIn === 0
+  /** เกมกำลังเล่นอยู่ (อ่านกฎแล้ว ครูเริ่มแล้ว นับถอยหลังจบแล้ว ยังไม่จบเกม ยังไม่ออก) — ช่วงที่ออกจากหน้าแล้วนับว่าจบเกม */
+  const inPlay = !!g && !g.ended && !g.left && g.ready && !g.lobby && startIn === 0
+  const isReady = !!g?.ready && !g.ended
+  // ตัวละครของฉัน (โชว์ในห้องรอ)
+  useEffect(() => {
+    if (!isReady || me) return
+    api<{ nickname: string; config: unknown }>('/api/student/avatar')
+      .then((a) => setMe({ nickname: a.nickname, config: avatarOf(a.config) }))
+      .catch(() => {})
+  }, [isReady, me])
+  async function acceptRules() {
+    setReadying(true)
+    try {
+      await api(`/api/student/card-games/${id}/ready`, { body: {} })
+      await load()
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e.message : 'ส่งไม่สำเร็จ ลองกดอีกครั้ง')
+    } finally {
+      setReadying(false)
+    }
+  }
 
   const leave = useCallback(() => {
     if (leaving.current) return
@@ -133,7 +158,7 @@ export default function StudentCardGame() {
           )}
           <p className="text-xs opacity-85 truncate"><Icon n="cards" /> {g.quizTitle}</p>
           <b className="text-lg" data-testid="device-q-no">
-            {g.ended ? 'จบเกมแล้ว' : `ข้อ ${g.current + 1} / ${g.total}`}
+            {g.ended ? 'จบเกมแล้ว' : !g.ready ? 'กฎก่อนเล่น' : g.lobby ? 'ห้องรอ' : `ข้อ ${g.current + 1} / ${g.total}`}
           </b>
         </div>
         <button type="button" onClick={() => void load()} aria-label="รีเฟรชเกม" className="rounded-full bg-white/15 w-10 h-10 text-xl font-bold active:bg-white/30">
@@ -143,7 +168,7 @@ export default function StudentCardGame() {
       </header>
       <section className="p-4 flex flex-col gap-3 flex-1">
         <ErrorBox message={error} />
-        {!g.ended && !g.left && (
+        {!g.ended && !g.left && g.ready && (
           <p className="rounded-xl bg-amber-100 border border-amber-300 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="device-stay-warning">
             <Icon n="warning" /> อยู่หน้านี้จนจบเกม — สลับแอป ปิดหน้า หรือกดออก = จบเกมของคุณทันที ตอบต่อไม่ได้
           </p>
@@ -168,6 +193,34 @@ export default function StudentCardGame() {
             <b className="text-xl">คุณออกจากหน้าเกมระหว่างเล่น</b>
             <p className="text-stone-600">จบเกมของคุณแล้ว ตอบต่อไม่ได้ — รอเพื่อนเล่นให้จบเกมนะ</p>
             <p className="text-sm text-stone-500">ข้อที่ตอบไว้ก่อนออกยังนับคะแนน · ครูจบเกมแล้วสรุปผลจะขึ้นที่นี่</p>
+          </div>
+        ) : !g.ended && !g.ready ? (
+          <div className="rounded-3xl bg-white border-2 border-line p-5 flex flex-col gap-3" data-testid="device-rules">
+            <b className="text-xl text-center">
+              <Icon n="cards" /> กฎก่อนเล่น
+            </b>
+            <p className="text-sm text-stone-600 text-center">อ่านแล้วติ๊ก ✓ ให้ครบทุกข้อ</p>
+            {CARD_RULES.map((r, i) => (
+              <label key={i} className={`flex items-start gap-3 rounded-2xl border-2 p-3 font-semibold ${checked[i] ? 'border-green-500 bg-green-50' : 'border-line'}`}>
+                <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-green-600" checked={checked[i]} onChange={(e) => setChecked((c) => c.map((x, k) => (k === i ? e.target.checked : x)))} aria-label={`กฎข้อ ${i + 1}`} />
+                <span>
+                  {i + 1}. {r}
+                </span>
+              </label>
+            ))}
+            <button type="button" disabled={!checked.every(Boolean) || readying} onClick={() => void acceptRules()} className="rounded-2xl bg-board py-3 text-lg font-extrabold text-white disabled:opacity-40">
+              {readying ? 'กำลังส่ง…' : 'เข้าใจแล้ว พร้อมเล่น ✓'}
+            </button>
+          </div>
+        ) : g.lobby ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-3xl bg-board p-6 text-center text-white" data-testid="device-lobby">
+            <p className="text-lg font-bold opacity-90">พร้อมแล้ว! รอครูเริ่มเกม…</p>
+            <div className="flex h-48 items-end justify-center animate-bounce [animation-duration:2s]">{me ? <AvatarArt config={me.config} size={9} label="ตัวละครของฉัน" /> : <span className="text-6xl"><Icon n="cards" /></span>}</div>
+            {me?.nickname && <b className="text-amber-200">“{me.nickname}”</b>}
+            <span className="rounded-full bg-white/15 px-4 py-1 text-sm font-bold" data-testid="device-ready-count">
+              พร้อมแล้ว {g.readyCount} คน
+            </span>
+            <p className="text-sm opacity-80">อย่าเพิ่งออกจากหน้านี้ · ครูกดเริ่มแล้วจะนับถอยหลัง</p>
           </div>
         ) : startIn > 0 && !g.ended ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="device-start-countdown">
