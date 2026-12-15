@@ -335,3 +335,30 @@ it('ครูแก้สอบย้อนหลังที่อนุมั�
   expect((await sweepMakeups(db(), day + 9 * 86400_000)).expired).toBe(1)
   void s
 })
+
+it('ครูกรอกคะแนนในตารางคะแนนเองหลังนักเรียนขอสอบย้อนหลัง → คำขอปิดเป็น "ให้คะแนนแล้ว" ไม่ค้างในหน้าอนุมัติ/กำลังสอบ · ขาดสอบ/ได้ 0 เพราะหมดสิทธิ์ไม่นับ', async () => {
+  const { teacher, sc, s, other, oc, itemId } = await setup()
+  // คนที่ 1: อนุมัติแล้ว (ออนไซต์) → ครูใส่คะแนนในตาราง
+  const { id: a } = await json(await postJson('/api/student/makeups', { scoreItemId: itemId, reason: 'ป่วย' }, { cookie: sc }))
+  await putJson(`/api/teacher/makeup-exams/${a}/approve`, { mode: 'paper', ...window(), capPct: 100, examSetId: null }, teacher)
+  // คนที่ 2: ยังรออนุมัติ → ยังขาดสอบอยู่ ไม่ปิด
+  await putJson(`/api/teacher/score-items/${itemId}/scores/${other.id}`, { score: null, absent: true, note: '' }, teacher)
+  const { id: b } = await json(await postJson('/api/student/makeups', { scoreItemId: itemId, reason: 'ไปแข่ง' }, { cookie: oc }))
+  let m = await json(await getJson('/api/teacher/makeup-exams', teacher))
+  expect(m.active.map((r: { id: string }) => r.id)).toEqual([a])
+  expect(m.pending.map((r: { id: string }) => r.id)).toEqual([b])
+
+  await putJson(`/api/teacher/score-items/${itemId}/scores/${s.id}`, { score: 17, absent: false, note: '' }, teacher)
+  m = await json(await getJson('/api/teacher/makeup-exams', teacher))
+  expect(m.active).toEqual([])
+  expect(m.pending.map((r: { id: string }) => r.id)).toEqual([b])
+  expect(m.recent.find((r: { id: string }) => r.id === a)).toMatchObject({ status: 'graded', finalScore: 17 })
+  expect((await json(await getJson('/api/teacher/makeup-exams/count', teacher))).pending).toBe(1)
+
+  // คนที่ 2 ได้คะแนนในตาราง → ปิดด้วย · ป้ายนับลดลง
+  await putJson(`/api/teacher/score-items/${itemId}/scores/${other.id}`, { score: 9, absent: false, note: '' }, teacher)
+  expect((await json(await getJson('/api/teacher/makeup-exams/count', teacher))).pending).toBe(0)
+  m = await json(await getJson('/api/teacher/makeup-exams', teacher))
+  expect(m.pending).toEqual([])
+  expect(m.recent.find((r: { id: string }) => r.id === b)).toMatchObject({ status: 'graded', finalScore: 9 })
+})
