@@ -90,9 +90,11 @@ export async function updateVideo(db: Db, id: string, input: VideoInput): Promis
   await db.update(videos).set(toRow(input)).where(eq(videos.id, id))
 }
 
-export async function setVideoPublished(db: Db, id: string, published: boolean): Promise<void> {
-  await getVideo(db, id)
+/** คืนสถานะก่อนแก้ (ไว้ตัดสินว่าต้องแจ้งนักเรียนไหม) */
+export async function setVideoPublished(db: Db, id: string, published: boolean) {
+  const v = await getVideo(db, id)
   await db.update(videos).set({ published, publishAt: null }).where(eq(videos.id, id))
+  return v
 }
 
 export async function deleteVideo(db: Db, id: string): Promise<void> {
