@@ -12,6 +12,7 @@ import {
   deleteMakeup,
   listMakeups,
   makeupSummary,
+  owedMakeups,
   setMakeupNeeded,
   createClosure,
   dayPlan,
@@ -84,6 +85,7 @@ teacherWorkloadRoutes.delete('/appointments/:id', async (c) => {
   return c.json({ ok: true })
 })
 
+teacherWorkloadRoutes.get('/makeups/owed', async (c) => c.json(await owedMakeups(getDb(c.env))))
 teacherWorkloadRoutes.get('/workload/makeup', async (c) => {
   const today = todayBangkok(now())
   return c.json(await makeupSummary(getDb(c.env), date(c.req.query('from'), `${today.slice(0, 7)}-01`), date(c.req.query('to'), today)))

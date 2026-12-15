@@ -11,6 +11,7 @@ import TeacherInsightRows from '../components/TeacherInsightRows'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
+import type { OwedMakeups } from '../../shared/workload'
 
 type School = {
   schoolId: string
@@ -87,6 +88,7 @@ function TeacherHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
           </Card>
         </Link>
       )}
+      {classCount > 0 && <OwedMakeupBanner />}
       {classCount > 0 && <NowCard classes={schools!.flatMap((s) => s.classes)} />}
       {classCount > 0 && <TeacherWeek />}
       {classCount > 0 && <TeacherInsightRows />}
@@ -124,5 +126,21 @@ function TeacherHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
       </div>
       {classCount > 0 && <TermCard />}
     </TeacherLayout>
+  )
+}
+
+/** แถบเตือนคาบค้างสอนชดเชย (ทั้งเทอม) → หน้าเส้นทาง & ปิดโรงเรียน */
+function OwedMakeupBanner() {
+  const [o, setO] = useState<OwedMakeups | null>(null)
+  useEffect(() => {
+    api<OwedMakeups>('/api/teacher/makeups/owed').then(setO).catch(() => {})
+  }, [])
+  if (!o?.total) return null
+  return (
+    <Link to="/teacher/route" className="block" data-testid="owed-makeup-banner">
+      <Card className="p-3 bg-amber-50 border-amber-200 text-sm">
+        ↺ <b>ยังต้องสอนชดเชย {o.total} คาบ</b> · {o.schools.map((s) => `${s.name} ${s.owed}`).join(' · ')} · แตะเพื่อดูและนัดชดเชย
+      </Card>
+    </Link>
   )
 }
