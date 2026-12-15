@@ -75,3 +75,36 @@ test('เกมการ์ด QR: สร้างชุดคำถาม → �
   // เพิ่มแล้วกล่องปิด เหลือปุ่มไว้วางเพิ่ม
   await expect(t.getByRole('button', { name: /วางข้อความ/ })).toBeVisible()
 })
+
+test('เกมการ์ด: สูตร LaTeX → ตัวอย่างตอนวาง · ตัวอย่างในตัวแก้ · จอหน้าห้องแสดงเป็นสูตร', async ({ page: t }) => {
+  await t.goto('/teacher/login')
+  await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
+  await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
+  await expect(t.getByRole('heading', { name: /สวัสดีครับครู/ })).toBeVisible()
+  await t.goto('/teacher/card-game')
+  await t.getByRole('button', { name: '+ สร้างชุดคำถาม' }).click()
+  await t.getByLabel('ชื่อชุด').fill('สูตรพลังงาน')
+  await t.getByLabel('ข้อความข้อสอบ').fill('1. พลังงานจลน์ $E_k$ เท่ากับข้อใด\nA. $mv$\nB. $\\frac{1}{2}mv^2$ *\nC. $mgh$\nD. ราคา $5')
+  const box = t.getByTestId('paste-questions')
+  await expect(box.locator('.katex').first()).toBeVisible()
+  // ราคาเงินไม่ถูกตีเป็นสูตร
+  await expect(box.getByLabel('ตัวอย่างข้อ 1 เฉลย D')).toHaveText('D. ราคา $5')
+  await box.getByRole('button', { name: 'เพิ่ม 1 ข้อ' }).click()
+
+  await expect(t.getByLabel('ข้อ 1 ตัวเลือก B')).toHaveValue('$\\frac{1}{2}mv^2$')
+  const preview = t.getByTestId('math-preview')
+  await expect(preview.locator('.katex .mfrac')).toBeVisible()
+  await t.getByLabel('ข้อ 1 ตัวเลือก C').fill('$mg h$')
+  await expect(preview).toContainText('mgh')
+  await t.getByRole('button', { name: 'บันทึกชุดคำถาม' }).click()
+
+  await t.getByLabel('ชุดคำถาม').selectOption({ label: 'สูตรพลังงาน (1 ข้อ)' })
+  await t.getByLabel('ห้องที่เล่น').selectOption({ label: 'โรงเรียนทดสอบ ชั้น 1' })
+  await t.getByRole('button', { name: 'เริ่มเกม' }).click()
+  await t.getByRole('button', { name: 'เริ่มเลย ▶' }).click()
+  await expect(t.getByTestId('game-question').locator('.katex')).toBeVisible()
+  await expect(t.getByTestId('game-question')).not.toContainText('$')
+  await expect(t.locator('.katex .mfrac')).toBeVisible()
+  await t.getByRole('button', { name: 'จบเกม' }).click()
+  await t.getByRole('dialog', { name: 'จบเกม' }).getByRole('button', { name: 'จบเกม' }).click()
+})

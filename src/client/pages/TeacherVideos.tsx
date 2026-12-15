@@ -11,6 +11,7 @@ import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
+import MathText from '../components/MathText'
 
 type School = { schoolId: string; schoolName: string; classes: { id: string; name: string; grade: number | null }[] }
 const input = 'w-full border-2 border-line rounded-xl px-3 py-2 bg-white'
@@ -227,7 +228,7 @@ function ViewerList({ videoId }: { videoId: string }) {
               return (
                 <li key={i} className="flex flex-wrap items-center gap-2">
                   <span className="w-48 truncate" title={q.q}>
-                    {i + 1}. {q.q || (q.hasImage ? '(โจทย์เป็นรูป)' : '')}
+                    {i + 1}. {q.q ? <MathText text={q.q} /> : q.hasImage ? '(โจทย์เป็นรูป)' : ''}
                   </span>
                   <span className="h-2 flex-1 min-w-16 rounded-full bg-stone-200 overflow-hidden">
                     <span className={`block h-full ${pct >= 70 ? 'bg-green-500' : pct >= 40 ? 'bg-amber-400' : 'bg-red-400'}`} style={{ width: `${pct}%` }} />
@@ -238,7 +239,7 @@ function ViewerList({ videoId }: { videoId: string }) {
                   {wrong && (
                     <span className="text-xs text-red-700">
                       ตอบผิดบ่อย: {['ก', 'ข', 'ค', 'ง'][wrong.k]}
-                      {q.choices[wrong.k] ? ` “${q.choices[wrong.k]}”` : ''} {wrong.n} คน
+                      {q.choices[wrong.k] ? <> “<MathText text={q.choices[wrong.k]} />”</> : ''} {wrong.n} คน
                     </span>
                   )}
                 </li>

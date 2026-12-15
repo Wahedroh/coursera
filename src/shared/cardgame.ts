@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CHOICE_TEXT_MAX, Q_TEXT_MAX } from './videos'
 
 /** เกมตอบคำถามด้วยการ์ด QR: QR เก็บ "CC:<ZipGrade ID>" · ตัวอักษร A บน · B ขวา · C ล่าง · D ซ้าย
  *  นักเรียนหมุนการ์ดให้ตัวอักษรที่ตอบอยู่ด้านบน */
@@ -26,9 +27,9 @@ export function answerFromAngle(deg: number): number {
 /** โจทย์เป็นข้อความ รูป หรือทั้งสองอย่าง (ต้องมีอย่างน้อย 1) · ตัวเลือกปล่อยว่างได้ถ้าอยู่ในรูปแล้ว (ใช้ A–D แทน) */
 export const cardQuestionSchema = z
   .object({
-    q: z.string().trim().max(300),
+    q: z.string().trim().max(Q_TEXT_MAX),
     image: z.string().regex(/^quiz\/[A-Za-z0-9]+\.(jpg|png|webp)$/).optional(),
-    choices: z.array(z.string().trim().max(150)).min(2).max(4),
+    choices: z.array(z.string().trim().max(CHOICE_TEXT_MAX)).min(2).max(4),
     answer: z.number().int().min(0).max(3),
     /** เวลาตอบ (วินาที) · ไม่ใส่/0 = ไม่จำกัด */
     seconds: z.number().int().min(0).max(600).optional(),

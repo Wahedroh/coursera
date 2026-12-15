@@ -1,7 +1,9 @@
 import { useId, useState } from 'react'
 import { fileUrl, uploadImage } from '../lib/upload'
 import { resizeImage } from '../lib/image'
-import { MAX_VIDEO_QUESTIONS, type VideoQuestion } from '../../shared/videos'
+import { CHOICE_TEXT_MAX, MAX_VIDEO_QUESTIONS, Q_TEXT_MAX, type VideoQuestion } from '../../shared/videos'
+import { hasMath } from '../../shared/math'
+import MathText from './MathText'
 import { VIDEO_WATCH_RATIO } from '../../shared/points'
 import Icon from './Icon'
 import PasteQuestions from './PasteQuestions'
@@ -75,7 +77,7 @@ export default function VideoQuestionsEditor({
         <div key={i} className="rounded-xl border border-line bg-stone-50 p-2 flex flex-col gap-1.5">
           <div className="flex gap-2 items-center">
             <b className="text-sm">{i + 1}.</b>
-            <input aria-label={`คำถามข้อ ${i + 1}`} className={input} required={!q.image} maxLength={300} placeholder={q.image ? 'ข้อความประกอบ (ไม่บังคับ)' : 'คำถาม'} value={q.q} onChange={(e) => set(i, { q: e.target.value })} />
+            <input aria-label={`คำถามข้อ ${i + 1}`} className={input} required={!q.image} maxLength={Q_TEXT_MAX} placeholder={q.image ? 'ข้อความประกอบ (ไม่บังคับ)' : 'คำถาม'} value={q.q} onChange={(e) => set(i, { q: e.target.value })} />
             <button type="button" aria-label={`ลบคำถามข้อ ${i + 1}`} className="text-red-600 text-sm font-bold px-1" onClick={() => onChange(value.filter((_, j) => j !== i))}>
               ✕
             </button>
@@ -121,7 +123,7 @@ export default function VideoQuestionsEditor({
                 aria-label={`ข้อ ${i + 1} ตัวเลือก ${(letters ?? LETTERS_TH)[k]}`}
                 className={input}
                 required={!q.image}
-                maxLength={150}
+                maxLength={CHOICE_TEXT_MAX}
                 value={c}
                 onChange={(e) => set(i, { choices: q.choices.map((x, m) => (m === k ? e.target.value : x)) })}
               />
@@ -137,6 +139,17 @@ export default function VideoQuestionsEditor({
               )}
             </label>
           ))}
+          {(hasMath(q.q) || q.choices.some(hasMath)) && (
+            <div className="ml-5 rounded-lg border border-dashed border-board/40 bg-white p-2 text-sm" data-testid="math-preview" aria-label={`ตัวอย่างสูตรข้อ ${i + 1}`}>
+              <span className="text-xs font-semibold text-stone-500">ตัวอย่างที่นักเรียนเห็น</span>
+              <div className="font-semibold"><MathText text={q.q} /></div>
+              {q.choices.map((c, k) => (
+                <div key={k}>
+                  {(letters ?? LETTERS_TH)[k]}. <MathText text={c} />
+                </div>
+              ))}
+            </div>
+          )}
           {q.choices.length < 4 && (
             <button type="button" className="self-start pl-5 text-xs underline" onClick={() => set(i, { choices: [...q.choices, ''] })}>
               + เพิ่มตัวเลือก

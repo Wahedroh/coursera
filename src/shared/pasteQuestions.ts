@@ -4,6 +4,8 @@
  * - ตัวเลือก: `ก.` `ข)` `(ค)` `A.` `b)` · หลายตัวเลือกในบรรทัดเดียวได้ (ต้องเรียงตัวอักษร)
  * - เฉลย: `*` ท้ายตัวเลือก · บรรทัด `เฉลย ข` / `ตอบ ข` / `Answer: C` ใต้ข้อ · ตารางเฉลยท้ายชุด `เฉลย 1.ข 2.ค`
  */
+import { CHOICE_TEXT_MAX, Q_TEXT_MAX } from './videos'
+
 export type ParsedQuestion = {
   /** เลขข้อตามที่พิมพ์ (ถ้ามี) */
   no: number | null
@@ -15,7 +17,7 @@ export type ParsedQuestion = {
   problems: string[]
 }
 
-export const PASTE_LIMITS = { maxChoices: 4, q: 300, choice: 150 }
+export const PASTE_LIMITS = { maxChoices: 4, q: Q_TEXT_MAX, choice: CHOICE_TEXT_MAX }
 
 const TH = ['ก', 'ข', 'ค', 'ง', 'จ']
 const EN = ['A', 'B', 'C', 'D', 'E']

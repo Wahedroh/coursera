@@ -8,6 +8,7 @@ import { Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
+import MathText from '../components/MathText'
 
 const date = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit' })
 
@@ -172,13 +173,13 @@ function Preview({ type, id, picked, onPick, onClose }: { type: CopyType; id: st
                   {d.questions.map((q, i) => (
                     <li key={i} className="rounded-xl bg-white border border-line p-3">
                       <b>
-                        {i + 1}. {q.q}
+                        {i + 1}. <MathText text={q.q} />
                       </b>
                       <ul className="mt-1 grid gap-0.5">
                         {q.choices.map((c, k) => (
                           <li key={k} className={k === q.answer ? 'font-bold text-board' : 'text-stone-600'}>
                             {k === q.answer ? '✓ ' : '· '}
-                            {c}
+                            <MathText text={c} />
                           </li>
                         ))}
                       </ul>
