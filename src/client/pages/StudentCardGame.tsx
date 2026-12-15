@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiClientError } from '../api'
 import { LETTERS, type StudentCardGame as Game } from '../../shared/cardgame'
 import { fileUrl } from '../lib/upload'
@@ -10,7 +10,8 @@ import MathText from '../components/MathText'
 
 const COLORS = ['bg-red-500', 'bg-blue-500', 'bg-amber-500', 'bg-green-600']
 
-/** นักเรียนตอบเกมการ์ดในเครื่องตัวเอง: ข้อเปลี่ยนตามจอครู · เปลี่ยนคำตอบได้จนกว่าหมดเวลา/เฉลย · เห็นเฉลยหลังครูกด */
+/** นักเรียนตอบเกมการ์ดในเครื่องตัวเอง: ข้อเปลี่ยนตามจอครู · เปลี่ยนคำตอบได้จนกว่าหมดเวลา/เฉลย · เห็นเฉลยหลังครูกด
+ *  ออกจากหน้าเกมระหว่างเล่น (สลับแอป/ปิดหน้า/ย้อนกลับ/กดออก) = จบเกมของคนนั้น ตอบต่อไม่ได้ — กันออกไปหาคำตอบ */
 export default function StudentCardGame() {
   const { id = '' } = useParams()
   const [g, setG] = useState<Game | null>(null)
@@ -19,6 +20,9 @@ export default function StudentCardGame() {
   const [deadline, setDeadline] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now())
   const key = useRef('')
+  const leaving = useRef(false)
+  const [confirmExit, setConfirmExit] = useState(false)
+  const navigate = useNavigate()
 
   const load = useCallback(
     () =>
@@ -47,6 +51,49 @@ export default function StudentCardGame() {
     }
   }, [load])
   const startIn = useStartIn(g?.startsInMs, load)
+  /** เกมกำลังเล่นอยู่ (นับถอยหลังจบแล้ว ยังไม่จบเกม ยังไม่ออก) — ช่วงที่ออกจากหน้าแล้วนับว่าจบเกม */
+  const inPlay = !!g && !g.ended && !g.left && startIn === 0
+
+  const leave = useCallback(() => {
+    if (leaving.current) return
+    leaving.current = true
+    // keepalive: ส่งถึงแม้หน้ากำลังถูกปิด/สลับแอป
+    fetch(`/api/student/card-games/${id}/leave`, { method: 'POST', credentials: 'include', keepalive: true })
+      .then((r) => r.json() as Promise<{ left?: boolean }>)
+      .then((x) => {
+        if (x.left) setG((p) => p && { ...p, left: true })
+        else leaving.current = false
+      })
+      .catch(() => {
+        leaving.current = false
+      })
+  }, [id])
+  useEffect(() => {
+    if (!inPlay) return
+    const onVis = () => document.visibilityState === 'hidden' && leave()
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('pagehide', leave)
+    window.addEventListener('popstate', leave)
+    return () => {
+      document.removeEventListener('visibilitychange', onVis)
+      window.removeEventListener('pagehide', leave)
+      window.removeEventListener('popstate', leave)
+    }
+  }, [inPlay, leave])
+  // ระหว่างเล่น: กันจอดับเอง (จอดับ = ออกจากหน้า)
+  useEffect(() => {
+    if (!inPlay || !('wakeLock' in navigator)) return
+    let lock: WakeLockSentinel | null = null
+    let alive = true
+    navigator.wakeLock
+      .request('screen')
+      .then((l) => (alive ? (lock = l) : void l.release()))
+      .catch(() => {})
+    return () => {
+      alive = false
+      void lock?.release().catch(() => {})
+    }
+  }, [inPlay])
   useEffect(() => {
     if (deadline === null) return
     const t = setInterval(() => setNow(Date.now()), 250)
@@ -75,9 +122,15 @@ export default function StudentCardGame() {
     <main className="min-h-screen max-w-md mx-auto flex flex-col">
       <header className="bg-board text-white px-4 pt-4 pb-3 flex items-center gap-3">
         <div className="flex-1 min-w-0">
-          <Link to="/me" className="text-xs opacity-80">
-            ← หน้าแรก
-          </Link>
+          {inPlay ? (
+            <button type="button" className="text-xs opacity-80" onClick={() => setConfirmExit(true)}>
+              ← ออกจากเกม
+            </button>
+          ) : (
+            <Link to="/me" className="text-xs opacity-80">
+              ← หน้าแรก
+            </Link>
+          )}
           <p className="text-xs opacity-85 truncate"><Icon n="cards" /> {g.quizTitle}</p>
           <b className="text-lg" data-testid="device-q-no">
             {g.ended ? 'จบเกมแล้ว' : `ข้อ ${g.current + 1} / ${g.total}`}
@@ -90,7 +143,33 @@ export default function StudentCardGame() {
       </header>
       <section className="p-4 flex flex-col gap-3 flex-1">
         <ErrorBox message={error} />
-        {startIn > 0 && !g.ended ? (
+        {!g.ended && !g.left && (
+          <p className="rounded-xl bg-amber-100 border border-amber-300 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="device-stay-warning">
+            <Icon n="warning" /> อยู่หน้านี้จนจบเกม — สลับแอป ปิดหน้า หรือกดออก = จบเกมของคุณทันที ตอบต่อไม่ได้
+          </p>
+        )}
+        {confirmExit && inPlay && (
+          <div role="dialog" aria-label="ออกจากเกม" className="rounded-2xl border-2 border-red-300 bg-red-50 p-4 flex flex-col gap-2">
+            <b>ออกจากเกมเลยไหม?</b>
+            <p className="text-sm text-stone-700">ออกแล้วกลับมาตอบต่อไม่ได้ ข้อที่ตอบไว้แล้วยังนับคะแนน</p>
+            <div className="flex gap-2">
+              <button type="button" className="flex-1 rounded-xl bg-red-600 text-white font-bold py-2" onClick={() => { leave(); navigate('/me') }}>
+                ออกจากเกม
+              </button>
+              <button type="button" className="flex-1 rounded-xl border-2 border-line bg-white font-bold py-2" onClick={() => setConfirmExit(false)}>
+                เล่นต่อ
+              </button>
+            </div>
+          </div>
+        )}
+        {g.left && !g.ended ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-3xl bg-white border-2 border-line p-6 text-center" data-testid="device-left">
+            <span className="text-5xl"><Icon n="logout" /></span>
+            <b className="text-xl">คุณออกจากหน้าเกมระหว่างเล่น</b>
+            <p className="text-stone-600">จบเกมของคุณแล้ว ตอบต่อไม่ได้ — รอเพื่อนเล่นให้จบเกมนะ</p>
+            <p className="text-sm text-stone-500">ข้อที่ตอบไว้ก่อนออกยังนับคะแนน · ครูจบเกมแล้วสรุปผลจะขึ้นที่นี่</p>
+          </div>
+        ) : startIn > 0 && !g.ended ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="device-start-countdown">
             <p className="text-lg font-bold text-stone-600">เกมจะเริ่มใน</p>
             <span className="flex h-36 w-36 items-center justify-center rounded-full bg-amber-400 text-7xl font-extrabold text-amber-950 tabular-nums animate-pulse" aria-live="polite" aria-label={`เริ่มใน ${startIn} วินาที`}>
@@ -105,6 +184,7 @@ export default function StudentCardGame() {
               ถูก {g.summary.correct} / {g.total} ข้อ
             </b>
             <span className="text-sm text-stone-600">ตอบ {g.summary.answered} ข้อ</span>
+            {g.left && <span className="text-sm font-semibold text-red-700" data-testid="device-summary-left">ออกจากหน้าเกมระหว่างเล่น — นับเฉพาะข้อที่ตอบก่อนออก</span>}
             {g.summary.exp > 0 && <span className="mx-auto rounded-full bg-amber-400 px-4 py-1 font-extrabold text-amber-950">+{g.summary.exp} EXP</span>}
             <Link to="/me" className="mt-2 underline text-board font-bold">
               กลับหน้าแรก

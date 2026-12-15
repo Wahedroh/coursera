@@ -51,6 +51,7 @@ export default function TeacherCardGameScreen() {
   const q = state.questions[state.current]
   const answered = state.roster.filter((r) => state.answers[r.id] !== undefined)
   const onDevice = new Set(state.devices)
+  const gone = new Set(state.left)
   const counts = q.choices.map((_, k) => answered.filter((r) => state.answers[r.id] === k).length)
   const scanUrl = `${location.origin}/teacher/card-games/${id}/scan`
   const qr = qrSvg(scanUrl, 'Byte')
@@ -74,6 +75,12 @@ export default function TeacherCardGameScreen() {
               <b data-testid="scanned-count">
                 {answered.length} / {state.roster.length}
               </b>
+              {gone.size > 0 && (
+                <span className="text-base text-red-300" data-testid="left-count">
+                  {' '}
+                  · <Icon n="logout" /> ออกจากเกม {gone.size}
+                </span>
+              )}
               {onDevice.size > 0 && (
                 <span className="opacity-80 text-base" data-testid="device-count">
                   {' '}
@@ -163,13 +170,13 @@ export default function TeacherCardGameScreen() {
             <div>
               <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }} data-testid="answered-grid">
                 {state.roster.map((r) => (
-                  <div key={r.id} title={r.name} className={`h-11 rounded-lg px-2 flex items-center justify-center gap-1 font-bold text-sm truncate ${onDevice.has(r.id) ? 'bg-sky-300 text-sky-950' : state.answers[r.id] !== undefined ? 'bg-green-400 text-green-950' : 'bg-white/10 text-white/60'}`}>
-                    {onDevice.has(r.id) ? <><Icon n="phone" />{' '}</> : state.answers[r.id] !== undefined && '✓ '}
+                  <div key={r.id} title={r.name} className={`h-11 rounded-lg px-2 flex items-center justify-center gap-1 font-bold text-sm truncate ${gone.has(r.id) ? 'bg-red-400/80 text-red-950' : onDevice.has(r.id) ? 'bg-sky-300 text-sky-950' : state.answers[r.id] !== undefined ? 'bg-green-400 text-green-950' : 'bg-white/10 text-white/60'}`}>
+                    {gone.has(r.id) ? <><Icon n="logout" />{' '}</> : onDevice.has(r.id) ? <><Icon n="phone" />{' '}</> : state.answers[r.id] !== undefined && '✓ '}
                     {r.name.split(' ')[0]} <span className="font-normal opacity-80">({r.zipgradeId})</span>
                   </div>
                 ))}
               </div>
-              <p className="text-sm opacity-75 mt-2">เขียว ✓ = ครูสแกนการ์ดแล้ว · ฟ้า <Icon n="phone" /> = ตอบในเครื่องตัวเอง · ยังไม่แสดงว่าตอบอะไรจนกว่าจะเฉลย</p>
+              <p className="text-sm opacity-75 mt-2">เขียว ✓ = ครูสแกนการ์ดแล้ว · ฟ้า <Icon n="phone" /> = ตอบในเครื่องตัวเอง · แดง <Icon n="logout" /> = ออกจากหน้าเกมระหว่างเล่น (จบเกมของคนนั้น) · ยังไม่แสดงว่าตอบอะไรจนกว่าจะเฉลย</p>
               <p className="mt-2 inline-block rounded-xl bg-white text-stone-900 px-3 py-1.5 text-sm font-bold"><Icon n="phone" /> มีมือถือ/iPad? เปิดแอป → แตะแบนเนอร์ <Icon n="cards" /> · ไม่มี → ชูการ์ด QR</p>
             </div>
           )}
