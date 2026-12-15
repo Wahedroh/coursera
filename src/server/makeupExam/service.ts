@@ -325,6 +325,7 @@ export async function teacherMakeups(db: Db, t: number): Promise<TeacherMakeups>
 }
 
 export async function pendingMakeupCount(db: Db): Promise<number> {
+  await closeScoredMakeups(db, Date.now())
   const [r] = await db.all<{ n: number }>(sql`SELECT count(*) AS n FROM makeup_exams WHERE status IN ('pending', 'submitted')`)
   return r.n
 }
@@ -545,7 +546,21 @@ export async function submitMakeup(db: Db, id: string, studentId: string, device
  */
 const PAPER_GRADE_DAYS = 7
 
+/** ครูกรอกคะแนนสอบครั้งนั้นในตารางคะแนนเองแล้ว (หลังนักเรียนขอสอบย้อนหลัง) → ปิดคำขอเป็น "ให้คะแนนแล้ว" · ไม่ค้างในหน้าอนุมัติ/กำลังสอบ/รอตรวจ */
+export const SCORED_IN_GRADEBOOK = 'ครูกรอกคะแนนในตารางคะแนนแล้ว'
+export async function closeScoredMakeups(db: Db, t: number): Promise<number> {
+  const r = await db.run(sql`
+    UPDATE makeup_exams SET status = 'graded', updated_at = ${t},
+      final_score = (SELECT s.score FROM scores s WHERE s.item_id = makeup_exams.score_item_id AND s.student_id = makeup_exams.student_id),
+      teacher_note = CASE WHEN teacher_note = '' THEN ${SCORED_IN_GRADEBOOK} ELSE teacher_note END
+    WHERE status IN ('pending', 'approved', 'submitted') AND EXISTS (
+      SELECT 1 FROM scores s WHERE s.item_id = makeup_exams.score_item_id AND s.student_id = makeup_exams.student_id
+        AND s.score IS NOT NULL AND s.absent = 0 AND s.note != ${EXPIRED_NOTE} AND s.updated_at >= makeup_exams.created_at)`)
+  return r.meta.changes ?? 0
+}
+
 export async function sweepMakeups(db: Db, t: number): Promise<{ submitted: number; expired: number; zeroed: number }> {
+  await closeScoredMakeups(db, t)
   const running = await db.select().from(makeupExams).where(and(eq(makeupExams.status, 'in_progress'), lt(makeupExams.startedAt, t)))
   let submitted = 0
   for (const r of running)
