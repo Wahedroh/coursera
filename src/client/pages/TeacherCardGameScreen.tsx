@@ -137,6 +137,26 @@ export default function TeacherCardGameScreen() {
             })}
             {state.ready.length === 0 && <p className="text-lg opacity-70">ยังไม่มีใครเข้าห้องรอ</p>}
           </div>
+          {(() => {
+            const readySet = new Set(state.ready.map((p) => p.id))
+            const waiting = state.roster.filter((r) => !readySet.has(r.id))
+            if (!waiting.length) return <p className="text-xl font-bold text-green-300" data-testid="lobby-not-ready">✓ เข้าห้องรอครบทุกคนแล้ว</p>
+            return (
+              <div className="w-full rounded-2xl bg-white/10 p-4 text-left" data-testid="lobby-not-ready">
+                <p className="mb-2 font-bold">
+                  ยังไม่เข้าห้องรอ <span className="rounded-full bg-red-400 px-2 text-red-950">{waiting.length} คน</span>
+                  <span className="ml-2 text-sm font-normal opacity-75">(คนที่ใช้การ์ด QR ไม่ต้องเข้าห้องรอ)</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {waiting.map((r) => (
+                    <span key={r.id} className="rounded-lg bg-white/10 px-2 py-1 text-sm font-bold">
+                      {r.no}. {r.name.split(' ')[0]} <span className="font-normal opacity-70">({r.zipgradeId})</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )
+          })()}
           <p className="text-xl">
             <Icon n="phone" /> มีมือถือ/iPad: เปิดแอป → แตะแบนเนอร์ <Icon n="cards" /> → อ่านกฎ ติ๊ก ✓ · ไม่มี → เตรียมชูการ์ด QR
           </p>

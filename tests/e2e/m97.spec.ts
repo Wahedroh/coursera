@@ -425,6 +425,8 @@ test('เกมการ์ด: นักเรียนที่เปิดแ
   await s.getByTestId('card-game-banner').click()
   // กฎก่อนเล่น: ติ๊กครบทุกข้อจึงกดพร้อมได้ → ห้องรอขึ้นตัวละครของฉัน · จอครูเห็นว่าพร้อมแล้ว 1 คน
   await expect(s.getByTestId('device-rules')).toBeVisible()
+  // จอครู: ยังไม่เข้าห้องรอ → เห็นชื่อ
+  await expect(t.getByTestId('lobby-not-ready')).toContainText('มานี')
   const ok = s.getByRole('button', { name: 'เข้าใจแล้ว พร้อมเล่น ✓' })
   await expect(ok).toBeDisabled()
   for (const i of [1, 2, 3]) await s.getByLabel(`กฎข้อ ${i}`).check()
@@ -436,6 +438,8 @@ test('เกมการ์ด: นักเรียนที่เปิดแ
   await expect(s.getByTestId('device-ready-count')).toContainText('พร้อมแล้ว 1 คน')
   await expect(t.getByTestId('lobby-ready-count')).toContainText('พร้อมแล้ว 1 /', { timeout: 10_000 })
   await expect(t.getByTestId('lobby-players').getByRole('img')).toHaveCount(1)
+  await expect(t.getByTestId('lobby-not-ready')).not.toContainText('มานี')
+  await expect(t.getByTestId('lobby-not-ready')).toContainText('ยังไม่เข้าห้องรอ 2 คน')
   await t.getByRole('button', { name: 'เริ่มเกม ▶' }).click()
   // ระหว่างนับถอยหลังก่อนเริ่มเกม: เครื่องนักเรียนขึ้นตัวเลข ยังไม่มีโจทย์/ปุ่มตอบ → ครูกด "เริ่มเลย"
   await expect(s.getByTestId('device-start-countdown')).toBeVisible({ timeout: 10_000 })
