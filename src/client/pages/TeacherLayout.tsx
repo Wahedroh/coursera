@@ -4,24 +4,64 @@ import { api } from '../api'
 import Icon, { type IconName } from '../components/Icon'
 import IconCredit from '../components/IconCredit'
 
-const NAV: { to: string; label: string; icon: IconName; end: boolean }[] = [
-  { to: '/teacher', label: 'หน้าแรก', icon: 'home', end: true },
-  { to: '/teacher/timetable', label: 'ตารางสอน', icon: 'planner', end: false },
-  { to: '/teacher/route', label: 'เส้นทาง & ปิดโรงเรียน', icon: 'compass', end: false },
-  { to: '/teacher/workload', label: 'ภาระสอน & เดินทาง', icon: 'chart', end: false },
-  { to: '/teacher/assignments/new', label: 'สร้างงาน', icon: 'task', end: false },
-  { to: '/teacher/scheduled', label: 'รอเผยแพร่', icon: 'alarm', end: false },
-  { to: '/teacher/library', label: 'คลังของครู', icon: 'books', end: false },
-  { to: '/teacher/battles', label: 'ศึกสอบ', icon: 'target', end: false },
-  { to: '/teacher/watchlist', label: 'ติดตามนักเรียน', icon: 'watch', end: false },
-  { to: '/teacher/calendar', label: 'ปฏิทิน', icon: 'calendar', end: false },
-  { to: '/teacher/card-game', label: 'เกมการ์ด QR', icon: 'cards', end: false },
-  { to: '/teacher/insights', label: 'กราฟห้องเรียน', icon: 'trend', end: false },
-  { to: '/teacher/export', label: 'ส่งออกข้อมูล', icon: 'download', end: false },
-  { to: '/teacher/import', label: 'นำเข้ารายชื่อ', icon: 'import', end: false },
-  { to: '/teacher/storage', label: 'พื้นที่ไฟล์', icon: 'folder', end: false },
-  { to: '/teacher/connectors', label: 'เชื่อมต่อ Claude', icon: 'laptop', end: false },
+type Item = { to: string; label: string; icon: IconName; end?: boolean; badge?: 'unread' | 'leaves' | 'makeups' }
+/** เมนูครูแบ่งเป็นหมวด (ใช้ทั้งเมนูข้างจอใหญ่ และแผ่นเมนูบนมือถือ) */
+const GROUPS: { title: string; items: Item[] }[] = [
+  {
+    title: 'ภาพรวม & รอครู',
+    items: [
+      { to: '/teacher', label: 'หน้าแรก', icon: 'home', end: true },
+      { to: '/teacher/notifications', label: 'แจ้งเตือน', icon: 'bell', badge: 'unread' },
+      { to: '/teacher/leaves', label: 'ใบลา', icon: 'doc', badge: 'leaves' },
+      { to: '/teacher/makeup-exams', label: 'สอบย้อนหลัง', icon: 'exam', badge: 'makeups' },
+    ],
+  },
+  {
+    title: 'ตารางสอน & เดินทาง',
+    items: [
+      { to: '/teacher/timetable', label: 'ตารางสอน', icon: 'planner' },
+      { to: '/teacher/calendar', label: 'ปฏิทิน', icon: 'calendar' },
+      { to: '/teacher/route', label: 'เส้นทาง & ปิดโรงเรียน', icon: 'compass' },
+      { to: '/teacher/workload', label: 'ภาระสอน & เดินทาง', icon: 'chart' },
+    ],
+  },
+  {
+    title: 'งาน & ข้อสอบ',
+    items: [
+      { to: '/teacher/assignments/new', label: 'สร้างงาน', icon: 'task' },
+      { to: '/teacher/scheduled', label: 'รอเผยแพร่', icon: 'alarm' },
+      { to: '/teacher/library', label: 'คลังของครู', icon: 'books' },
+    ],
+  },
+  {
+    title: 'เกม & กิจกรรม',
+    items: [
+      { to: '/teacher/battles', label: 'ศึกสอบ', icon: 'target' },
+      { to: '/teacher/card-game', label: 'เกมการ์ด QR', icon: 'cards' },
+    ],
+  },
+  {
+    title: 'ติดตามผล',
+    items: [
+      { to: '/teacher/watchlist', label: 'ติดตามนักเรียน', icon: 'watch' },
+      { to: '/teacher/insights', label: 'กราฟห้องเรียน', icon: 'trend' },
+    ],
+  },
+  {
+    title: 'ข้อมูล & ระบบ',
+    items: [
+      { to: '/teacher/import', label: 'นำเข้ารายชื่อ', icon: 'import' },
+      { to: '/teacher/export', label: 'ส่งออกข้อมูล', icon: 'download' },
+      { to: '/teacher/storage', label: 'พื้นที่ไฟล์', icon: 'folder' },
+      { to: '/teacher/connectors', label: 'เชื่อมต่อ Claude', icon: 'laptop' },
+    ],
+  },
 ]
+const BADGE_ARIA: Record<NonNullable<Item['badge']>, (n: number) => string> = {
+  unread: (n) => `แจ้งเตือน ${n} รายการใหม่`,
+  leaves: (n) => `ใบลา ${n} รายการรออนุมัติ`,
+  makeups: (n) => `สอบย้อนหลัง ${n} รายการรอครู`,
+}
 
 /** จำนวนแจ้งเตือนที่ยังไม่อ่าน + ใบลารออนุมัติ (โหลดซ้ำทุก 2 นาที) */
 function useBadges() {
@@ -57,27 +97,23 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
     await api('/api/logout', { body: {} }).catch(() => {})
     navigate('/teacher/login', { replace: true })
   }
-  const links = (
-    <>
-      <NavLink to="/teacher/notifications" aria-label={badges.unread ? `แจ้งเตือน ${badges.unread} รายการใหม่` : 'แจ้งเตือน'} className={side}>
-        <Icon n="bell" /> แจ้งเตือน
-        <Count n={badges.unread} tone="red" />
-      </NavLink>
-      <NavLink to="/teacher/leaves" aria-label={badges.leaves ? `ใบลา ${badges.leaves} รายการรออนุมัติ` : 'ใบลา'} className={side}>
-        <Icon n="doc" /> ใบลา
-        <Count n={badges.leaves} tone="amber" />
-      </NavLink>
-      <NavLink to="/teacher/makeup-exams" aria-label={badges.makeups ? `สอบย้อนหลัง ${badges.makeups} รายการรอครู` : 'สอบย้อนหลัง'} className={side}>
-        <Icon n="exam" /> สอบย้อนหลัง
-        <Count n={badges.makeups} tone="amber" />
-      </NavLink>
-      {NAV.map((n) => (
-        <NavLink key={n.to} to={n.to} end={n.end} className={side}>
-          <Icon n={n.icon} /> {n.label}
-        </NavLink>
-      ))}
-    </>
-  )
+  const links = (mobile: boolean) =>
+    GROUPS.map((g) => (
+      <section key={g.title} aria-label={g.title} className={mobile ? 'mt-2 first:mt-0' : 'mt-3 first:mt-0 flex flex-col gap-0.5'}>
+        <p aria-hidden="true" className="px-3 pb-1 text-[11px] font-bold tracking-wide text-green-200/70">{g.title}</p>
+        <div className={mobile ? 'grid grid-cols-2 gap-1' : 'flex flex-col gap-0.5'}>
+          {g.items.map((n) => {
+            const count = n.badge ? badges[n.badge] : 0
+            return (
+              <NavLink key={n.to} to={n.to} end={n.end ?? false} aria-label={n.badge && count ? BADGE_ARIA[n.badge](count) : undefined} className={side}>
+                <Icon n={n.icon} /> {n.label}
+                {n.badge && <Count n={count} tone={n.badge === 'unread' ? 'red' : 'amber'} />}
+              </NavLink>
+            )
+          })}
+        </div>
+      </section>
+    ))
   return (
     <div className="min-h-screen md:flex">
       <aside className="no-print bg-board text-green-50 md:w-56 md:min-h-screen px-4 py-3 md:py-6 flex md:flex-col items-center md:items-stretch gap-2">
@@ -90,8 +126,8 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
           </span>
         </Link>
         {/* มือถือ: เมนูอยู่ที่แถบล่าง · จอใหญ่: เมนูข้าง */}
-        <nav aria-label="เมนูหลัก" className="hidden md:flex md:flex-col md:gap-2">
-          {links}
+        <nav aria-label="เมนูหลัก" className="hidden md:flex md:flex-col">
+          {links(false)}
         </nav>
         <button type="button" onClick={logout} className="hidden md:block md:mt-auto text-xs text-green-100/80 px-3 py-2 text-left whitespace-nowrap">
           <Icon n="logout" /> ออกจากระบบ
@@ -104,8 +140,8 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
         <div className="no-print md:hidden fixed inset-0 z-40 bg-black/40" onClick={() => setMenu(false)}>
           <div role="dialog" aria-label="เมนูทั้งหมด" className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl bg-board p-4 pb-8 text-green-50" onClick={(e) => e.stopPropagation()}>
             <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-white/30" />
-            <nav aria-label="เมนูครู (มือถือ)" className="grid grid-cols-2 gap-1" onClick={() => setMenu(false)}>
-              {links}
+            <nav aria-label="เมนูครู (มือถือ)" className="flex flex-col gap-1" onClick={() => setMenu(false)}>
+              {links(true)}
             </nav>
             <button type="button" onClick={logout} className="mt-3 text-sm text-green-100/80 px-3 py-2">
               <Icon n="logout" /> ออกจากระบบ
