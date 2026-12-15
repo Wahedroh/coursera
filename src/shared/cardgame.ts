@@ -76,6 +76,8 @@ export type CardGameState = {
   answers: Record<string, number>
   /** นักเรียนที่ตอบข้อปัจจุบันในเครื่องตัวเอง (ไม่ใช่การ์ด) */
   devices: string[]
+  /** นักเรียนที่ออกจากหน้าเกมระหว่างเล่น (จบเกมของคนนั้นแล้ว) */
+  left: string[]
 }
 
 /** เกมที่นักเรียนเข้าร่วมในเครื่องตัวเองได้: เกมที่ยังไม่จบของห้อง ที่เริ่มภายใน 3 ชั่วโมง */
@@ -99,12 +101,14 @@ export type StudentCardGame = {
   /** คำตอบของฉันในข้อปัจจุบัน */
   mine: number | null
   ended: boolean
+  /** ฉันออกจากหน้าเกมระหว่างเล่นแล้ว → จบเกมของฉัน ตอบต่อไม่ได้ (รอเพื่อนเล่นจบ) */
+  left: boolean
   /** สรุปของฉัน (เมื่อจบเกม) */
   summary: { correct: number; answered: number; exp: number } | null
 }
 export type CardGameResult = {
   total: number
-  players: { id: string; no: number; name: string; correct: number; answered: number; exp: number; avatar: Record<string, unknown> | null }[]
+  players: { id: string; no: number; name: string; correct: number; answered: number; exp: number; avatar: Record<string, unknown> | null; /** ออกจากหน้าเกมกลางคัน */ left: boolean }[]
   /** ต่อข้อ: จำนวนคนที่ตอบแต่ละตัวเลือก */
   perQuestion: { counts: number[]; correct: number; answered: number }[]
   saved?: { scoreItemId: string | null; attendanceDate: string | null }

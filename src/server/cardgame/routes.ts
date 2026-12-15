@@ -5,7 +5,7 @@ import type { AppEnv, SessionInfo } from '../env'
 import { parseBody } from '../http'
 import { cardQuizInputSchema, deviceAnswerSchema, endGameSchema, scanBatchSchema, startGameSchema } from '../../shared/cardgame'
 import { z } from 'zod'
-import { activeGameFor, answerOnDevice, classCards, createQuiz, deleteGame, deleteQuiz, endGame, gameResult, gameState, getQuiz, goTo, listQuizzes, recentGames, recordScans, reveal, startGame, studentGameView, updateQuiz } from './service'
+import { activeGameFor, answerOnDevice, classCards, createQuiz, deleteGame, deleteQuiz, endGame, gameResult, gameState, getQuiz, goTo, leaveGame, listQuizzes, recentGames, recordScans, reveal, startGame, studentGameView, updateQuiz } from './service'
 
 export const teacherCardRoutes = new Hono<AppEnv>()
 teacherCardRoutes.use('*', requireTeacher)
@@ -56,3 +56,4 @@ studentCardRoutes.put('/:id/answer', async (c) => {
   const { qIndex, answer } = await parseBody(c, deviceAnswerSchema)
   return c.json(await answerOnDevice(getDb(c.env), c.req.param('id'), me(c), qIndex, answer, now()))
 })
+studentCardRoutes.post('/:id/leave', async (c) => c.json(await leaveGame(getDb(c.env), c.req.param('id'), me(c), now())))

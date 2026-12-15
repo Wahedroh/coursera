@@ -210,7 +210,10 @@ export function GameResults({ result, state }: { result: CardGameResult; state: 
             {result.players.map((p) => (
               <tr key={p.id} className="border-t border-stone-100">
                 <td className="p-2">{state.roster.find((r) => r.id === p.id)?.zipgradeId ?? p.no}</td>
-                <td className="p-2">{p.name}</td>
+                <td className="p-2">
+                  {p.name}
+                  {p.left && <span className="ml-1 text-xs font-semibold text-red-700">· ออกกลางเกม</span>}
+                </td>
                 <td className="p-2 tabular-nums">{p.answered ? `${p.correct}/${result.total}` : '–'}</td>
                 <td className="p-2 tabular-nums">{p.answered || 'ไม่ได้เล่น'}</td>
                 <td className="p-2 tabular-nums">{p.exp ? `+${p.exp}` : ''}</td>

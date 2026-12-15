@@ -475,6 +475,23 @@ export const cardAnswers = sqliteTable(
   (t) => [uniqueIndex('card_answers_unique').on(t.gameId, t.qIndex, t.studentId), index('card_answers_student_idx').on(t.studentId)],
 )
 
+/** นักเรียนที่ออกจากหน้าเกมระหว่างเล่น (สลับแอป/ปิดหน้า) — จบเกมของคนนั้น ตอบต่อไม่ได้ (กันออกไปหาคำตอบ) */
+export const cardGameLeaves = sqliteTable(
+  'card_game_leaves',
+  {
+    gameId: text('game_id')
+      .notNull()
+      .references(() => cardGames.id),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id),
+    /** ข้อที่กำลังเล่นตอนออก */
+    qIndex: integer('q_index').notNull(),
+    leftAt: integer('left_at').notNull(),
+  },
+  (t) => [uniqueIndex('card_game_leaves_unique').on(t.gameId, t.studentId), index('card_game_leaves_student_idx').on(t.studentId)],
+)
+
 /** โน้ตของครูต่อนักเรียนรายเทอม (ใช้เป็น "ความเห็นครู" ในใบสรุปผล) */
 export const studentNotes = sqliteTable(
   'student_notes',
