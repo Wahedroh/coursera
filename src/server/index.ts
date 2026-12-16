@@ -48,6 +48,7 @@ import { studentPushRoutes } from './push/routes'
 import { teacherInsightRoutes } from './insights/routes'
 import { studentCalendarRoutes, teacherCalendarRoutes } from './calendar/routes'
 import { teacherWeekRoutes } from './teacherWeek/routes'
+import { publicCalendarFeedRoutes, teacherCalendarFeedRoutes } from './calfeed/routes'
 import { studentBattleRoutes, teacherBattleRoutes } from './battle/routes'
 import { studentCardRoutes, teacherCardRoutes } from './cardgame/routes'
 import { studentReportRoutes, teacherAnalysisRoutes } from './analysis/routes'
@@ -134,6 +135,8 @@ app.route('/api/student', studentFaceRoutes)
 app.route('/api/student', studentAuthRoutes)
 app.route('/api/files', fileRoutes)
 app.route('/api/teacher', connectorRoutes)
+app.route('/api/teacher', teacherCalendarFeedRoutes)
+app.route('/api/ical', publicCalendarFeedRoutes)
 
 app.route('/oauth', consentRoutes)
 
