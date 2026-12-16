@@ -154,3 +154,22 @@ it('หน้าตั้งค่าครู: เห็นรายการ�
   expect((await rpc(token, INIT)).status).toBe(401)
   expect((await json(await getJson('/api/teacher/connectors', cookie))).clients).toEqual([])
 })
+
+it('ต่ออายุด้วย refresh_token ได้ token ใหม่ที่ใช้ /mcp ได้ · access token อยู่ 24 ชม.', async () => {
+  const clientId = await register()
+  const c = await openConsent(clientId)
+  const code = new URL((await submit(c, 'teacher-pass')).headers.get('location')!).searchParams.get('code')!
+  const tok = async (body: Record<string, string>) =>
+    SELF.fetch(`${BASE}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) })
+  const first = (await (await tok({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, client_id: clientId, code_verifier: c.verifier })).json()) as { access_token: string; refresh_token: string; expires_in: number }
+  expect(first.refresh_token).toBeTruthy()
+  expect(first.expires_in).toBe(24 * 3600)
+  const r = await tok({ grant_type: 'refresh_token', refresh_token: first.refresh_token, client_id: clientId })
+  expect(r.status).toBe(200)
+  const next = (await r.json()) as { access_token: string; refresh_token: string }
+  expect(next.access_token).not.toBe(first.access_token)
+  expect((await rpc(next.access_token, INIT)).status).toBe(200)
+  const call = await rpc(next.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'pending_requests', arguments: {} } })
+  expect(call.status).toBe(200)
+  expect(JSON.stringify(await call.json())).toContain('makeupRequests')
+})
