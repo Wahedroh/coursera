@@ -146,6 +146,16 @@ test('เกมการ์ด QR: สร้างชุดคำถาม → �
   await expect(t.getByTestId('qr-card').first()).toBeVisible()
   const classId = new URL(t.url()).pathname.split('/')[3]
   const cards = await (await t.request.get(`/api/teacher/classes/${classId}/cards`)).json()
+  // พิมพ์จริง (PDF A4): การ์ดไม่ถูกตัดคร่อมหน้า · 1 ใบ/หน้า = จำนวนหน้าเท่าจำนวนการ์ด
+  const n = cards.students.length
+  for (const [per, pages] of [[1, n], [2, Math.ceil(n / 2)], [4, Math.ceil(n / 4)]] as const) {
+    await t.getByLabel('จำนวนการ์ดต่อหน้า').selectOption(String(per))
+    await expect(t.getByTestId('card-sheet')).toHaveCount(pages)
+    await t.emulateMedia({ media: 'print' })
+    const pdf = (await t.pdf({ format: 'A4', preferCSSPageSize: true })).toString('latin1')
+    await t.emulateMedia({ media: 'screen' })
+    expect(pdf.match(/\/Type\s*\/Page[^s]/g)?.length, `${per} ใบต่อหน้า`).toBe(pages)
+  }
   await t.goBack()
   await t.getByLabel('ห้องที่เล่น').selectOption({ label: 'โรงเรียนทดสอบ ชั้น 1' })
   await t.getByRole('button', { name: 'เริ่มเกม' }).click()

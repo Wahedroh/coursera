@@ -7,8 +7,13 @@ import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
 
 type Cards = { class: { id: string; name: string }; students: { id: string; no: number; zipgradeId: string; name: string }[] }
-/** ต่อหน้า A4 → ขนาดการ์ด (มม.) และจำนวนคอลัมน์ */
-const LAYOUT = { 4: { mm: 92, cols: 2 }, 2: { mm: 128, cols: 1 }, 1: { mm: 185, cols: 1 } } as const
+/**
+ * ต่อหน้า A4 → ขนาดการ์ด (มม.) และจำนวนคอลัมน์
+ * พื้นที่พิมพ์ A4 หลังหักขอบ 8 มม. = 194 × 281 มม. · ทุกแบบต้องไม่เกินนี้ (รวมช่องไฟ 3 มม.)
+ */
+const LAYOUT = { 4: { mm: 92, cols: 2 }, 2: { mm: 128, cols: 1 }, 1: { mm: 186, cols: 1 } } as const
+/** สูงของ 1 แผ่นตอนพิมพ์ (เผื่อเครื่องพิมพ์ที่หักขอบเพิ่มเล็กน้อย) */
+const SHEET_MM = 270
 type Per = keyof typeof LAYOUT
 
 /** หน้าพิมพ์การ์ด QR ของทั้งห้อง (หรือรายคน) */
@@ -29,6 +34,9 @@ export default function TeacherCards() {
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />
   const list = only ? data.students.filter((s) => s.id === only) : data.students
   const { mm, cols } = LAYOUT[per]
+  // แบ่งเป็นแผ่น แผ่นละ per ใบ แล้วขึ้นหน้าใหม่ทุกแผ่น → การ์ดไม่ถูกตัดคร่อม 2 หน้า
+  const sheets: (typeof list)[] = []
+  for (let i = 0; i < list.length; i += per) sheets.push(list.slice(i, i + per))
   return (
     <main className="min-h-screen bg-stone-100 print:bg-white">
       <style>{`@page { size: A4; margin: 8mm } @media print { .no-print { display: none !important } }`}</style>
@@ -61,12 +69,27 @@ export default function TeacherCards() {
         </button>
         <span className="text-xs text-stone-500 w-full">ตัดตามเส้นประ · เคลือบพลาสติกใช้ได้ทั้งเทอม · นักเรียนหมุนการ์ดให้ตัวอักษรที่ตอบอยู่ด้านบน</span>
       </div>
-      <div className="flex justify-center py-4 print:py-0">
-        <div className="bg-white print:shadow-none shadow grid gap-[3mm] p-[3mm]" style={{ gridTemplateColumns: `repeat(${cols}, ${mm}mm)` }}>
-          {list.map((s) => (
-            <QrCard key={s.id} zipgradeId={s.zipgradeId} sizeMm={mm} label={`${s.no} · ${s.name} · ${s.zipgradeId}`} />
-          ))}
-        </div>
+      <div className="flex flex-col items-center gap-4 py-4 print:block print:p-0">
+        {sheets.map((sheet, i) => (
+          <div
+            key={sheet[0].id}
+            data-testid="card-sheet"
+            className="bg-white print:shadow-none shadow flex items-center justify-center overflow-hidden"
+            style={{
+              width: '194mm',
+              height: `${SHEET_MM}mm`,
+              ...(i < sheets.length - 1 ? { breakAfter: 'page', pageBreakAfter: 'always' } : {}),
+              breakInside: 'avoid',
+              pageBreakInside: 'avoid',
+            }}
+          >
+            <div className="grid gap-[3mm]" style={{ gridTemplateColumns: `repeat(${cols}, ${mm}mm)` }}>
+              {sheet.map((s) => (
+                <QrCard key={s.id} zipgradeId={s.zipgradeId} sizeMm={mm} label={`${s.no} · ${s.name} · ${s.zipgradeId}`} />
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     </main>
   )
