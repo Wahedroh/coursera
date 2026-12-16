@@ -351,6 +351,13 @@
       "when": 1797335122593,
       "tag": "0049_card_game_ready",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1797398857705,
+      "tag": "0050_card_game_appeal",
+      "breakpoints": true
     }
   ]
 }

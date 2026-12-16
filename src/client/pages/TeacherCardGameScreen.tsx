@@ -36,6 +36,14 @@ export default function TeacherCardGameScreen() {
       onError(e)
     }
   }
+  async function decide(studentId: string, allow: boolean) {
+    try {
+      await api(`/api/teacher/card-games/${id}/appeals`, { body: { studentId, allow } })
+      await reload()
+    } catch (e) {
+      onError(e)
+    }
+  }
   async function startNow() {
     try {
       await api(`/api/teacher/card-games/${id}/goto`, { body: { index: 0 } })
@@ -110,6 +118,29 @@ export default function TeacherCardGameScreen() {
         )}
       </header>
       <ErrorBox message={error} />
+      {!state.ended && state.appeals.length > 0 && (
+        <section className="rounded-2xl bg-amber-300 p-4 text-amber-950" data-testid="appeals">
+          <b className="text-lg">✋ ขอกลับเข้าเกม {state.appeals.length} คน (เผลอออกจากหน้าเกม)</b>
+          <div className="mt-2 flex flex-col gap-2">
+            {state.appeals.map((a) => {
+              const r = state.roster.find((x) => x.id === a.studentId)
+              return (
+                <div key={a.studentId} className="flex flex-wrap items-center gap-2 rounded-xl bg-white/70 px-3 py-2">
+                  <span className="flex-1 font-bold">
+                    {r ? `${r.no}. ${r.name}` : ''} {a.reason && <span className="font-normal">· “{a.reason}”</span>}
+                  </span>
+                  <button type="button" onClick={() => void decide(a.studentId, true)} className="rounded-lg bg-green-700 px-3 py-1.5 font-bold text-white" aria-label={`ให้กลับเข้าเกม ${r?.name ?? ''}`}>
+                    ให้กลับเข้าเกม
+                  </button>
+                  <button type="button" onClick={() => void decide(a.studentId, false)} className="rounded-lg border-2 border-amber-900/40 px-3 py-1.5 font-bold" aria-label={`ไม่อนุมัติ ${r?.name ?? ''}`}>
+                    ไม่อนุมัติ
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
       {state.ended ? (
         result ? (
           <div className="bg-[#FDFBF3] text-stone-900 rounded-3xl p-5">

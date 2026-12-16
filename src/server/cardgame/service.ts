@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, like, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, isNotNull, isNull, like, sql } from 'drizzle-orm'
 import { todayBangkok } from '../../shared/attendance'
 import { CARD_EXP, DEVICE_GAME_WINDOW_MS, START_COUNTDOWN_MS, TIME_GRACE_MS, type CardGameResult, type CardGameState, type CardQuizInput, type CardQuizSummary, type StudentActiveGame, type StudentCardGame } from '../../shared/cardgame'
 import { newId, type Db } from '../db/client'
@@ -137,6 +137,13 @@ export async function gameState(db: Db, id: string, t = Date.now()): Promise<Car
     answers: Object.fromEntries(ans.map((a) => [a.studentId, a.answer])),
     devices: ans.filter((a) => a.via === 'device').map((a) => a.studentId),
     left: [...(await leftIds(db, id))],
+    appeals: (
+      await db
+        .select({ studentId: cardGameLeaves.studentId, reason: cardGameLeaves.appealReason, at: cardGameLeaves.appealAt })
+        .from(cardGameLeaves)
+        .where(and(eq(cardGameLeaves.gameId, id), isNotNull(cardGameLeaves.appealAt), eq(cardGameLeaves.appealRejected, false)))
+        .orderBy(cardGameLeaves.appealAt)
+    ).map((a) => ({ studentId: a.studentId, reason: a.reason, at: a.at! })),
   }
 }
 
@@ -206,7 +213,10 @@ export async function studentGameView(db: Db, id: string, me: { studentId: strin
   const ended = g.endedAt !== null
   const wait = startsInMs(g, t)
   const correct = mine.filter((a) => g.questions[a.qIndex]?.answer === a.answer).length
-  const [gone] = await db.select({ q: cardGameLeaves.qIndex }).from(cardGameLeaves).where(and(eq(cardGameLeaves.gameId, id), eq(cardGameLeaves.studentId, me.studentId)))
+  const [gone] = await db
+    .select({ q: cardGameLeaves.qIndex, appealAt: cardGameLeaves.appealAt, rejected: cardGameLeaves.appealRejected })
+    .from(cardGameLeaves)
+    .where(and(eq(cardGameLeaves.gameId, id), eq(cardGameLeaves.studentId, me.studentId)))
   const ready = await readyIds(db, id)
   const lobby = inLobby(g)
   return {
@@ -226,6 +236,7 @@ export async function studentGameView(db: Db, id: string, me: { studentId: strin
     mine: mine.find((a) => a.qIndex === g.current)?.answer ?? null,
     ended,
     left: !!gone,
+    appeal: !gone || gone.appealAt === null ? 'none' : gone.rejected ? 'rejected' : 'pending',
     summary: ended ? { correct, answered: mine.length, exp: mine.length ? CARD_EXP.join + correct * CARD_EXP.correct : 0 } : null,
   }
 }
@@ -270,6 +281,34 @@ export async function leaveGame(db: Db, id: string, me: { studentId: string; cla
   if (!ok) return { left: false }
   await db.insert(cardGameLeaves).values({ gameId: id, studentId: me.studentId, qIndex: g.current, leftAt: t }).onConflictDoNothing()
   return { left: true }
+}
+
+/** นักเรียนที่ออกจากเกมแล้วอุทธรณ์ว่าเผลอออก → รอครูอนุมัติ (ขอได้ครั้งเดียวต่อการออกแต่ละครั้ง) */
+export async function appealLeave(db: Db, id: string, me: { studentId: string; classId: string }, reason: string, t: number): Promise<{ ok: boolean }> {
+  const g = await gameOfClass(db, id, me.classId)
+  if (g.endedAt !== null) throw apiError('game_ended', 'เกมจบแล้ว', 409)
+  const res = await db
+    .update(cardGameLeaves)
+    .set({ appealAt: t, appealReason: reason })
+    .where(and(eq(cardGameLeaves.gameId, id), eq(cardGameLeaves.studentId, me.studentId), isNull(cardGameLeaves.appealAt)))
+    .returning({ id: cardGameLeaves.studentId })
+  if (!res.length) {
+    const [gone] = await db.select({ q: cardGameLeaves.qIndex }).from(cardGameLeaves).where(and(eq(cardGameLeaves.gameId, id), eq(cardGameLeaves.studentId, me.studentId)))
+    if (!gone) throw apiError('not_left', 'ยังอยู่ในเกม', 409)
+    throw apiError('appeal_used', 'ส่งคำขอไปแล้ว', 409)
+  }
+  return { ok: true }
+}
+
+/** ครูตัดสินคำอุทธรณ์: อนุมัติ = กลับเข้าเกมเล่นต่อได้ (ข้อที่ตอบไว้ยังนับ) · ไม่อนุมัติ = ยังจบเกมของคนนั้น */
+export async function decideAppeal(db: Db, id: string, studentId: string, allow: boolean): Promise<void> {
+  const g = await getGame(db, id)
+  if (g.endedAt !== null) throw apiError('game_ended', 'เกมจบแล้ว', 409)
+  const where = and(eq(cardGameLeaves.gameId, id), eq(cardGameLeaves.studentId, studentId), isNotNull(cardGameLeaves.appealAt))
+  const res = allow
+    ? await db.delete(cardGameLeaves).where(where).returning({ id: cardGameLeaves.studentId })
+    : await db.update(cardGameLeaves).set({ appealRejected: true }).where(where).returning({ id: cardGameLeaves.studentId })
+  if (!res.length) throw apiError('appeal_not_found', 'ไม่พบคำขอนี้', 404)
 }
 
 export async function reveal(db: Db, id: string): Promise<void> {

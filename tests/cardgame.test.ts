@@ -405,3 +405,48 @@ describe('ออกจากหน้าเกมระหว่างเล่�
     expect(await json(await leave(phum))).toEqual({ left: false })
   })
 })
+
+describe('อุทธรณ์เผลอออกจากเกม', () => {
+  it('ออกแล้วขอกลับ → ครูเห็นคำขอ · อนุมัติ = ตอบต่อได้ ไม่นับว่าออก · ไม่อนุมัติ = ยังจบเกม ขอซ้ำไม่ได้', async () => {
+    const { teacher, classId, st, quizId } = await setup()
+    const [fa, phum] = [await studentCookie(st[0].id), await studentCookie(st[1].id)]
+    const { id } = await json(await postJson('/api/teacher/card-games', { quizId, classId }, { cookie: teacher }))
+    for (const c of [fa, phum]) await postJson(`/api/student/card-games/${id}/ready`, {}, { cookie: c })
+    await postJson(`/api/teacher/card-games/${id}/goto`, { index: 0 }, { cookie: teacher })
+    const appeal = (c: string, reason = '') => postJson(`/api/student/card-games/${id}/appeal`, { reason }, { cookie: c })
+    const decide = (studentId: string, allow: boolean) => postJson(`/api/teacher/card-games/${id}/appeals`, { studentId, allow }, { cookie: teacher })
+    const view = async (c: string) => json(await getJson(`/api/student/card-games/${id}`, c))
+
+    expect((await appeal(fa)).status).toBe(409) // ยังไม่ได้ออก
+    for (const c of [fa, phum]) await postJson(`/api/student/card-games/${id}/leave`, {}, { cookie: c })
+    expect(await view(fa)).toMatchObject({ left: true, appeal: 'none' })
+    expect((await appeal(fa, 'สายโทรเข้า')).status).toBe(200)
+    expect((await appeal(fa)).status).toBe(409) // ขอซ้ำไม่ได้
+    await appeal(phum)
+    expect(await view(fa)).toMatchObject({ left: true, appeal: 'pending' })
+    const s = await json(await getJson(`/api/teacher/card-games/${id}`, teacher))
+    expect(s.appeals.map((a: { studentId: string; reason: string }) => [a.studentId, a.reason])).toEqual([
+      [st[0].id, 'สายโทรเข้า'],
+      [st[1].id, ''],
+    ])
+
+    // อนุมัติฟ้าใส → กลับมาเล่นได้
+    expect((await decide(st[0].id, true)).status).toBe(200)
+    expect(await view(fa)).toMatchObject({ left: false, appeal: 'none', question: { q: 'แรงลัพธ์ศูนย์ วัตถุจะ?' } })
+    expect((await putJson(`/api/student/card-games/${id}/answer`, { qIndex: 0, answer: 0 }, fa)).status).toBe(200)
+    // ไม่อนุมัติภูมิ → ยังตอบไม่ได้ · ขอใหม่ไม่ได้
+    expect((await decide(st[1].id, false)).status).toBe(200)
+    expect(await view(phum)).toMatchObject({ left: true, appeal: 'rejected' })
+    expect((await appeal(phum)).status).toBe(409)
+    expect((await putJson(`/api/student/card-games/${id}/answer`, { qIndex: 0, answer: 0 }, phum)).status).toBe(403)
+    const s2 = await json(await getJson(`/api/teacher/card-games/${id}`, teacher))
+    expect(s2.appeals).toEqual([])
+    expect(s2.left).toEqual([st[1].id])
+    expect((await decide(st[1].id, true)).status).toBe(200) // ครูเปลี่ยนใจได้
+    expect((await view(phum)).left).toBe(false)
+    expect((await decide(st[2].id, true)).status).toBe(404)
+
+    const r = await json(await postJson(`/api/teacher/card-games/${id}/end`, { saveScore: false, attendance: false }, { cookie: teacher }))
+    expect(r.players.find((p: { id: string }) => p.id === st[0].id)).toMatchObject({ answered: 1, left: false })
+  })
+})

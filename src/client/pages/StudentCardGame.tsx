@@ -27,6 +27,8 @@ export default function StudentCardGame() {
   const [confirmExit, setConfirmExit] = useState(false)
   const [checked, setChecked] = useState<boolean[]>(() => CARD_RULES.map(() => false))
   const [readying, setReadying] = useState(false)
+  const [appealText, setAppealText] = useState('')
+  const [appealing, setAppealing] = useState(false)
   const [me, setMe] = useState<{ nickname: string; config: AvatarConfig } | null>(null)
   const navigate = useNavigate()
 
@@ -67,6 +69,22 @@ export default function StudentCardGame() {
       .then((a) => setMe({ nickname: a.nickname, config: avatarOf(a.config) }))
       .catch(() => {})
   }, [isReady, me])
+  // ครูอนุมัติให้กลับเข้าเกม → จับการออกจากหน้าได้อีกครั้ง
+  const isLeft = !!g?.left
+  useEffect(() => {
+    if (!isLeft) leaving.current = false
+  }, [isLeft])
+  async function sendAppeal() {
+    setAppealing(true)
+    try {
+      await api(`/api/student/card-games/${id}/appeal`, { body: { reason: appealText } })
+      await load()
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e.message : 'ส่งไม่สำเร็จ ลองกดอีกครั้ง')
+    } finally {
+      setAppealing(false)
+    }
+  }
   async function acceptRules() {
     setReadying(true)
     try {
@@ -193,6 +211,22 @@ export default function StudentCardGame() {
             <b className="text-xl">คุณออกจากหน้าเกมระหว่างเล่น</b>
             <p className="text-stone-600">จบเกมของคุณแล้ว ตอบต่อไม่ได้ — รอเพื่อนเล่นให้จบเกมนะ</p>
             <p className="text-sm text-stone-500">ข้อที่ตอบไว้ก่อนออกยังนับคะแนน · ครูจบเกมแล้วสรุปผลจะขึ้นที่นี่</p>
+            <div className="mt-2 w-full rounded-2xl border-2 border-line bg-stone-50 p-3 text-left" data-testid="device-appeal">
+              {g.appeal === 'none' ? (
+                <>
+                  <b>เผลอออกจากเกม?</b>
+                  <p className="text-sm text-stone-600">ส่งคำขอให้ครูอนุมัติ แล้วกลับเข้าเล่นต่อได้</p>
+                  <input value={appealText} onChange={(e) => setAppealText(e.target.value)} maxLength={200} placeholder="เหตุผล เช่น สายโทรเข้า จอดับเอง" aria-label="เหตุผลที่ออกจากเกม" className="mt-2 w-full rounded-xl border-2 border-line bg-white px-3 py-2" />
+                  <button type="button" disabled={appealing} onClick={() => void sendAppeal()} className="mt-2 w-full rounded-xl bg-board py-2.5 font-extrabold text-white disabled:opacity-50">
+                    {appealing ? 'กำลังส่ง…' : 'ขอกลับเข้าเกม'}
+                  </button>
+                </>
+              ) : g.appeal === 'pending' ? (
+                <p className="text-center font-bold text-amber-800">⏳ ส่งคำขอแล้ว รอครูอนุมัติ… (อยู่หน้านี้ไว้)</p>
+              ) : (
+                <p className="text-center font-bold text-red-700">ครูไม่อนุมัติให้กลับเข้าเกม — รอเพื่อนเล่นให้จบนะ</p>
+              )}
+            </div>
           </div>
         ) : !g.ended && !g.ready ? (
           <div className="rounded-3xl bg-white border-2 border-line p-5 flex flex-col gap-3" data-testid="device-rules">
