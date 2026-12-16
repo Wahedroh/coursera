@@ -59,6 +59,23 @@ test('เกมการ์ด: นักเรียนสลับแอปร
   await expect(s.getByTestId('device-stay-warning')).toHaveCount(0)
 
   await expect(t.getByTestId('left-count')).toContainText('ออกจากเกม 1', { timeout: 10_000 })
+  // เผลอออก → อุทธรณ์ → ครูให้กลับเข้าเกม → ตอบต่อได้
+  await s.getByLabel('เหตุผลที่ออกจากเกม').fill('จอดับเอง')
+  await s.getByRole('button', { name: 'ขอกลับเข้าเกม' }).click()
+  await expect(s.getByTestId('device-appeal')).toContainText('รอครูอนุมัติ')
+  await expect(t.getByTestId('appeals')).toContainText('จอดับเอง', { timeout: 10_000 })
+  await t.getByTestId('appeals').getByRole('button', { name: /^ให้กลับเข้าเกม/ }).click()
+  await expect(t.getByTestId('appeals')).toHaveCount(0)
+  await expect(s.getByRole('button', { name: 'ตอบ A 2' })).toBeVisible({ timeout: 10_000 })
+  await expect(s.getByTestId('device-stay-warning')).toBeVisible()
+  // ออกอีกครั้ง → ขอกลับ → ครูไม่อนุมัติ
+  await hideAndReturn(s)
+  await expect(s.getByTestId('device-left')).toBeVisible()
+  await s.getByRole('button', { name: 'ขอกลับเข้าเกม' }).click()
+  await expect(t.getByTestId('appeals')).toBeVisible({ timeout: 10_000 })
+  await t.getByTestId('appeals').getByRole('button', { name: /^ไม่อนุมัติ/ }).click()
+  await expect(s.getByTestId('device-appeal')).toContainText('ครูไม่อนุมัติ', { timeout: 10_000 })
+  await expect(t.getByTestId('left-count')).toContainText('ออกจากเกม 1', { timeout: 10_000 })
   await t.getByRole('button', { name: 'จบเกม' }).click()
   await t.getByRole('dialog', { name: 'จบเกม' }).getByRole('button', { name: 'จบเกม' }).click()
   await expect(t.getByTestId('game-results')).toContainText('ออกกลางเกม')

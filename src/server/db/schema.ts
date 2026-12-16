@@ -488,6 +488,10 @@ export const cardGameLeaves = sqliteTable(
     /** ข้อที่กำลังเล่นตอนออก */
     qIndex: integer('q_index').notNull(),
     leftAt: integer('left_at').notNull(),
+    /** นักเรียนอุทธรณ์ว่าเผลอออก (ขอกลับเข้าเกม) · ครูอนุมัติ = ลบแถวนี้ (เล่นต่อได้) · ไม่อนุมัติ = appealRejected */
+    appealAt: integer('appeal_at'),
+    appealReason: text('appeal_reason').notNull().default(''),
+    appealRejected: integer('appeal_rejected', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [uniqueIndex('card_game_leaves_unique').on(t.gameId, t.studentId), index('card_game_leaves_student_idx').on(t.studentId)],
 )

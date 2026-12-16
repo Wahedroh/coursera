@@ -82,6 +82,8 @@ export type CardGameState = {
   devices: string[]
   /** นักเรียนที่ออกจากหน้าเกมระหว่างเล่น (จบเกมของคนนั้นแล้ว) */
   left: string[]
+  /** คำอุทธรณ์ขอกลับเข้าเกมที่รอครูตัดสิน */
+  appeals: { studentId: string; reason: string; at: number }[]
 }
 
 /** เกมที่นักเรียนเข้าร่วมในเครื่องตัวเองได้: เกมที่ยังไม่จบของห้อง ที่เริ่มภายใน 3 ชั่วโมง */
@@ -93,6 +95,8 @@ export const CARD_RULES = [
   'ไม่แอบใช้ AI ช่วยตอบ — ถึงครูไม่รู้ แต่อัลลอฮฺทรงรู้ทุกการกระทำของเรา',
   `เล่นได้ ${CARD_EXP.join} EXP + ตอบถูกข้อละ ${CARD_EXP.correct} EXP`,
 ] as const
+export const appealSchema = z.object({ reason: z.string().trim().max(200).default('') })
+export const appealDecisionSchema = z.object({ studentId: z.string().min(1), allow: z.boolean() })
 export const DEVICE_GAME_WINDOW_MS = 3 * 3600_000
 export const deviceAnswerSchema = z.object({ qIndex: z.number().int().min(0), answer: z.number().int().min(0).max(3) })
 export type StudentActiveGame = { id: string; quizTitle: string } | null
@@ -121,6 +125,8 @@ export type StudentCardGame = {
   ended: boolean
   /** ฉันออกจากหน้าเกมระหว่างเล่นแล้ว → จบเกมของฉัน ตอบต่อไม่ได้ (รอเพื่อนเล่นจบ) */
   left: boolean
+  /** อุทธรณ์ขอกลับเข้าเกม: none = ยังไม่ขอ · pending = รอครู · rejected = ครูไม่อนุมัติ */
+  appeal: 'none' | 'pending' | 'rejected'
   /** สรุปของฉัน (เมื่อจบเกม) */
   summary: { correct: number; answered: number; exp: number } | null
 }

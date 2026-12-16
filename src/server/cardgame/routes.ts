@@ -3,9 +3,9 @@ import { requireStudent, requireTeacher } from '../auth/middleware'
 import { getDb, now } from '../db/client'
 import type { AppEnv, SessionInfo } from '../env'
 import { parseBody } from '../http'
-import { cardQuizInputSchema, deviceAnswerSchema, endGameSchema, scanBatchSchema, startGameSchema } from '../../shared/cardgame'
+import { appealDecisionSchema, appealSchema, cardQuizInputSchema, deviceAnswerSchema, endGameSchema, scanBatchSchema, startGameSchema } from '../../shared/cardgame'
 import { z } from 'zod'
-import { activeGameFor, answerOnDevice, beginGame, classCards, createQuiz, deleteGame, deleteQuiz, endGame, gameResult, gameState, getQuiz, goTo, leaveGame, listQuizzes, markReady, recentGames, recordScans, reveal, startGame, studentGameView, updateQuiz } from './service'
+import { activeGameFor, answerOnDevice, appealLeave, beginGame, decideAppeal, classCards, createQuiz, deleteGame, deleteQuiz, endGame, gameResult, gameState, getQuiz, goTo, leaveGame, listQuizzes, markReady, recentGames, recordScans, reveal, startGame, studentGameView, updateQuiz } from './service'
 
 export const teacherCardRoutes = new Hono<AppEnv>()
 teacherCardRoutes.use('*', requireTeacher)
@@ -37,6 +37,11 @@ teacherCardRoutes.post('/card-games/:id/begin', async (c) => {
   await beginGame(getDb(c.env), c.req.param('id'), now())
   return c.json({ ok: true })
 })
+teacherCardRoutes.post('/card-games/:id/appeals', async (c) => {
+  const { studentId, allow } = await parseBody(c, appealDecisionSchema)
+  await decideAppeal(getDb(c.env), c.req.param('id'), studentId, allow)
+  return c.json({ ok: true })
+})
 teacherCardRoutes.post('/card-games/:id/reveal', async (c) => {
   await reveal(getDb(c.env), c.req.param('id'))
   return c.json({ ok: true })
@@ -61,4 +66,5 @@ studentCardRoutes.put('/:id/answer', async (c) => {
   return c.json(await answerOnDevice(getDb(c.env), c.req.param('id'), me(c), qIndex, answer, now()))
 })
 studentCardRoutes.post('/:id/ready', async (c) => c.json(await markReady(getDb(c.env), c.req.param('id'), me(c), now())))
+studentCardRoutes.post('/:id/appeal', async (c) => c.json(await appealLeave(getDb(c.env), c.req.param('id'), me(c), (await parseBody(c, appealSchema)).reason, now())))
 studentCardRoutes.post('/:id/leave', async (c) => c.json(await leaveGame(getDb(c.env), c.req.param('id'), me(c), now())))
