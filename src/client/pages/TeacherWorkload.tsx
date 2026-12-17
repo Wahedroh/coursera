@@ -9,7 +9,7 @@ import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
 import WeeklySummary from '../components/WeeklySummary'
-import { ONLINE_RATE, PERIOD_RATE, TRIP_RATE, teachingPay, tripRateOf } from '../../shared/teachingPay'
+import { ONLINE_RATE, ONLINE_SHARE, PERIOD_RATE, TRIP_RATE, teachingPay, tripRateOf } from '../../shared/teachingPay'
 
 const input = 'border-2 border-line rounded-lg px-2 py-1 bg-white text-sm'
 const todayStr = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
@@ -324,7 +324,7 @@ function PayCard({ range, month }: { range: WorkloadRange; month: string }) {
         <Icon n="receipt" /> ค่าสอน · {monthLabel(month)}
       </h2>
       <p className="text-xs text-stone-500 -mt-2">
-        {partial ? 'นับเฉพาะที่สอนแล้วถึงวันนี้ · ' : ''}คาบละ {baht(PERIOD_RATE)} บาท · เดินทางครั้งละ {baht(TRIP_RATE)} บาท (ดารุลฟุรกอน {baht(tripRateOf('ดารุลฟุรกอน'))}) · สอน/ชดออนไลน์คาบละ {baht(ONLINE_RATE)} บาท (70%) ไม่มีค่าเดินทาง · ที่ปิดไม่นับ
+        {partial ? 'นับเฉพาะที่สอนแล้วถึงวันนี้ · ' : ''}คาบละ {baht(PERIOD_RATE)} บาท · เดินทางครั้งละ {baht(TRIP_RATE)} บาท (ดารุลฟุรกอน {baht(tripRateOf('ดารุลฟุรกอน'))}) · สอน/ชดออนไลน์คาบละ {baht(ONLINE_RATE)} บาท ({ONLINE_SHARE * 100}%) ไม่มีค่าเดินทาง · ชดที่โรงเรียนคาบละ {baht(PERIOD_RATE)} · ที่ปิดไม่นับ
       </p>
       {pay.groups.map((g, i) => (
         <section key={g.key} className="rounded-xl border-2 border-line p-3" data-testid={`pay-${g.key}`}>

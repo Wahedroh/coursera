@@ -21,14 +21,14 @@ describe('ค่าสอน 3 กลุ่ม', () => {
     expect(khampee).toMatchObject({ label: 'คัมภีร์วิทยา', periods: 3, trips: 3, teach: 1050, travel: 600, total: 1650 })
     expect(p).toMatchObject({ periods: 29, trips: 13, teach: 10150, travel: 3000, total: 13150 })
   })
-  it('สอน/ชดออนไลน์: คาบละ 70% ของ 350 = 245 · ไม่มีค่าเดินทาง', () => {
+  it('สอน/ชดออนไลน์: คาบละ 75% ของ 350 = 262.5 · ไม่มีค่าเดินทาง', () => {
     const p = teachingPay([
       { name: 'ประสานวิทยามูลนิธิ', periods: 6, onlinePeriods: 2, visits: 2 }, // ที่โรงเรียน 4 + ออนไลน์ 2
       { name: 'คัมภีร์วิทยา', periods: 3, onlinePeriods: 3, visits: 0 }, // ออนไลน์ล้วน
     ])
-    expect(p.groups[0].schools[0]).toMatchObject({ periods: 4, onlinePeriods: 2, onlineRate: 245, teach: 4 * 350 + 2 * 245, travel: 400, total: 2290 })
-    expect(p.groups[2]).toMatchObject({ periods: 0, onlinePeriods: 3, trips: 0, teach: 735, travel: 0, total: 735 })
-    expect(p).toMatchObject({ periods: 4, onlinePeriods: 5, total: 3025 })
+    expect(p.groups[0].schools[0]).toMatchObject({ periods: 4, onlinePeriods: 2, onlineRate: 262.5, teach: 4 * 350 + 2 * 262.5, travel: 400, total: 2325 })
+    expect(p.groups[2]).toMatchObject({ periods: 0, onlinePeriods: 3, trips: 0, teach: 787.5, travel: 0, total: 787.5 })
+    expect(p).toMatchObject({ periods: 4, onlinePeriods: 5, total: 3112.5 })
   })
   it('ยังไม่มีคาบ: ทุกกลุ่มเป็น 0', () => {
     const p = teachingPay([])
