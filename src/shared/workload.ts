@@ -221,7 +221,7 @@ export type WorkloadRange = {
   /** รวมถึงวันนี้ (สอนจริง) และทั้งช่วง (ตามแผน) */
   done: { periods: number; trips: number; closedPeriods: number; makeupPeriods: number; onlinePeriods: number }
   planned: { periods: number; trips: number; closedPeriods: number; makeupPeriods: number; onlinePeriods: number }
-  bySchool: { id: string; name: string; periods: number; trips: number; closedPeriods: number }[]
+  bySchool: { id: string; name: string; periods: number; onlinePeriods: number; trips: number; visits: number; closedPeriods: number }[]
 }
 export const weeklyPeriodsSchema = z.object({ weeklyPeriods: z.number().int().min(0).max(60).nullable() })
 export const slotPeriodsSchema = z.object({ periods: z.number().int().min(1).max(12).nullable() })
