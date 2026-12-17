@@ -240,7 +240,8 @@ export async function workloadRange(db: Db, from: string, to: string, t: number)
     makeupPeriods: xs.reduce((n, d) => n + mk(d, false), 0),
     onlinePeriods: xs.reduce((n, d) => n + mk(d, true), 0),
   })
-  const bySchool = new Map<string, { id: string; name: string; periods: number; trips: number; closedPeriods: number }>()
+  // visits = ไปที่โรงเรียนนั้นกี่ครั้ง (นับแม้ตั้ง "ไม่นับการเดินทาง") — ใช้คิดค่าเดินทาง
+  const bySchool = new Map<string, { id: string; name: string; periods: number; trips: number; visits: number; closedPeriods: number }>()
   for (const d of days.filter((x) => x.date <= today)) {
     let prev: string | null = null
     for (const s of d.stops) {
@@ -256,10 +257,11 @@ export async function workloadRange(db: Db, from: string, to: string, t: number)
         if (!s.closed) prev = s.key
         continue
       }
-      const row = bySchool.get(s.key) ?? { id: s.key, name: s.name, periods: 0, trips: 0, closedPeriods: 0 }
+      const row = bySchool.get(s.key) ?? { id: s.key, name: s.name, periods: 0, trips: 0, visits: 0, closedPeriods: 0 }
       if (s.closed) row.closedPeriods += s.countPeriods ? s.periods : 0
       else {
         if (s.countPeriods) row.periods += s.periods
+        if (s.key !== prev) row.visits++
         if (s.key !== prev && s.countTrips) row.trips++
         prev = s.key
       }

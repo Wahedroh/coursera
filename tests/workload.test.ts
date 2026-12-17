@@ -155,6 +155,15 @@ describe('ตั้งรายโรงเรียน: นับคาบ / �
     expect([tg.target, tg.scheduled]).toEqual([5, 5]) // เฉพาะบำรุงอิสลาม
     expect((await putJson(`/api/teacher/schools/${a.schoolId}/counting`, { countPeriods: 'no' }, cookie)).status).toBe(400)
   })
+  it('แยกโรงเรียน (ใช้คิดค่าสอน): visits นับทุกครั้งที่ไป แม้ตั้งไม่นับการเดินทาง', async () => {
+    const { cookie, b } = await setup()
+    await putJson(`/api/teacher/schools/${b.schoolId}/counting`, { countPeriods: true, countTrips: false }, cookie)
+    // 2024-01-01 = จันทร์ (ผ่านมาแล้ว จึงอยู่ในยอด "ถึงวันนี้")
+    const w = await json(await getJson('/api/teacher/workload?from=2024-01-01&to=2024-01-02', cookie))
+    const row = (n: string) => w.bySchool.find((x: { name: string }) => x.name === n)
+    expect(row('บำรุงอิสลาม')).toMatchObject({ periods: 5, trips: 0, visits: 3 }) // จ. 1 ครั้ง · อ. 2 ครั้ง (เช้า/บ่าย)
+    expect(row('ดรุณ')).toMatchObject({ periods: 4, trips: 2, visits: 2 })
+  })
 })
 
 describe('ตำแหน่งและการแจ้งเตือน', () => {

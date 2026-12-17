@@ -9,6 +9,7 @@ import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
 import WeeklySummary from '../components/WeeklySummary'
+import { PERIOD_RATE, TRIP_RATE, teachingPay, tripRateOf } from '../../shared/teachingPay'
 
 const input = 'border-2 border-line rounded-lg px-2 py-1 bg-white text-sm'
 const todayStr = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
@@ -305,7 +306,66 @@ export default function TeacherWorkload() {
           <p className="text-xs text-stone-500 pt-1">ปิดเพราะ “วันหยุดราชการ” ตั้งเป็นไม่ต้องชดเชยให้อัตโนมัติ (เปลี่ยนได้ที่หน้าเส้นทาง)</p>
         </Card>
       )}
+
+      {range && <PayCard range={range} month={month} />}
     </TeacherLayout>
+  )
+}
+
+const baht = (n: number) => n.toLocaleString('th-TH')
+
+/** ค่าสอน + ค่าเดินทาง 3 กลุ่ม และรวมทุกโรงเรียน (จากยอดที่สอนแล้วของเดือนที่เลือก) */
+function PayCard({ range, month }: { range: WorkloadRange; month: string }) {
+  const pay = teachingPay(range.bySchool)
+  const partial = range.to > range.today
+  return (
+    <Card className="p-4 flex flex-col gap-3" data-testid="teaching-pay">
+      <h2 className="font-bold text-lg">
+        <Icon n="receipt" /> ค่าสอน · {monthLabel(month)}
+      </h2>
+      <p className="text-xs text-stone-500 -mt-2">
+        {partial ? 'นับเฉพาะที่สอนแล้วถึงวันนี้ · ' : ''}คาบละ {baht(PERIOD_RATE)} บาท · เดินทางครั้งละ {baht(TRIP_RATE)} บาท (ดารุลฟุรกอน {baht(tripRateOf('ดารุลฟุรกอน'))}) · ที่ปิดไม่นับ
+      </p>
+      {pay.groups.map((g, i) => (
+        <section key={g.key} className="rounded-xl border-2 border-line p-3" data-testid={`pay-${g.key}`}>
+          <div className="flex items-baseline gap-2">
+            <b>
+              กลุ่ม {i + 1} · {g.label}
+            </b>
+            <b className="ml-auto tabular-nums">{baht(g.total)} บาท</b>
+          </div>
+          {g.key === 'change' && <p className="text-xs text-stone-500">ทุกโรงเรียน ยกเว้นประทีปวิทยา และคัมภีร์วิทยา</p>}
+          {g.schools.length === 0 && <p className="text-sm text-stone-500 pt-1">ยังไม่มีคาบในเดือนนี้</p>}
+          <ul className="flex flex-col">
+            {g.schools.map((s) => (
+              <li key={s.name} className="border-t border-stone-100 py-1.5 text-sm first:border-0">
+                <div className="flex gap-2">
+                  <span>{s.name}</span>
+                  <span className="ml-auto tabular-nums">{baht(s.total)}</span>
+                </div>
+                <div className="text-xs text-stone-500 tabular-nums">
+                  สอน {s.periods} คาบ × {baht(s.periodRate)} = {baht(s.teach)} · เดินทาง {s.trips} ครั้ง × {baht(s.tripRate)} = {baht(s.travel)}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {g.schools.length > 0 && (
+            <div className="mt-1 rounded-lg bg-board-soft px-2 py-1 text-sm tabular-nums flex flex-wrap gap-x-3">
+              <span>ค่าสอน {baht(g.teach)}</span>
+              <span>ค่าเดินทาง {baht(g.travel)}</span>
+              <b className="ml-auto">รวม {baht(g.total)} บาท</b>
+            </div>
+          )}
+        </section>
+      ))}
+      <div className="rounded-xl bg-board text-white p-3 flex flex-wrap items-baseline gap-x-3" data-testid="pay-total">
+        <span className="text-sm">รวมทั้งหมด (ทุกโรงเรียน)</span>
+        <span className="text-xs opacity-80 tabular-nums">
+          {pay.periods} คาบ · เดินทาง {pay.trips} ครั้ง · ค่าสอน {baht(pay.teach)} · ค่าเดินทาง {baht(pay.travel)}
+        </span>
+        <b className="ml-auto text-2xl tabular-nums">{baht(pay.total)} บาท</b>
+      </div>
+    </Card>
   )
 }
 
