@@ -241,15 +241,25 @@ export async function workloadRange(db: Db, from: string, to: string, t: number)
     onlinePeriods: xs.reduce((n, d) => n + mk(d, true), 0),
   })
   // visits = ไปที่โรงเรียนนั้นกี่ครั้ง (นับแม้ตั้ง "ไม่นับการเดินทาง") — ใช้คิดค่าเดินทาง
-  const bySchool = new Map<string, { id: string; name: string; periods: number; trips: number; visits: number; closedPeriods: number }>()
+  // onlinePeriods = คาบออนไลน์ (รวมอยู่ใน periods ด้วย) — ใช้คิดค่าสอนออนไลน์
+  type SchoolTotal = { id: string; name: string; periods: number; onlinePeriods: number; trips: number; visits: number; closedPeriods: number }
+  const bySchool = new Map<string, SchoolTotal>()
+  const blank = (id: string, name: string): SchoolTotal => ({ id, name, periods: 0, onlinePeriods: 0, trips: 0, visits: 0, closedPeriods: 0 })
   for (const d of days.filter((x) => x.date <= today)) {
     let prev: string | null = null
     for (const s of d.stops) {
       if (s.kind === 'appointment' || (s.kind === 'makeup' && s.makeup?.mode === 'online')) {
         prev = s.key
         if (s.kind === 'makeup' && s.countPeriods) {
-          const row = bySchool.get(s.classes[0] ? (ctx.classes.get(s.classes[0].id)?.schoolId ?? s.key) : s.key)
-          if (row) row.periods += s.periods
+          const schoolId = s.classes[0] ? ctx.classes.get(s.classes[0].id)?.schoolId : undefined
+          const school = schoolId ? ctx.schools.get(schoolId) : undefined
+          if (schoolId && school) {
+            // ชดออนไลน์ก่อนไปโรงเรียนนั้นในเดือนนี้ก็ต้องนับ (สร้างแถวให้)
+            const row = bySchool.get(schoolId) ?? blank(schoolId, school.name)
+            row.periods += s.periods
+            row.onlinePeriods += s.periods
+            bySchool.set(schoolId, row)
+          }
         }
         continue
       }
@@ -257,7 +267,7 @@ export async function workloadRange(db: Db, from: string, to: string, t: number)
         if (!s.closed) prev = s.key
         continue
       }
-      const row = bySchool.get(s.key) ?? { id: s.key, name: s.name, periods: 0, trips: 0, visits: 0, closedPeriods: 0 }
+      const row = bySchool.get(s.key) ?? blank(s.key, s.name)
       if (s.closed) row.closedPeriods += s.countPeriods ? s.periods : 0
       else {
         if (s.countPeriods) row.periods += s.periods

@@ -287,12 +287,19 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await t.getByLabel('นับคาบ โรงเรียนทดสอบ').click()
   await expect(t.getByRole('row').filter({ has: t.getByLabel('นับคาบ โรงเรียนทดสอบ') })).not.toContainText('ไม่นับในรวม')
   await expect(t.getByTestId('month-totals')).toContainText('คาบ')
-  // ค่าสอน 3 กลุ่ม อยู่ล่างสุด · รวมทุกโรงเรียน
+  // ค่าสอน 3 กลุ่ม อยู่ล่างสุด · รวมทุกโรงเรียน · ชดออนไลน์คาบละ 245 ไม่มีค่าเดินทาง
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
+  const onl = await t.request.post('/api/teacher/makeups', { data: { closureId: null, mode: 'online', meetUrl: 'https://meet.google.com/x', classIds: [cls.id], date: today, start: '05:00', end: '05:50' } })
+  expect(onl.status()).toBe(200)
+  await t.reload()
   const pay = t.getByTestId('teaching-pay')
+  await expect(pay).toContainText('ออนไลน์ 1 คาบ × 245 = 245')
   await expect(pay).toContainText('กลุ่ม 1 · ห้อง Change')
   await expect(t.getByTestId('pay-prateep')).toContainText('กลุ่ม 2 · ประทีปวิทยา')
   await expect(t.getByTestId('pay-khampee')).toContainText('กลุ่ม 3 · คัมภีร์วิทยา')
   await expect(t.getByTestId('pay-total')).toContainText(/รวมทั้งหมด \(ทุกโรงเรียน\).*บาท/)
+  for (const id of (await onl.json()).ids) await t.request.delete(`/api/teacher/makeups/${id}`)
+  await t.reload()
 
   await teacherNav(t, 'เส้นทาง & ปิดโรงเรียน')
   await t.getByLabel('วันที่').fill('2030-01-07')
