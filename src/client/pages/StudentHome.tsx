@@ -251,7 +251,7 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
             </Card>
           </Link>
         )}
-        <ThemeToggle className="mt-4 self-center text-stone-600" />
+        <ThemeToggle className="mt-4 items-center text-stone-600" />
         <Button variant="ghost" onClick={logout} className="mt-1">
           ออกจากระบบ
         </Button>

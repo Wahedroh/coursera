@@ -68,17 +68,17 @@ body {
 
 /* ---------- ธีม Liquid Glass (เปิดที่สวิตช์ "ธีม Liquid Glass" · จำในเครื่อง) ----------
    พื้นหลังสีสด + พื้นผิวกระจกฝ้า (โปร่ง เบลอ ขอบสว่าง) · เบลอเฉพาะการ์ด/แถบเมนู เพื่อให้มือถือลื่น */
-:root[data-theme='glass'] {
+:root[data-theme^='glass'] {
   --glass: rgb(255 255 255 / 0.52);
   --glass-strong: rgb(255 255 255 / 0.72);
   --glass-edge: rgb(255 255 255 / 0.75);
   --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 rgb(255 255 255 / 0.25), 0 8px 28px rgb(18 52 40 / 0.14);
   --glass-blur: blur(22px) saturate(180%);
 }
-:root[data-theme='glass'] body {
+:root[data-theme^='glass'] body {
   background: #d7ebe2;
 }
-:root[data-theme='glass'] body::before {
+:root[data-theme^='glass'] body::before {
   content: '';
   position: fixed;
   inset: 0;
@@ -96,72 +96,72 @@ body {
 }
 
 /* พื้นผิวกระจก */
-:root[data-theme='glass'] .bg-white,
-:root[data-theme='glass'] .bg-paper,
-:root[data-theme='glass'] [class*='bg-white/'] {
+:root[data-theme^='glass'] .bg-white,
+:root[data-theme^='glass'] .bg-paper,
+:root[data-theme^='glass'] [class*='bg-white/'] {
   background-color: var(--glass);
   border-color: var(--glass-edge);
 }
-:root[data-theme='glass'] .rounded-2xl.bg-white,
-:root[data-theme='glass'] .rounded-3xl.bg-white,
-:root[data-theme='glass'] .rounded-xl.bg-white,
-:root[data-theme='glass'] nav.bg-white,
-:root[data-theme='glass'] .sticky.bg-white {
+:root[data-theme^='glass'] .rounded-2xl.bg-white,
+:root[data-theme^='glass'] .rounded-3xl.bg-white,
+:root[data-theme^='glass'] .rounded-xl.bg-white,
+:root[data-theme^='glass'] nav.bg-white,
+:root[data-theme^='glass'] .sticky.bg-white {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-shadow);
 }
 /* แผ่นที่ลอยทับเนื้อหา (แถบล่าง ชีตงาน หัวติดบน): ทึบขึ้น + เบลอ ไม่ให้ตัวหนังสือข้างหลังตีกัน */
-:root[data-theme='glass'] .fixed.bg-white,
-:root[data-theme='glass'] .sticky.bg-white,
-:root[data-theme='glass'] [class*='rounded-t-'].bg-white {
+:root[data-theme^='glass'] .fixed.bg-white,
+:root[data-theme^='glass'] .sticky.bg-white,
+:root[data-theme^='glass'] [class*='rounded-t-'].bg-white {
   background-color: rgb(255 255 255 / 0.8);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 -6px 24px rgb(18 52 40 / 0.16);
 }
 /* ช่องกรอก: ทึบกว่าเล็กน้อยให้อ่านง่าย */
-:root[data-theme='glass'] input.bg-white,
-:root[data-theme='glass'] select.bg-white,
-:root[data-theme='glass'] textarea.bg-white,
-:root[data-theme='glass'] input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
-:root[data-theme='glass'] select,
-:root[data-theme='glass'] textarea {
+:root[data-theme^='glass'] input.bg-white,
+:root[data-theme^='glass'] select.bg-white,
+:root[data-theme^='glass'] textarea.bg-white,
+:root[data-theme^='glass'] input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+:root[data-theme^='glass'] select,
+:root[data-theme^='glass'] textarea {
   background-color: var(--glass-strong);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: inset 0 1px 2px rgb(18 52 40 / 0.08);
 }
-:root[data-theme='glass'] .border-line {
+:root[data-theme^='glass'] .border-line {
   border-color: var(--glass-edge);
 }
-:root[data-theme='glass'] .bg-stone-50,
-:root[data-theme='glass'] .bg-stone-100 {
+:root[data-theme^='glass'] .bg-stone-50,
+:root[data-theme^='glass'] .bg-stone-100 {
   background-color: rgb(255 255 255 / 0.38);
 }
-:root[data-theme='glass'] .bg-board-soft {
+:root[data-theme^='glass'] .bg-board-soft {
   background-color: rgb(31 94 70 / 0.12);
 }
 
 /* สีเขียวหลัก: กระจกสีเขียวมีแสงสะท้อน */
-:root[data-theme='glass'] .bg-board {
+:root[data-theme^='glass'] .bg-board {
   background: linear-gradient(180deg, rgb(52 140 106 / 0.92), rgb(25 82 61 / 0.92));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 6px 18px rgb(18 52 40 / 0.22);
 }
 /* แถบเมนูครู (ข้าง/มือถือ): กระจกเขียวเข้ม */
-:root[data-theme='glass'] aside.bg-board,
-:root[data-theme='glass'] [role='dialog'].bg-board {
+:root[data-theme^='glass'] aside.bg-board,
+:root[data-theme^='glass'] [role='dialog'].bg-board {
   background: rgb(22 74 55 / 0.62);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.25);
 }
-:root[data-theme='glass'] .bg-black\/40 {
+:root[data-theme^='glass'] .bg-black\/40 {
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
 /* หัวหน้าแรกนักเรียน: เขียวโปร่ง */
-:root[data-theme='glass'] header.from-board {
+:root[data-theme^='glass'] header.from-board {
   background: linear-gradient(180deg, rgb(31 94 70 / 0.78), rgb(44 122 92 / 0.62));
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -169,18 +169,142 @@ body {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-theme='glass'] {
+  :root[data-theme^='glass'] {
     --glass: rgb(255 255 255 / 0.9);
     --glass-strong: rgb(255 255 255 / 0.95);
   }
 }
 @media print {
-  :root[data-theme='glass'] body::before {
+  :root[data-theme^='glass'] body::before {
     display: none;
   }
-  :root[data-theme='glass'] .bg-white {
+  :root[data-theme^='glass'] .bg-white {
     background: #fff !important;
     backdrop-filter: none !important;
     box-shadow: none !important;
   }
+}
+
+/* ---------- ธีม Liquid Glass มืด: กระจกควันบนพื้นกลางคืน · ตัวหนังสือสว่าง ---------- */
+:root[data-theme='glass-dark'] {
+  color-scheme: dark;
+  --glass: rgb(22 34 29 / 0.55);
+  --glass-strong: rgb(14 22 19 / 0.72);
+  --glass-edge: rgb(255 255 255 / 0.14);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -1px 0 rgb(255 255 255 / 0.04), 0 10px 30px rgb(0 0 0 / 0.45);
+  --color-ink: #e9f1ec;
+  --color-line: rgb(255 255 255 / 0.14);
+  --color-board-soft: rgb(127 208 168 / 0.16);
+}
+:root[data-theme='glass-dark'] body {
+  background: #0b1411;
+  color: #e9f1ec;
+}
+:root[data-theme='glass-dark'] body::before {
+  background:
+    radial-gradient(60vmax 45vmax at 0% 0%, rgb(31 94 70 / 0.85), transparent 60%),
+    radial-gradient(50vmax 40vmax at 100% 10%, rgb(30 90 160 / 0.55), transparent 60%),
+    radial-gradient(55vmax 45vmax at 85% 100%, rgb(160 100 20 / 0.5), transparent 60%),
+    radial-gradient(45vmax 40vmax at 10% 95%, rgb(20 120 100 / 0.55), transparent 60%),
+    linear-gradient(160deg, #0d1a15, #0b1411 50%, #15120b);
+}
+:root[data-theme='glass-dark'] .fixed.bg-white,
+:root[data-theme='glass-dark'] .sticky.bg-white,
+:root[data-theme='glass-dark'] [class*='rounded-t-'].bg-white {
+  background-color: rgb(16 26 22 / 0.82);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 -6px 24px rgb(0 0 0 / 0.5);
+}
+:root[data-theme='glass-dark'] input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+:root[data-theme='glass-dark'] select,
+:root[data-theme='glass-dark'] textarea {
+  color: #e9f1ec;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4);
+}
+:root[data-theme='glass-dark'] ::placeholder {
+  color: rgb(233 241 236 / 0.45);
+}
+:root[data-theme='glass-dark'] .bg-stone-50,
+:root[data-theme='glass-dark'] .bg-stone-100 {
+  background-color: rgb(255 255 255 / 0.07);
+}
+:root[data-theme='glass-dark'] .bg-stone-200,
+:root[data-theme='glass-dark'] .bg-stone-300 {
+  background-color: rgb(255 255 255 / 0.16);
+}
+:root[data-theme='glass-dark'] .bg-board {
+  background: linear-gradient(180deg, rgb(46 128 96 / 0.9), rgb(22 70 52 / 0.9));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 6px 18px rgb(0 0 0 / 0.4);
+}
+:root[data-theme='glass-dark'] aside.bg-board,
+:root[data-theme='glass-dark'] [role='dialog'].bg-board {
+  background: rgb(10 30 22 / 0.6);
+}
+:root[data-theme='glass-dark'] header.from-board {
+  background: linear-gradient(180deg, rgb(20 64 48 / 0.8), rgb(28 84 64 / 0.6));
+}
+/* ตัวหนังสือ */
+:root[data-theme='glass-dark'] .text-ink, :root[data-theme='glass-dark'] .text-stone-900, :root[data-theme='glass-dark'] .text-stone-800, :root[data-theme='glass-dark'] .text-stone-700 { color: #e9f1ec; }
+:root[data-theme='glass-dark'] .text-stone-600, :root[data-theme='glass-dark'] .text-stone-500 { color: rgb(233 241 236 / 0.68); }
+:root[data-theme='glass-dark'] .text-stone-400, :root[data-theme='glass-dark'] .text-stone-300 { color: rgb(233 241 236 / 0.5); }
+:root[data-theme='glass-dark'] .text-board { color: #8fdcb6; }
+:root[data-theme='glass-dark'] .border-stone-100, :root[data-theme='glass-dark'] .border-stone-200, :root[data-theme='glass-dark'] .border-stone-300 { border-color: var(--glass-edge); }
+
+:root[data-theme='glass-dark'] .text-red-600, :root[data-theme='glass-dark'] .text-red-700, :root[data-theme='glass-dark'] .text-red-800, :root[data-theme='glass-dark'] .text-red-900 { color: #fca5a5; }
+:root[data-theme='glass-dark'] .bg-red-50, :root[data-theme='glass-dark'] .bg-red-100, :root[data-theme='glass-dark'] .bg-red-200 { background-color: rgb(248 113 113 / 0.16); }
+:root[data-theme='glass-dark'] .border-red-100, :root[data-theme='glass-dark'] .border-red-200, :root[data-theme='glass-dark'] .border-red-300 { border-color: rgb(248 113 113 / 0.4); }
+:root[data-theme='glass-dark'] .text-green-600, :root[data-theme='glass-dark'] .text-green-700, :root[data-theme='glass-dark'] .text-green-800, :root[data-theme='glass-dark'] .text-green-900 { color: #86efac; }
+:root[data-theme='glass-dark'] .bg-green-50, :root[data-theme='glass-dark'] .bg-green-100, :root[data-theme='glass-dark'] .bg-green-200 { background-color: rgb(74 222 128 / 0.16); }
+:root[data-theme='glass-dark'] .border-green-100, :root[data-theme='glass-dark'] .border-green-200, :root[data-theme='glass-dark'] .border-green-300 { border-color: rgb(74 222 128 / 0.4); }
+:root[data-theme='glass-dark'] .text-amber-600, :root[data-theme='glass-dark'] .text-amber-700, :root[data-theme='glass-dark'] .text-amber-800, :root[data-theme='glass-dark'] .text-amber-900 { color: #fcd34d; }
+:root[data-theme='glass-dark'] .bg-amber-50, :root[data-theme='glass-dark'] .bg-amber-100, :root[data-theme='glass-dark'] .bg-amber-200 { background-color: rgb(251 191 36 / 0.16); }
+:root[data-theme='glass-dark'] .border-amber-100, :root[data-theme='glass-dark'] .border-amber-200, :root[data-theme='glass-dark'] .border-amber-300 { border-color: rgb(251 191 36 / 0.4); }
+:root[data-theme='glass-dark'] .text-sky-600, :root[data-theme='glass-dark'] .text-sky-700, :root[data-theme='glass-dark'] .text-sky-800, :root[data-theme='glass-dark'] .text-sky-900 { color: #7dd3fc; }
+:root[data-theme='glass-dark'] .bg-sky-50, :root[data-theme='glass-dark'] .bg-sky-100, :root[data-theme='glass-dark'] .bg-sky-200 { background-color: rgb(56 189 248 / 0.16); }
+:root[data-theme='glass-dark'] .border-sky-100, :root[data-theme='glass-dark'] .border-sky-200, :root[data-theme='glass-dark'] .border-sky-300 { border-color: rgb(56 189 248 / 0.4); }
+:root[data-theme='glass-dark'] .text-blue-600, :root[data-theme='glass-dark'] .text-blue-700, :root[data-theme='glass-dark'] .text-blue-800, :root[data-theme='glass-dark'] .text-blue-900 { color: #93c5fd; }
+:root[data-theme='glass-dark'] .bg-blue-50, :root[data-theme='glass-dark'] .bg-blue-100, :root[data-theme='glass-dark'] .bg-blue-200 { background-color: rgb(96 165 250 / 0.16); }
+:root[data-theme='glass-dark'] .border-blue-100, :root[data-theme='glass-dark'] .border-blue-200, :root[data-theme='glass-dark'] .border-blue-300 { border-color: rgb(96 165 250 / 0.4); }
+:root[data-theme='glass-dark'] .text-emerald-600, :root[data-theme='glass-dark'] .text-emerald-700, :root[data-theme='glass-dark'] .text-emerald-800, :root[data-theme='glass-dark'] .text-emerald-900 { color: #6ee7b7; }
+:root[data-theme='glass-dark'] .bg-emerald-50, :root[data-theme='glass-dark'] .bg-emerald-100, :root[data-theme='glass-dark'] .bg-emerald-200 { background-color: rgb(52 211 153 / 0.16); }
+:root[data-theme='glass-dark'] .border-emerald-100, :root[data-theme='glass-dark'] .border-emerald-200, :root[data-theme='glass-dark'] .border-emerald-300 { border-color: rgb(52 211 153 / 0.4); }
+:root[data-theme='glass-dark'] .text-orange-600, :root[data-theme='glass-dark'] .text-orange-700, :root[data-theme='glass-dark'] .text-orange-800, :root[data-theme='glass-dark'] .text-orange-900 { color: #fdba74; }
+:root[data-theme='glass-dark'] .bg-orange-50, :root[data-theme='glass-dark'] .bg-orange-100, :root[data-theme='glass-dark'] .bg-orange-200 { background-color: rgb(251 146 60 / 0.16); }
+:root[data-theme='glass-dark'] .border-orange-100, :root[data-theme='glass-dark'] .border-orange-200, :root[data-theme='glass-dark'] .border-orange-300 { border-color: rgb(251 146 60 / 0.4); }
+:root[data-theme='glass-dark'] .text-purple-600, :root[data-theme='glass-dark'] .text-purple-700, :root[data-theme='glass-dark'] .text-purple-800, :root[data-theme='glass-dark'] .text-purple-900 { color: #d8b4fe; }
+:root[data-theme='glass-dark'] .bg-purple-50, :root[data-theme='glass-dark'] .bg-purple-100, :root[data-theme='glass-dark'] .bg-purple-200 { background-color: rgb(192 132 252 / 0.16); }
+:root[data-theme='glass-dark'] .border-purple-100, :root[data-theme='glass-dark'] .border-purple-200, :root[data-theme='glass-dark'] .border-purple-300 { border-color: rgb(192 132 252 / 0.4); }
+:root[data-theme='glass-dark'] .text-violet-600, :root[data-theme='glass-dark'] .text-violet-700, :root[data-theme='glass-dark'] .text-violet-800, :root[data-theme='glass-dark'] .text-violet-900 { color: #c4b5fd; }
+:root[data-theme='glass-dark'] .bg-violet-50, :root[data-theme='glass-dark'] .bg-violet-100, :root[data-theme='glass-dark'] .bg-violet-200 { background-color: rgb(167 139 250 / 0.16); }
+:root[data-theme='glass-dark'] .border-violet-100, :root[data-theme='glass-dark'] .border-violet-200, :root[data-theme='glass-dark'] .border-violet-300 { border-color: rgb(167 139 250 / 0.4); }
+:root[data-theme='glass-dark'] .text-rose-600, :root[data-theme='glass-dark'] .text-rose-700, :root[data-theme='glass-dark'] .text-rose-800, :root[data-theme='glass-dark'] .text-rose-900 { color: #fda4af; }
+:root[data-theme='glass-dark'] .bg-rose-50, :root[data-theme='glass-dark'] .bg-rose-100, :root[data-theme='glass-dark'] .bg-rose-200 { background-color: rgb(251 113 133 / 0.16); }
+:root[data-theme='glass-dark'] .border-rose-100, :root[data-theme='glass-dark'] .border-rose-200, :root[data-theme='glass-dark'] .border-rose-300 { border-color: rgb(251 113 133 / 0.4); }
+:root[data-theme='glass-dark'] .text-teal-600, :root[data-theme='glass-dark'] .text-teal-700, :root[data-theme='glass-dark'] .text-teal-800, :root[data-theme='glass-dark'] .text-teal-900 { color: #5eead4; }
+:root[data-theme='glass-dark'] .bg-teal-50, :root[data-theme='glass-dark'] .bg-teal-100, :root[data-theme='glass-dark'] .bg-teal-200 { background-color: rgb(45 212 191 / 0.16); }
+:root[data-theme='glass-dark'] .border-teal-100, :root[data-theme='glass-dark'] .border-teal-200, :root[data-theme='glass-dark'] .border-teal-300 { border-color: rgb(45 212 191 / 0.4); }
+:root[data-theme='glass-dark'] .text-yellow-600, :root[data-theme='glass-dark'] .text-yellow-700, :root[data-theme='glass-dark'] .text-yellow-800, :root[data-theme='glass-dark'] .text-yellow-900 { color: #fde047; }
+:root[data-theme='glass-dark'] .bg-yellow-50, :root[data-theme='glass-dark'] .bg-yellow-100, :root[data-theme='glass-dark'] .bg-yellow-200 { background-color: rgb(250 204 21 / 0.16); }
+:root[data-theme='glass-dark'] .border-yellow-100, :root[data-theme='glass-dark'] .border-yellow-200, :root[data-theme='glass-dark'] .border-yellow-300 { border-color: rgb(250 204 21 / 0.4); }
+:root[data-theme='glass-dark'] .text-lime-600, :root[data-theme='glass-dark'] .text-lime-700, :root[data-theme='glass-dark'] .text-lime-800, :root[data-theme='glass-dark'] .text-lime-900 { color: #bef264; }
+:root[data-theme='glass-dark'] .bg-lime-50, :root[data-theme='glass-dark'] .bg-lime-100, :root[data-theme='glass-dark'] .bg-lime-200 { background-color: rgb(163 230 53 / 0.16); }
+:root[data-theme='glass-dark'] .border-lime-100, :root[data-theme='glass-dark'] .border-lime-200, :root[data-theme='glass-dark'] .border-lime-300 { border-color: rgb(163 230 53 / 0.4); }
+:root[data-theme='glass-dark'] .text-pink-600, :root[data-theme='glass-dark'] .text-pink-700, :root[data-theme='glass-dark'] .text-pink-800, :root[data-theme='glass-dark'] .text-pink-900 { color: #f9a8d4; }
+:root[data-theme='glass-dark'] .bg-pink-50, :root[data-theme='glass-dark'] .bg-pink-100, :root[data-theme='glass-dark'] .bg-pink-200 { background-color: rgb(244 114 182 / 0.16); }
+:root[data-theme='glass-dark'] .border-pink-100, :root[data-theme='glass-dark'] .border-pink-200, :root[data-theme='glass-dark'] .border-pink-300 { border-color: rgb(244 114 182 / 0.4); }
+:root[data-theme='glass-dark'] .text-indigo-600, :root[data-theme='glass-dark'] .text-indigo-700, :root[data-theme='glass-dark'] .text-indigo-800, :root[data-theme='glass-dark'] .text-indigo-900 { color: #a5b4fc; }
+:root[data-theme='glass-dark'] .bg-indigo-50, :root[data-theme='glass-dark'] .bg-indigo-100, :root[data-theme='glass-dark'] .bg-indigo-200 { background-color: rgb(129 140 248 / 0.16); }
+:root[data-theme='glass-dark'] .border-indigo-100, :root[data-theme='glass-dark'] .border-indigo-200, :root[data-theme='glass-dark'] .border-indigo-300 { border-color: rgb(129 140 248 / 0.4); }
+:root[data-theme='glass-dark'] .text-cyan-600, :root[data-theme='glass-dark'] .text-cyan-700, :root[data-theme='glass-dark'] .text-cyan-800, :root[data-theme='glass-dark'] .text-cyan-900 { color: #67e8f9; }
+:root[data-theme='glass-dark'] .bg-cyan-50, :root[data-theme='glass-dark'] .bg-cyan-100, :root[data-theme='glass-dark'] .bg-cyan-200 { background-color: rgb(34 211 238 / 0.16); }
+:root[data-theme='glass-dark'] .border-cyan-100, :root[data-theme='glass-dark'] .border-cyan-200, :root[data-theme='glass-dark'] .border-cyan-300 { border-color: rgb(34 211 238 / 0.4); }
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='glass-dark'] {
+    --glass: rgb(22 34 29 / 0.92);
+    --glass-strong: rgb(14 22 19 / 0.96);
+  }
+}
+@media print {
+  :root[data-theme='glass-dark'] body,
+  :root[data-theme='glass-dark'] body * { color: #1e2a26 !important; }
+  :root[data-theme='glass-dark'] body { background: #fff !important; }
 }
