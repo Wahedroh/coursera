@@ -358,6 +358,13 @@
       "when": 1797398857705,
       "tag": "0050_card_game_appeal",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 1797580198035,
+      "tag": "0051_class_partial_closure",
+      "breakpoints": true
     }
   ]
 }

@@ -34,11 +34,29 @@ export const closureInputSchema = z
     note: z.string().trim().max(200).default(''),
     /** สร้างประกาศ "งดเรียน" ให้นักเรียนของโรงเรียนนั้น */
     notifyStudents: z.boolean().default(false),
+    /** ลาเฉพาะห้องเดียว (วันเดียว) · periods = งดกี่คาบ (null = ทุกคาบของห้องนั้นวันนั้น) */
+    classId: z.string().min(1).nullable().default(null),
+    periods: z.number().int().min(1).max(12).nullable().default(null),
   })
   .refine((x) => x.from <= x.to, { message: 'วันสิ้นสุดต้องไม่ก่อนวันเริ่ม' })
+  .refine((x) => !x.classId || x.from === x.to, { message: 'ลาเฉพาะห้องได้ทีละวัน' })
+  .refine((x) => !x.periods || x.classId, { message: 'ระบุจำนวนคาบได้เฉพาะการลาเฉพาะห้อง' })
   .refine((x) => (Date.parse(x.to) - Date.parse(x.from)) / 86400_000 < MAX_CLOSURE_DAYS, { message: `ปิดได้ครั้งละไม่เกิน ${MAX_CLOSURE_DAYS} วัน` })
 export type ClosureInput = z.infer<typeof closureInputSchema>
-export type Closure = { id: string; schoolId: string | null; schoolName: string | null; from: string; to: string; reason: ClosureReason; note: string; createdAt: number }
+export type Closure = {
+  id: string
+  schoolId: string | null
+  schoolName: string | null
+  /** ลาเฉพาะห้อง: ห้องและจำนวนคาบที่งด (null = ทุกคาบของห้องนั้นวันนั้น) */
+  classId: string | null
+  className: string | null
+  periods: number | null
+  from: string
+  to: string
+  reason: ClosureReason
+  note: string
+  createdAt: number
+}
 export const closureText = (c: Pick<Closure, 'reason' | 'note'>) => (c.note ? `${CLOSURE_LABEL[c.reason]} · ${c.note}` : CLOSURE_LABEL[c.reason])
 
 // ---------- สถานที่ ----------
@@ -179,6 +197,8 @@ export type Stop = {
     note: string
     closureId: string
     allSchools: boolean
+    /** ลาเฉพาะห้อง (บางคาบ) ไม่ใช่ปิดทั้งโรงเรียน */
+    classOnly: boolean
     makeupNeeded: boolean
     /** คาบชดเชยที่สอนแทนคาบที่ปิดนี้แล้ว (ต่อห้อง) — ห้องในจุดนี้ที่อยู่ในรายการ = ชดแล้ว */
     madeUp: { classId: string; date: string; mode: MakeupMode }[]

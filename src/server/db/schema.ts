@@ -590,6 +590,9 @@ export const schoolClosures = sqliteTable(
     announcementIds: text('announcement_ids', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     /** ต้องสอนชดเชยไหม (วันหยุดราชการ = ไม่ต้อง โดยปริยาย) */
     makeupNeeded: integer('makeup_needed', { mode: 'boolean' }).notNull().default(true),
+    /** ลาเฉพาะห้อง (วันเดียว): ห้องนี้งดกี่คาบ (null = ทุกคาบของห้องนั้นวันนั้น) · ไม่มี classId = ปิดทั้งโรงเรียน */
+    classId: text('class_id').references(() => classes.id),
+    periods: integer('periods'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('school_closures_dates_idx').on(t.fromDate, t.toDate)],

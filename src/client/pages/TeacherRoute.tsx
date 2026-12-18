@@ -28,6 +28,7 @@ export default function TeacherRoute() {
   const [appts, setAppts] = useState<Appointment[]>([])
   const [places, setPlaces] = useState<SchoolPlace[] | null>(null)
   const [closing, setClosing] = useState<CloseTarget | null>(null)
+  const [leaving, setLeaving] = useState<LeaveTarget | null>(null)
   const [makingUp, setMakingUp] = useState<{ closureId: string; school: string; forDate: string; label: string; classes: { id: string; name: string; periods: number }[] } | null>(null)
 
   const fail = useCallback((e: unknown) => setError(handle(e)), [handle])
@@ -151,8 +152,9 @@ export default function TeacherRoute() {
                   {s.closed ? (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <span className="text-rose-800">
-                        <Icon n="closed" /> ปิด: {CLOSURE_LABEL[s.closed.reason]}
-                        {s.closed.note ? ` · ${s.closed.note}` : ''} {s.closed.allSchools ? '(ทุกโรงเรียน)' : ''} — ไม่นับคาบ/การเดินทาง ไม่เตือน ไม่นำทาง
+                        <Icon n="closed" /> {s.closed.classOnly ? `ลา ${s.periods} คาบ: ${s.classes.map((c) => c.name).join(', ')} · ` : 'ปิด: '}
+                        {CLOSURE_LABEL[s.closed.reason]}
+                        {s.closed.note ? ` · ${s.closed.note}` : ''} {s.closed.allSchools ? '(ทุกโรงเรียน)' : ''} — {s.closed.classOnly ? 'ไม่นับคาบที่ลา · นัดสอนชดได้' : 'ไม่นับคาบ/การเดินทาง ไม่เตือน ไม่นำทาง'}
                       </span>
                       <MadeUpBadge stop={s} />
                       <div className="flex flex-wrap gap-2 w-full">
@@ -167,7 +169,7 @@ export default function TeacherRoute() {
                           {s.closed.makeupNeeded ? 'ไม่ต้องชดเชย' : 'ต้องชดเชย'}
                         </button>
                         <button type="button" className="rounded-lg bg-white border-2 border-line px-2 py-0.5 text-xs font-bold" onClick={() => void removeClosure(s.closed!.closureId)}>
-                          ยกเลิกการปิด
+                          {s.closed.classOnly ? 'ยกเลิกการลา' : 'ยกเลิกการปิด'}
                         </button>
                       </div>
                     </div>
@@ -197,9 +199,14 @@ export default function TeacherRoute() {
                         <Icon n="compass" /> นำทาง
                       </a>
                       {s.kind === 'school' ? (
-                        <button type="button" className="rounded-lg bg-rose-100 text-rose-800 px-2.5 py-1 text-xs font-bold" onClick={() => setClosing({ schoolId: s.key, name: s.name })}>
-                          ปิดโรงเรียนนี้…
-                        </button>
+                        <>
+                          <button type="button" className="rounded-lg bg-amber-100 text-amber-900 px-2.5 py-1 text-xs font-bold" onClick={() => setLeaving({ school: s.name, classes: s.classes })}>
+                            ลาบางคาบ…
+                          </button>
+                          <button type="button" className="rounded-lg bg-rose-100 text-rose-800 px-2.5 py-1 text-xs font-bold" onClick={() => setClosing({ schoolId: s.key, name: s.name })}>
+                            ปิดโรงเรียนนี้…
+                          </button>
+                        </>
                       ) : (
                         <button type="button" className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-bold" onClick={() => void removeAppt(s.key.slice(5))}>
                           ลบนัด
@@ -221,6 +228,19 @@ export default function TeacherRoute() {
                 onCancel={() => setMakingUp(null)}
                 onDone={(msg) => {
                   setMakingUp(null)
+                  setFlash(msg)
+                  reload()
+                }}
+                onError={fail}
+              />
+            )}
+            {leaving && (
+              <LeaveForm
+                target={leaving}
+                date={date}
+                onCancel={() => setLeaving(null)}
+                onDone={(msg) => {
+                  setLeaving(null)
                   setFlash(msg)
                   reload()
                 }}
@@ -252,7 +272,7 @@ export default function TeacherRoute() {
               {closures.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center gap-2 border-t border-stone-100 py-2 text-sm">
                   <b>{c.from === c.to ? short(c.from) : `${short(c.from)} – ${short(c.to)}`}</b>
-                  <span>{c.schoolName ?? 'ทุกโรงเรียน'}</span>
+                  <span>{c.className ? `${c.className} (ลา ${c.periods ? `${c.periods} คาบ` : 'ทั้งวัน'})` : (c.schoolName ?? 'ทุกโรงเรียน')}</span>
                   <span className="text-rose-800">
                     {CLOSURE_LABEL[c.reason]}
                     {c.note ? ` · ${c.note}` : ''}
@@ -544,7 +564,7 @@ function GeneralMakeupForm({ closures, onCancel, onDone, onError }: { closures: 
               <option value="">— ไม่ผูก —</option>
               {linkable.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {shortDay(c.from)} · {c.schoolName ?? 'ทุกโรงเรียน'} · {c.note || CLOSURE_LABEL[c.reason]}
+                  {shortDay(c.from)} · {c.className ? `ลา ${c.className}` : (c.schoolName ?? 'ทุกโรงเรียน')} · {c.note || CLOSURE_LABEL[c.reason]}
                 </option>
               ))}
             </select>
@@ -699,6 +719,86 @@ function CloseForm({ target, date, onCancel, onDone, onError }: { target: CloseT
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>
           บันทึกการปิด
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          ยกเลิก
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+type LeaveTarget = { school: string; classes: { id: string; name: string; periods: number }[] }
+
+/** ลาเฉพาะบางคาบของห้องเดียว (วันนี้) — สอนคาบแรก ๆ ตามปกติ คาบท้าย ๆ เป็นคาบที่ลา แล้วนัดสอนชดได้ */
+function LeaveForm({ target, date, onCancel, onDone, onError }: { target: LeaveTarget; date: string; onCancel: () => void; onDone: (msg: string) => void; onError: (e: unknown) => void }) {
+  const [classId, setClassId] = useState(target.classes[0]?.id ?? '')
+  const cls = target.classes.find((c) => c.id === classId)
+  const max = cls?.periods ?? 1
+  const [periods, setPeriods] = useState(max)
+  const [reason, setReason] = useState<ClosureReason>('leave')
+  const [note, setNote] = useState('')
+  const [notify, setNotify] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const n = Math.min(periods, max)
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await api('/api/teacher/closures', { body: { schoolId: null, from: date, to: date, reason, note, notifyStudents: notify, classId, periods: n } })
+      onDone(`บันทึกลา ${cls?.name} ${n} คาบ (${short(date)}) แล้ว — นัดสอนชดได้จากรายการค้างชดเชย`)
+    } catch (err) {
+      onError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={save} className="rounded-2xl border-2 border-amber-200 bg-white p-3 flex flex-col gap-2" data-testid="leave-form">
+      <b>ลาบางคาบ: {target.school} · {short(date)}</b>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="ห้องที่ลา">
+        {target.classes.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={classId === c.id}
+            onClick={() => {
+              setClassId(c.id)
+              setPeriods(c.periods)
+            }}
+            className={`rounded-full border-2 px-3 py-1 text-sm ${classId === c.id ? 'border-board bg-board-soft font-extrabold' : 'border-line'}`}
+          >
+            {c.name} ({c.periods} คาบ)
+          </button>
+        ))}
+      </div>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        ลา
+        <select aria-label="จำนวนคาบที่ลา" className={input} value={n} onChange={(e) => setPeriods(Number(e.target.value))}>
+          {Array.from({ length: max }, (_, i) => i + 1).map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
+        คาบ จาก {max} คาบ {n < max ? `(สอน ${max - n} คาบแรก)` : '(ทั้งหมดของห้องนี้)'}
+      </label>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="เหตุผลที่ลา">
+        {CLOSURE_REASONS.map((r) => (
+          <button key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => setReason(r)} className={`rounded-full border-2 px-3 py-1 text-sm ${reason === r ? 'border-board bg-board-soft font-extrabold' : 'border-line'}`}>
+            {CLOSURE_LABEL[r]}
+          </button>
+        ))}
+      </div>
+      <input aria-label="หมายเหตุการลา" className={input} placeholder="หมายเหตุ เช่น “ไม่สบาย”" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
+        ประกาศ “งดเรียน” ให้นักเรียนห้องนี้เห็น
+      </label>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={busy || !classId}>
+          บันทึกการลา
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
           ยกเลิก
