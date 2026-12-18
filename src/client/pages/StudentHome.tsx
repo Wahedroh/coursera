@@ -19,6 +19,7 @@ import AssignmentSheet from '../components/AssignmentSheet'
 import { clearDrafts } from '../lib/session'
 import { Button, Card, Loading } from '../ui'
 import Icon from '../components/Icon'
+import ThemeToggle from '../components/ThemeToggle'
 import IconCredit from '../components/IconCredit'
 import StudentHomeCards from '../components/StudentHomeCards'
 import StudentMakeupCards from '../components/StudentMakeupCards'
@@ -250,7 +251,8 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
             </Card>
           </Link>
         )}
-        <Button variant="ghost" onClick={logout} className="mt-4">
+        <ThemeToggle className="mt-4 self-center text-stone-600" />
+        <Button variant="ghost" onClick={logout} className="mt-1">
           ออกจากระบบ
         </Button>
         <IconCredit className="text-center text-stone-400" />

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import Icon, { type IconName } from '../components/Icon'
+import ThemeToggle from '../components/ThemeToggle'
 import IconCredit from '../components/IconCredit'
 
 type Item = { to: string; label: string; icon: IconName; end?: boolean; badge?: 'unread' | 'leaves' | 'makeups' }
@@ -130,7 +131,8 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
         <nav aria-label="เมนูหลัก" className="hidden md:flex md:flex-col">
           {links(false)}
         </nav>
-        <button type="button" onClick={logout} className="hidden md:block md:mt-auto text-xs text-green-100/80 px-3 py-2 text-left whitespace-nowrap">
+        <ThemeToggle className="hidden md:inline-flex md:mt-auto text-green-50" />
+        <button type="button" onClick={logout} className="hidden md:block text-xs text-green-100/80 px-3 py-2 text-left whitespace-nowrap">
           <Icon n="logout" /> ออกจากระบบ
         </button>
         <IconCredit className="hidden md:block px-3 text-green-100/60" />
@@ -144,7 +146,8 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
             <nav aria-label="เมนูครู (มือถือ)" className="flex flex-col gap-1" onClick={() => setMenu(false)}>
               {links(true)}
             </nav>
-            <button type="button" onClick={logout} className="mt-3 text-sm text-green-100/80 px-3 py-2">
+            <ThemeToggle className="mt-3 text-green-50" />
+            <button type="button" onClick={logout} className="mt-1 text-sm text-green-100/80 px-3 py-2">
               <Icon n="logout" /> ออกจากระบบ
             </button>
             <IconCredit className="px-3 text-green-100/60" />
