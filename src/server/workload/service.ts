@@ -114,8 +114,15 @@ async function loadCtx(db: Db, from: string, to: string, withSlots = true): Prom
   }
 }
 
+/** ปิดทั้งโรงเรียน (หรือทุกโรงเรียน) วันนี้ — ไม่รวมการลาเฉพาะห้อง */
 const closureOf = (ctx: Pick<Ctx, 'closures'>, schoolId: string, date: string) =>
-  ctx.closures.find((c) => c.fromDate <= date && date <= c.toDate && c.schoolId === schoolId) ?? ctx.closures.find((c) => c.fromDate <= date && date <= c.toDate && c.schoolId === null) ?? null
+  ctx.closures.find((c) => !c.classId && c.fromDate <= date && date <= c.toDate && c.schoolId === schoolId) ??
+  ctx.closures.find((c) => !c.classId && c.fromDate <= date && date <= c.toDate && c.schoolId === null) ??
+  null
+/** ลาเฉพาะห้องนี้วันนี้ (บางคาบหรือทุกคาบของห้อง) */
+const classClosureOf = (ctx: Pick<Ctx, 'closures'>, classId: string, date: string) => ctx.closures.find((c) => c.classId === classId && c.fromDate <= date && date <= c.toDate) ?? null
+const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 
 /** ตรวจว่าห้องนี้งดสอนวันนี้ไหม (ใช้กับแจ้งเตือน/การ์ดกำลังสอน) */
 export async function closedChecker(db: Db, from: string, to: string): Promise<(classId: string, date: string) => { reason: ClosureReason; note: string } | null> {
@@ -124,7 +131,8 @@ export async function closedChecker(db: Db, from: string, to: string): Promise<(
   const school = new Map(cls.map((c) => [c.id, c.schoolId]))
   return (classId, date) => {
     const sid = school.get(classId)
-    const c = sid ? closureOf({ closures }, sid, date) : null
+    // ลาเฉพาะห้องแบบบางคาบ: ห้องนี้ยังมีสอน จึงไม่นับว่างดทั้งวัน
+    const c = (sid ? closureOf({ closures }, sid, date) : null) ?? closures.find((x) => x.classId === classId && x.periods === null && x.fromDate <= date && date <= x.toDate) ?? null
     return c ? { reason: c.reason as ClosureReason, note: c.note } : null
   }
 }
@@ -138,6 +146,43 @@ function planDay(ctx: Ctx, date: string, paused: boolean): DayPlan {
     ...ctx.makeups.filter((m) => m.date === date && classOn(ctx.classes.get(m.classId), date)).map((m) => ({ start: m.start, end: m.end, makeup: m })),
   ].sort((a, b) => a.start.localeCompare(b.start))
   const stops: Stop[] = []
+  // ห้องที่ลาบางคาบวันนี้: ยังสอนได้อีกกี่คาบ (คาบทั้งหมดของห้องวันนี้ − คาบที่ลา)
+  const teachLeft = new Map<string, number>()
+  for (const e of entries) {
+    if (!e.slot) continue
+    const cc = classClosureOf(ctx, e.slot.classId, date)
+    if (!cc || teachLeft.has(e.slot.classId)) continue
+    const total = entries.filter((x) => x.slot?.classId === e.slot!.classId).reduce((n, x) => n + slotPeriods(x.slot!), 0)
+    teachLeft.set(e.slot.classId, total - Math.min(cc.periods ?? total, total))
+  }
+  /** เพิ่มคาบของโรงเรียน: ต่อกับจุดก่อนหน้าถ้าเป็นโรงเรียนเดียวกันและสถานะปิดเดียวกัน */
+  const addSchool = (c: ClassRow, start: string, end: string, periods: number, cl: ClosureRow | null) => {
+    const last = stops.at(-1)
+    if (last && last.kind === 'school' && last.key === c.schoolId && (last.closed?.closureId ?? null) === (cl?.id ?? null)) {
+      last.end = end
+      last.periods += periods
+      const same = last.classes.find((x) => x.id === c.id)
+      if (same) same.periods += periods
+      else last.classes.push({ id: c.id, name: c.name, periods })
+      return
+    }
+    const sch = ctx.schools.get(c.schoolId)
+    stops.push({
+      kind: 'school',
+      key: c.schoolId,
+      name: sch?.name ?? '',
+      start,
+      end,
+      periods,
+      classes: [{ id: c.id, name: c.name, periods }],
+      closed: cl ? { reason: cl.reason as ClosureReason, note: cl.note, closureId: cl.id, allSchools: cl.schoolId === null, classOnly: !!cl.classId, makeupNeeded: cl.makeupNeeded, madeUp: [] } : null,
+      lat: sch?.lat ?? null,
+      lng: sch?.lng ?? null,
+      nav: navUrl({ lat: sch?.lat ?? null, lng: sch?.lng ?? null, name: sch?.name ?? '' }),
+      countPeriods: sch?.countPeriods ?? true,
+      countTrips: sch?.countTrips ?? true,
+    })
+  }
   for (const e of entries) {
     if (e.makeup) {
       const m = e.makeup
@@ -172,32 +217,17 @@ function planDay(ctx: Ctx, date: string, paused: boolean): DayPlan {
     const s = e.slot!
     const c = ctx.classes.get(s.classId)!
     const periods = slotPeriods(s)
-    const last = stops.at(-1)
-    if (last && last.kind === 'school' && last.key === c.schoolId && !last.closed === !closureOf(ctx, c.schoolId, date)) {
-      last.end = s.end
-      last.periods += periods
-      const same = last.classes.find((x) => x.id === c.id)
-      if (same) same.periods += periods
-      else last.classes.push({ id: c.id, name: c.name, periods })
+    const cl = closureOf(ctx, c.schoolId, date)
+    if (cl) {
+      addSchool(c, s.start, s.end, periods, cl)
       continue
     }
-    const sch = ctx.schools.get(c.schoolId)
-    const cl = closureOf(ctx, c.schoolId, date)
-    stops.push({
-      kind: 'school',
-      key: c.schoolId,
-      name: sch?.name ?? '',
-      start: s.start,
-      end: s.end,
-      periods,
-      classes: [{ id: c.id, name: c.name, periods }],
-      closed: cl ? { reason: cl.reason as ClosureReason, note: cl.note, closureId: cl.id, allSchools: cl.schoolId === null, makeupNeeded: cl.makeupNeeded, madeUp: [] } : null,
-      lat: sch?.lat ?? null,
-      lng: sch?.lng ?? null,
-      nav: navUrl({ lat: sch?.lat ?? null, lng: sch?.lng ?? null, name: sch?.name ?? '' }),
-      countPeriods: sch?.countPeriods ?? true,
-      countTrips: sch?.countTrips ?? true,
-    })
+    // ลาเฉพาะห้องบางคาบ: สอนคาบแรก ๆ ของห้องนั้นตามปกติ คาบที่เหลือ (ท้าย ๆ) เป็นคาบที่ลา
+    const teach = Math.min(periods, teachLeft.get(c.id) ?? periods)
+    if (teachLeft.has(c.id)) teachLeft.set(c.id, (teachLeft.get(c.id) ?? 0) - teach)
+    const split = hhmm(Math.round(mins(s.start) + ((mins(s.end) - mins(s.start)) * teach) / periods))
+    if (teach > 0) addSchool(c, s.start, teach === periods ? s.end : split, teach, null)
+    if (teach < periods) addSchool(c, teach > 0 ? split : s.start, s.end, periods - teach, classClosureOf(ctx, c.id, date))
   }
   // คาบที่ปิด: ห้องไหนสอนชดแล้ว — คาบชดของการปิดนี้ ที่ระบุว่าแทนวันนี้ (ไม่ระบุวัน = นับเฉพาะการปิดวันเดียว)
   for (const st of stops) {
@@ -322,34 +352,72 @@ export async function setSlotPeriods(db: Db, slotId: string, periods: number | n
 // ---------- ปิดโรงเรียน ----------
 export async function listClosures(db: Db, from: string): Promise<Closure[]> {
   const rows = await db
-    .select({ c: schoolClosures, schoolName: schools.name })
+    .select({ c: schoolClosures, schoolName: schools.name, className: classes.name })
     .from(schoolClosures)
     .leftJoin(schools, eq(schools.id, schoolClosures.schoolId))
+    .leftJoin(classes, eq(classes.id, schoolClosures.classId))
     .where(gte(schoolClosures.toDate, from))
     .orderBy(asc(schoolClosures.fromDate))
-  return rows.map(({ c, schoolName }) => ({ id: c.id, schoolId: c.schoolId, schoolName: schoolName ?? null, from: c.fromDate, to: c.toDate, reason: c.reason as ClosureReason, note: c.note, createdAt: c.createdAt }))
+  return rows.map(({ c, schoolName, className }) => ({
+    id: c.id,
+    schoolId: c.schoolId,
+    schoolName: schoolName ?? null,
+    classId: c.classId,
+    className: c.classId ? (className ?? null) : null,
+    periods: c.periods,
+    from: c.fromDate,
+    to: c.toDate,
+    reason: c.reason as ClosureReason,
+    note: c.note,
+    createdAt: c.createdAt,
+  }))
 }
 
 export async function createClosure(db: Db, input: ClosureInput, t: number): Promise<string> {
   let schoolName: string | null = null
-  if (input.schoolId) {
-    const [s] = await db.select({ name: schools.name }).from(schools).where(eq(schools.id, input.schoolId))
+  let schoolId = input.schoolId
+  let className: string | null = null
+  if (input.classId) {
+    // ลาเฉพาะห้อง: โรงเรียนตามห้องนั้นเสมอ
+    const [k] = await db.select({ name: classes.name, schoolId: classes.schoolId }).from(classes).where(eq(classes.id, input.classId))
+    if (!k) throw apiError('class_not_found', 'ไม่พบห้องนี้', 404)
+    schoolId = k.schoolId
+    className = k.name
+    const same = await closuresBetween(db, input.from, input.to)
+    if (same.some((c) => !c.classId && (c.schoolId === null || c.schoolId === schoolId))) throw apiError('already_closed', 'วันนั้นปิดทั้งโรงเรียนอยู่แล้ว', 409)
+    if (same.some((c) => c.classId === input.classId)) throw apiError('already_closed', 'ห้องนี้ลาวันนั้นไว้แล้ว — ยกเลิกของเดิมก่อน', 409)
+  }
+  if (schoolId) {
+    const [s] = await db.select({ name: schools.name }).from(schools).where(eq(schools.id, schoolId))
     if (!s) throw apiError('school_not_found', 'ไม่พบโรงเรียนนี้', 404)
     schoolName = s.name
   }
   const id = newId()
   let announcementIds: string[] = []
   if (input.notifyStudents) {
-    const cls = (await activeClasses(db)).filter((c) => !input.schoolId || c.schoolId === input.schoolId)
+    const cls = input.classId ? [{ id: input.classId }] : (await activeClasses(db)).filter((c) => !schoolId || c.schoolId === schoolId)
+    const what = input.classId ? `${className}${input.periods ? ` งด ${input.periods} คาบ` : ''}` : (schoolName ?? 'ทุกโรงเรียน')
     if (cls.length)
       announcementIds = await createAnnouncements(
         db,
         cls.map((c) => c.id),
-        { title: `งดเรียน ${dateText(input.from, input.to)}`, body: `${schoolName ?? 'ทุกโรงเรียน'}: ${closureText(input)}`, pinned: true, expiresOn: input.to },
+        { title: `งดเรียน ${dateText(input.from, input.to)}`, body: `${what}: ${closureText(input)}`, pinned: true, expiresOn: input.to },
         t,
       )
   }
-  await db.insert(schoolClosures).values({ id, schoolId: input.schoolId, fromDate: input.from, toDate: input.to, reason: input.reason, note: input.note, announcementIds, makeupNeeded: input.reason !== 'holiday', createdAt: t })
+  await db.insert(schoolClosures).values({
+    id,
+    schoolId,
+    classId: input.classId,
+    periods: input.classId ? input.periods : null,
+    fromDate: input.from,
+    toDate: input.to,
+    reason: input.reason,
+    note: input.note,
+    announcementIds,
+    makeupNeeded: input.reason !== 'holiday',
+    createdAt: t,
+  })
   return id
 }
 
@@ -509,6 +577,8 @@ export async function makeupSummary(db: Db, from: string, to: string): Promise<M
   const school = new Map(sch.map((s) => [s.id, s]))
   const out: MakeupSummary['closures'] = []
   for (const c of closures) {
+    // ลาเฉพาะห้องในวันที่ปิดทั้งโรงเรียนอยู่แล้ว → นับที่การปิดโรงเรียน (ไม่นับซ้ำ)
+    if (c.classId && closures.some((x) => !x.classId && (x.schoolId === null || x.schoolId === c.schoolId) && x.fromDate <= c.fromDate && c.fromDate <= x.toDate)) continue
     const rows = new Map<string, { id: string; name: string; schoolName: string; closed: number; madeUp: number; online: number }>()
     const blank = (k: ClassRow) => ({ id: k.id, name: k.name, schoolName: school.get(k.schoolId)?.name ?? '', closed: 0, madeUp: 0, online: 0 })
     for (let d = c.fromDate; d <= c.toDate; d = addDays(d, 1)) {
@@ -516,12 +586,14 @@ export async function makeupSummary(db: Db, from: string, to: string): Promise<M
       for (const sl of slots) {
         if (sl.weekday !== wd || !slotActiveOn(sl, d)) continue
         const k = cls.find((x) => x.id === sl.classId)
-        if (!k || (c.schoolId && k.schoolId !== c.schoolId) || school.get(k.schoolId)?.countPeriods === false) continue
+        if (!k || (c.schoolId && k.schoolId !== c.schoolId) || (c.classId && k.id !== c.classId) || school.get(k.schoolId)?.countPeriods === false) continue
         const row = rows.get(k.id) ?? blank(k)
         row.closed += slotPeriods(sl)
         rows.set(k.id, row)
       }
     }
+    // ลาบางคาบ: งดเท่าที่ลา (ไม่เกินคาบของห้องวันนั้น)
+    if (c.classId && c.periods) for (const r of rows.values()) r.closed = Math.min(r.closed, c.periods)
     for (const m of made.filter((x) => x.closureId === c.id)) {
       const k = cls.find((x) => x.id === m.classId)
       if (!k) continue

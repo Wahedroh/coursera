@@ -390,3 +390,63 @@ describe('เพิ่มคาบสอนชดเชยเอง (ไม่�
     expect(sum.closures[0].classes.find((c: { name: string }) => c.name === 'ดรุณ ชั้น 5')).toMatchObject({ closed: 2, madeUp: 2 })
   })
 })
+
+describe('ลาบางคาบ (เฉพาะห้อง)', () => {
+  it('ลา 2 จาก 3 คาบ: สอนคาบแรก ที่เหลือเป็นคาบที่ลา · ยังนับการเดินทาง · ค้างชด 2 คาบ → นัดชดแล้วครบ', async () => {
+    const { cookie, a, b } = await setup()
+    const sb = await seedStudent(db(), b.classId)
+    const sa = await seedStudent(db(), a.classId)
+    const res = await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-07', to: '2030-01-07', reason: 'leave', note: 'ไม่สบาย', classId: b.classId, periods: 2, notifyStudents: true }, { cookie })
+    expect(res.status).toBe(200)
+    const { id } = await json(res)
+
+    const w = await json(await getJson('/api/teacher/workload?from=2030-01-07&to=2030-01-07', cookie))
+    const mon = w.days[0]
+    expect(mon.stops.map((s: { name: string; periods: number; start: string; end: string; closed: { classOnly: boolean } | null }) => [s.name, s.periods, s.start, s.end, s.closed?.classOnly ?? null])).toEqual([
+      ['ดรุณ', 3, '08:30', '11:10', null],
+      ['บำรุงอิสลาม', 1, '13:00', '13:50', null],
+      ['บำรุงอิสลาม', 2, '13:50', '15:30', true],
+    ])
+    expect([mon.periods, mon.closedPeriods, mon.trips]).toEqual([4, 2, 2])
+
+    const list = await json(await getJson('/api/teacher/closures?from=2030-01-01', cookie))
+    expect(list[0]).toMatchObject({ id, schoolId: b.schoolId, schoolName: 'บำรุงอิสลาม', classId: b.classId, className: 'บำรุงอิสลาม ชั้น 3', periods: 2 })
+    // ประกาศเฉพาะห้องที่ลา
+    expect((await json(await getJson('/api/student/announcements', await studentCookie(sb.id)))).some((x: { body: string }) => x.body.includes('งด 2 คาบ'))).toBe(true)
+    expect((await json(await getJson('/api/student/announcements', await studentCookie(sa.id)))).length).toBe(0)
+
+    const summary = async () => json(await getJson('/api/teacher/workload/makeup?from=2030-01-01&to=2030-01-31', cookie))
+    let m = await summary()
+    expect(m.closures.map((c: { id: string; classes: { name: string; closed: number }[] }) => [c.id, c.classes.map((k) => [k.name, k.closed])])).toEqual([[id, [['บำรุงอิสลาม ชั้น 3', 2]]]])
+    expect((await json(await getJson('/api/teacher/makeups/owed', cookie))).total).toBe(2)
+
+    await postJson('/api/teacher/makeups', { closureId: id, classIds: [b.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite', forDate: '2030-01-07' }, { cookie })
+    m = await summary()
+    expect(m.totals).toMatchObject({ closed: 2, madeUp: 2, owed: 0 })
+    const day = (await json(await getJson('/api/teacher/workload?from=2030-01-07&to=2030-01-07', cookie))).days[0]
+    expect(day.stops[2].closed.madeUp).toEqual([{ classId: b.classId, date: '2030-01-12', mode: 'onsite' }])
+  })
+
+  it('ลาทั้งห้อง (ไม่ระบุคาบ) · ลาเกินคาบที่มี = ทั้งห้อง · ตรวจข้อมูล', async () => {
+    const { cookie, a, a2 } = await setup()
+    await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-07', to: '2030-01-07', reason: 'leave', note: '', classId: a2 }, { cookie })
+    await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-07', to: '2030-01-07', reason: 'leave', note: '', classId: a.classId, periods: 5 }, { cookie })
+    const mon = (await json(await getJson('/api/teacher/workload?from=2030-01-07&to=2030-01-07', cookie))).days[0]
+    expect(mon.stops.map((s: { name: string; periods: number; closed: unknown }) => [s.name, s.periods, !!s.closed])).toEqual([
+      ['ดรุณ', 2, true],
+      ['ดรุณ', 1, true],
+      ['บำรุงอิสลาม', 3, false],
+    ])
+    expect([mon.periods, mon.closedPeriods, mon.trips]).toEqual([3, 3, 1])
+    const owed = await json(await getJson('/api/teacher/makeups/owed', cookie))
+    expect(owed.total).toBe(3)
+
+    // ลาได้ทีละวัน · ระบุคาบต้องมีห้อง · ห้องไม่มีจริง · ลาซ้ำ · วันที่ปิดทั้งโรงเรียนแล้ว
+    expect((await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-07', to: '2030-01-08', reason: 'leave', classId: a2, periods: 1 }, { cookie })).status).toBe(400)
+    expect((await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-09', to: '2030-01-09', reason: 'leave', periods: 1 }, { cookie })).status).toBe(400)
+    expect((await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-09', to: '2030-01-09', reason: 'leave', classId: 'nope', periods: 1 }, { cookie })).status).toBe(404)
+    expect((await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-07', to: '2030-01-07', reason: 'leave', classId: a2, periods: 1 }, { cookie })).status).toBe(409)
+    await postJson('/api/teacher/closures', { schoolId: a.schoolId, from: '2030-01-14', to: '2030-01-14', reason: 'school-event', note: '' }, { cookie })
+    expect((await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-14', to: '2030-01-14', reason: 'leave', classId: a2, periods: 1 }, { cookie })).status).toBe(409)
+  })
+})

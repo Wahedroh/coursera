@@ -23,7 +23,7 @@ describe('สรุปรายสัปดาห์', () => {
     const days = [
       day('2026-12-01', [stop('ประสาน', 4), stop('บาเจาะ', 4)]),
       day('2026-12-02', [stop('บาเจาะ', 4)]),
-      day('2026-12-03', [stop('ดรุณ', 3), stop('ดารุล', 4), stop('ดรุณ', 1, { closed: { reason: 'holiday', note: '', closureId: 'c', allSchools: false, makeupNeeded: false, madeUp: [] } })]),
+      day('2026-12-03', [stop('ดรุณ', 3), stop('ดารุล', 4), stop('ดรุณ', 1, { closed: { reason: 'holiday', note: '', closureId: 'c', allSchools: false, classOnly: false, makeupNeeded: false, madeUp: [] } })]),
       day('2026-12-04', [mk('ประสาน', 2, 'online', '2026-11-22')]),
     ]
     expect(weeklySummaryText(days, 'อับดุลวาเหตุ เอียดบู')).toBe(
