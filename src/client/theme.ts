@@ -1,20 +1,20 @@
-/** ธีมของแอป (จำในเครื่องนี้เท่านั้น): 'classic' = แบบเดิม · 'glass' = Liquid Glass */
-export type Theme = 'classic' | 'glass'
+/** ธีมของแอป (จำในเครื่องนี้เท่านั้น): 'classic' = แบบเดิม · 'glass' = Liquid Glass · 'glass-dark' = Liquid Glass มืด */
+export const THEMES = ['classic', 'glass', 'glass-dark'] as const
+export type Theme = (typeof THEMES)[number]
 const KEY = 'app.theme'
 
 export function getTheme(): Theme {
   try {
-    return localStorage.getItem(KEY) === 'glass' ? 'glass' : 'classic'
+    const v = localStorage.getItem(KEY)
+    return (THEMES as readonly string[]).includes(v ?? '') ? (v as Theme) : 'classic'
   } catch {
     return 'classic'
   }
 }
 
 export function applyTheme(t: Theme) {
-  if (t === 'glass') document.documentElement.dataset.theme = 'glass'
-  else delete document.documentElement.dataset.theme
-  // แถบสถานะ iPhone/แอป: สีตามธีม
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'glass' ? '#cfe7dc' : '#1f5e46')
+  if (t === 'classic') delete document.documentElement.dataset.theme
+  else document.documentElement.dataset.theme = t
 }
 
 export function setTheme(t: Theme) {

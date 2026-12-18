@@ -1,26 +1,35 @@
 import { useState } from 'react'
 import { getTheme, setTheme, type Theme } from '../theme'
 
-/** สลับธีม แบบเดิม ↔ Liquid Glass (จำในเครื่องนี้) */
+const OPTIONS: { v: Theme; label: string }[] = [
+  { v: 'classic', label: 'เดิม' },
+  { v: 'glass', label: 'กระจก' },
+  { v: 'glass-dark', label: 'กระจกมืด' },
+]
+
+/** เลือกธีม: เดิม · Liquid Glass · Liquid Glass มืด (จำในเครื่องนี้) */
 export default function ThemeToggle({ className = '' }: { className?: string }) {
   const [t, setT] = useState<Theme>(getTheme)
-  const glass = t === 'glass'
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={glass}
-      onClick={() => {
-        const next: Theme = glass ? 'classic' : 'glass'
-        setTheme(next)
-        setT(next)
-      }}
-      className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold ${className}`}
-    >
-      <span aria-hidden="true" className={`relative inline-block h-5 w-9 rounded-full transition-colors ${glass ? 'bg-sky-400' : 'bg-stone-400/60'}`}>
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${glass ? 'left-[1.1rem]' : 'left-0.5'}`} />
-      </span>
-      ธีม Liquid Glass
-    </button>
+    <div className={`flex flex-col gap-1 px-3 py-2 ${className}`}>
+      <span className="text-xs font-semibold opacity-80">ธีม Liquid Glass</span>
+      <div role="radiogroup" aria-label="ธีม" className="inline-flex self-start rounded-full bg-black/15 p-0.5 text-xs font-bold">
+        {OPTIONS.map((o) => (
+          <button
+            key={o.v}
+            type="button"
+            role="radio"
+            aria-checked={t === o.v}
+            onClick={() => {
+              setTheme(o.v)
+              setT(o.v)
+            }}
+            className={`rounded-full px-2.5 py-1 whitespace-nowrap ${t === o.v ? 'bg-white text-stone-900 shadow' : ''}`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

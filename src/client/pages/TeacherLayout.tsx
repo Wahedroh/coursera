@@ -131,7 +131,7 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
         <nav aria-label="เมนูหลัก" className="hidden md:flex md:flex-col">
           {links(false)}
         </nav>
-        <ThemeToggle className="hidden md:inline-flex md:mt-auto text-green-50" />
+        <ThemeToggle className="hidden md:flex md:mt-auto text-green-50" />
         <button type="button" onClick={logout} className="hidden md:block text-xs text-green-100/80 px-3 py-2 text-left whitespace-nowrap">
           <Icon n="logout" /> ออกจากระบบ
         </button>
