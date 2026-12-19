@@ -588,7 +588,7 @@ export const schoolClosures = sqliteTable(
     note: text('note').notNull().default(''),
     /** ประกาศ "งดเรียน" ที่สร้างให้นักเรียน (ลบการปิด = ลบประกาศ) */
     announcementIds: text('announcement_ids', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
-    /** ต้องสอนชดเชยไหม (วันหยุดราชการ = ไม่ต้อง โดยปริยาย) */
+    /** ต้องสอนชดเชยไหม (ทุกเหตุผลต้องชดโดยปริยาย · ครูตั้ง "ไม่ต้องชดเชย" ได้) */
     makeupNeeded: integer('makeup_needed', { mode: 'boolean' }).notNull().default(true),
     /** ลาเฉพาะห้อง (วันเดียว): ห้องนี้งดกี่คาบ (null = ทุกคาบของห้องนั้นวันนั้น) · ไม่มี classId = ปิดทั้งโรงเรียน */
     classId: text('class_id').references(() => classes.id),
