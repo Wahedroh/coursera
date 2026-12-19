@@ -415,7 +415,7 @@ export async function createClosure(db: Db, input: ClosureInput, t: number): Pro
     reason: input.reason,
     note: input.note,
     announcementIds,
-    makeupNeeded: input.reason !== 'holiday',
+    makeupNeeded: true, // ทุกเหตุผลต้องชดเชย (รวมวันหยุดราชการ) · เปลี่ยนเป็น "ไม่ต้องชดเชย" ได้ทีละรายการ
     createdAt: t,
   })
   return id

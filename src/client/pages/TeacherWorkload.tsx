@@ -303,7 +303,7 @@ export default function TeacherWorkload() {
               )}
             </tbody>
           </table>
-          <p className="text-xs text-stone-500 pt-1">ปิดเพราะ “วันหยุดราชการ” ตั้งเป็นไม่ต้องชดเชยให้อัตโนมัติ (เปลี่ยนได้ที่หน้าเส้นทาง)</p>
+          <p className="text-xs text-stone-500 pt-1">ทุกการปิด (รวม “วันหยุดราชการ”) ตั้งเป็นต้องชดเชยให้อัตโนมัติ — เปลี่ยนเป็นไม่ต้องชดเชยได้ที่หน้าเส้นทาง</p>
         </Card>
       )}
 

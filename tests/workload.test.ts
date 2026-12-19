@@ -255,7 +255,7 @@ describe('สอนชดเชย', () => {
     expect(day.stops.find((s: { closed: unknown }) => s.closed).closed.madeUp).toEqual([{ classId: a.classId, date: '2030-01-12', mode: 'onsite' }])
   })
 
-  it('ค้างชดเชย → นัดที่โรงเรียน (นับเดินทาง) + ออนไลน์ Meet (ไม่นับเดินทาง) → ครบ · วันหยุดราชการไม่ต้องชดเชย', async () => {
+  it('ค้างชดเชย → นัดที่โรงเรียน (นับเดินทาง) + ออนไลน์ Meet (ไม่นับเดินทาง) → ครบ · วันหยุดราชการก็ต้องชดเชย', async () => {
     const { cookie, a, a2, b } = await setup()
     const s1 = await seedStudent(db(), a2)
     const { id: cid } = await json(await postJson('/api/teacher/closures', { schoolId: a.schoolId, from: '2030-01-07', to: '2030-01-07', reason: 'school-event', note: 'กีฬาสี' }, { cookie }))
@@ -295,10 +295,10 @@ describe('สอนชดเชย', () => {
     await putJson(`/api/teacher/closures/${cid}/makeup`, { needed: false }, cookie)
     expect((await summary()).totals).toMatchObject({ owed: 0, notNeeded: 3 })
 
-    // วันหยุดราชการ = ไม่ต้องชดเชยโดยปริยาย
+    // วันหยุดราชการ = ต้องชดเชยเหมือนเหตุผลอื่น
     await postJson('/api/teacher/closures', { schoolId: b.schoolId, from: '2030-01-14', to: '2030-01-14', reason: 'holiday', note: '' }, { cookie })
     const h = (await summary()).closures.find((c: { schoolName: string }) => c.schoolName === 'บำรุงอิสลาม')
-    expect(h).toMatchObject({ makeupNeeded: false })
+    expect(h).toMatchObject({ makeupNeeded: true })
     // ลบการปิด → คาบชดเชยที่สอนไปยังนับอยู่
     await del(`/api/teacher/closures/${cid}`, cookie)
     expect((await json(await getJson('/api/teacher/workload?from=2030-01-12&to=2030-01-12', cookie))).days[0].periods).toBe(2)
@@ -310,7 +310,8 @@ describe('สอนชดเชย', () => {
     expect(await owed()).toEqual({ total: 0, schools: [] })
     const { id: c7 } = await json(await postJson('/api/teacher/closures', { schoolId: a.schoolId, from: '2030-01-07', to: '2030-01-07', reason: 'school-event', note: 'กีฬาสี' }, { cookie }))
     const { id: c8 } = await json(await postJson('/api/teacher/closures', { schoolId: null, from: '2030-01-08', to: '2030-01-08', reason: 'other', note: 'น้ำท่วม' }, { cookie }))
-    await postJson('/api/teacher/closures', { schoolId: b.schoolId, from: '2030-01-14', to: '2030-01-14', reason: 'holiday', note: '' }, { cookie }) // วันหยุด = ไม่ต้องชด
+    const { id: c14 } = await json(await postJson('/api/teacher/closures', { schoolId: b.schoolId, from: '2030-01-14', to: '2030-01-14', reason: 'holiday', note: '' }, { cookie }))
+    await putJson(`/api/teacher/closures/${c14}/makeup`, { needed: false }, cookie) // ครูตั้งไม่ต้องชด
     // ม.5 ชดครบแล้ว (2 คาบ)
     await postJson('/api/teacher/makeups', { closureId: c7, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite', forDate: '2030-01-07' }, { cookie })
 
