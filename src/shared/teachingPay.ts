@@ -55,3 +55,20 @@ export function teachingPay(bySchool: { name: string; periods: number; onlinePer
   })
   return { groups, ...sum(groups) }
 }
+
+/** ยอดรายวันรายโรงเรียน (จาก /api/teacher/workload/pay-detail) — periods รวมออนไลน์แล้ว เหมือน bySchool */
+export type PayDayLine = { date: string; id: string; name: string; periods: number; onlinePeriods: number; trips: number; visits: number; closedPeriods: number; classes: string[] }
+export type PayDetail = { from: string; to: string; today: string; lines: PayDayLine[] }
+export type PaySheetRow = PayLine & { date: string; classes: string[] }
+export type PaySheetGroup = PaySum & { key: string; label: string; rows: PaySheetRow[] }
+
+/** ใบสรุปค่าสอนรายเดือน: แถวรายวันแยก 3 กลุ่ม (ยอดรวมแต่ละกลุ่มเท่ากับ teachingPay ของยอดรายโรงเรียน) */
+export function paySheet(lines: PayDayLine[]): PaySheetGroup[] {
+  const rows: PaySheetRow[] = [...lines]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'th'))
+    .flatMap((l) => teachingPay([l]).groups.flatMap((g) => g.schools).map((p) => ({ ...p, date: l.date, classes: l.classes })))
+  return PAY_GROUPS.map((g) => {
+    const rs = rows.filter((r) => g.match(r.name))
+    return { key: g.key, label: g.label, rows: rs, ...sum(rs) }
+  })
+}

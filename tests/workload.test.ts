@@ -4,6 +4,7 @@ import { getDb, newId } from '../src/server/db/client'
 import { classes } from '../src/server/db/schema'
 import { generateTeacherNotifications } from '../src/server/teacherNotify/service'
 import { countTrips, navUrl, parsePlace, slotPeriods } from '../src/shared/workload'
+import { paySheet, teachingPay } from '../src/shared/teachingPay'
 import { del, getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass, seedStudent, studentCookie } from './helpers'
 
 const db = () => getDb(env)
@@ -176,6 +177,22 @@ describe('ตั้งรายโรงเรียน: นับคาบ / �
     const row = (n: string) => w.bySchool.find((x: { name: string }) => x.name === n)
     expect(row('ดรุณ')).toMatchObject({ periods: 3, onlinePeriods: 2, trips: 1, visits: 1 })
     expect(row('บำรุงอิสลาม')).toMatchObject({ periods: 1, onlinePeriods: 1, trips: 0, visits: 0 })
+  })
+  it('ใบสรุปค่าสอนรายวัน: แถวรายวันรายโรงเรียน (ห้อง · คาบ · ออนไลน์ · ไป) · รวมแล้วเท่ากับยอดรายโรงเรียน', async () => {
+    const { cookie, a2 } = await setup()
+    await postJson('/api/teacher/makeups', { closureId: null, mode: 'online', meetUrl: 'https://meet.google.com/x', classIds: [a2], date: '2024-01-06', start: '19:00', end: '20:40' }, { cookie })
+    const from = '2024-01-01'
+    const to = '2024-01-31'
+    const w = await json(await getJson(`/api/teacher/workload?from=${from}&to=${to}`, cookie))
+    const d = await json(await getJson(`/api/teacher/workload/pay-detail?from=${from}&to=${to}`, cookie))
+    const mon = d.lines.filter((l: { date: string }) => l.date === '2024-01-01')
+    expect(mon.find((l: { name: string }) => l.name === 'ดรุณ')).toMatchObject({ periods: 3, onlinePeriods: 0, visits: 1, classes: ['ดรุณ ชั้น 5', 'ดรุณ ชั้น 1'] })
+    expect(d.lines.find((l: { date: string }) => l.date === '2024-01-06')).toMatchObject({ name: 'ดรุณ', periods: 2, onlinePeriods: 2, visits: 0, classes: ['ดรุณ ชั้น 1'] })
+    expect(teachingPay(d.lines).total).toBe(teachingPay(w.bySchool).total)
+    const sheet = paySheet(d.lines)
+    expect(sheet.reduce((n, g) => n + g.total, 0)).toBe(teachingPay(w.bySchool).total)
+    for (const g of sheet) expect(g.total).toBe(teachingPay(w.bySchool).groups.find((x) => x.key === g.key)?.total)
+    expect((await getJson('/api/teacher/workload/pay-detail?from=2024-02-01&to=2024-01-01', cookie)).status).toBe(400)
   })
 })
 

@@ -26,6 +26,7 @@ import { newId, type Db } from '../db/client'
 import { announcements, classes, makeupClasses, schoolClosures, schools, settings, teacherAppointments, timetableSlots } from '../db/schema'
 import { slotActiveOn } from '../../shared/timetable'
 import { apiError } from '../http'
+import type { PayDayLine } from '../../shared/teachingPay'
 import { createAnnouncements } from '../announcements/service'
 import { currentTerm } from '../terms/service'
 
@@ -254,6 +255,71 @@ export async function dayPlan(db: Db, date: string): Promise<DayPlan> {
   return planDay(await loadCtx(db, date, date), date, await isPaused(db))
 }
 
+// visits = ไปที่โรงเรียนนั้นกี่ครั้ง (นับแม้ตั้ง "ไม่นับการเดินทาง") — ใช้คิดค่าเดินทาง
+// onlinePeriods = คาบออนไลน์ (รวมอยู่ใน periods ด้วย) — ใช้คิดค่าสอนออนไลน์
+type SchoolTotal = Omit<PayDayLine, 'date' | 'classes'>
+
+/** ยอดรายวันรายโรงเรียน (คาบที่โรงเรียน/ออนไลน์ · ครั้งที่ไป) — รวมกันได้ยอดรายโรงเรียนของ workloadRange และใช้ทำใบสรุปค่าสอนรายวัน */
+function payLines(ctx: Ctx, days: DayPlan[]): PayDayLine[] {
+  const out: PayDayLine[] = []
+  for (const d of days) {
+    const lines = new Map<string, PayDayLine>()
+    const line = (id: string, name: string) => {
+      const l = lines.get(id) ?? { date: d.date, id, name, periods: 0, onlinePeriods: 0, trips: 0, visits: 0, closedPeriods: 0, classes: [] }
+      lines.set(id, l)
+      return l
+    }
+    const addClasses = (l: PayDayLine, s: Stop) => {
+      for (const c of s.classes) if (!l.classes.includes(c.name)) l.classes.push(c.name)
+    }
+    let prev: string | null = null
+    for (const s of d.stops) {
+      if (s.kind === 'appointment' || (s.kind === 'makeup' && s.makeup?.mode === 'online')) {
+        prev = s.key
+        if (s.kind === 'makeup' && s.countPeriods) {
+          const schoolId = s.classes[0] ? ctx.classes.get(s.classes[0].id)?.schoolId : undefined
+          const school = schoolId ? ctx.schools.get(schoolId) : undefined
+          if (schoolId && school) {
+            // ชดออนไลน์ก่อนไปโรงเรียนนั้นในเดือนนี้ก็ต้องนับ (สร้างแถวให้)
+            const l = line(schoolId, school.name)
+            l.periods += s.periods
+            l.onlinePeriods += s.periods
+            addClasses(l, s)
+          }
+        }
+        continue
+      }
+      if (!s.countPeriods && !s.countTrips) {
+        if (!s.closed) prev = s.key
+        continue
+      }
+      const l = line(s.key, s.name)
+      if (s.closed) l.closedPeriods += s.countPeriods ? s.periods : 0
+      else {
+        if (s.countPeriods) l.periods += s.periods
+        if (s.key !== prev) l.visits++
+        if (s.key !== prev && s.countTrips) l.trips++
+        prev = s.key
+        addClasses(l, s)
+      }
+    }
+    out.push(...lines.values())
+  }
+  return out
+}
+
+/** ใบสรุปค่าสอนรายวัน (วันที่ผ่านมาแล้วในช่วงนั้น) */
+export async function payDetail(db: Db, from: string, to: string, t: number): Promise<PayDayLine[]> {
+  if (from > to) throw apiError('invalid_range', 'วันเริ่มต้องไม่หลังวันสิ้นสุด', 400)
+  if ((Date.parse(to) - Date.parse(from)) / DAY >= MAX_RANGE_DAYS) throw apiError('invalid_range', `ดูได้ครั้งละไม่เกิน ${MAX_RANGE_DAYS} วัน`, 400)
+  const ctx = await loadCtx(db, from, to)
+  const today = todayBangkok(t)
+  const days: DayPlan[] = []
+  // ไม่สนสถานะ "พักเทอม" เหมือน workloadRange เพื่อให้ยอดรวมตรงกับการ์ดค่าสอน
+  for (let d = from; d <= to && d <= today; d = addDays(d, 1)) days.push(planDay(ctx, d, false))
+  return payLines(ctx, days).filter((l) => l.periods > 0 || l.visits > 0)
+}
+
 /** นับคาบและการเดินทางในช่วงวันที่ (คาบตามตารางสอนปัจจุบัน หักวันที่ปิด) */
 export async function workloadRange(db: Db, from: string, to: string, t: number): Promise<WorkloadRange> {
   if (from > to) throw apiError('invalid_range', 'วันเริ่มต้องไม่หลังวันสิ้นสุด', 400)
@@ -270,43 +336,15 @@ export async function workloadRange(db: Db, from: string, to: string, t: number)
     makeupPeriods: xs.reduce((n, d) => n + mk(d, false), 0),
     onlinePeriods: xs.reduce((n, d) => n + mk(d, true), 0),
   })
-  // visits = ไปที่โรงเรียนนั้นกี่ครั้ง (นับแม้ตั้ง "ไม่นับการเดินทาง") — ใช้คิดค่าเดินทาง
-  // onlinePeriods = คาบออนไลน์ (รวมอยู่ใน periods ด้วย) — ใช้คิดค่าสอนออนไลน์
-  type SchoolTotal = { id: string; name: string; periods: number; onlinePeriods: number; trips: number; visits: number; closedPeriods: number }
   const bySchool = new Map<string, SchoolTotal>()
-  const blank = (id: string, name: string): SchoolTotal => ({ id, name, periods: 0, onlinePeriods: 0, trips: 0, visits: 0, closedPeriods: 0 })
-  for (const d of days.filter((x) => x.date <= today)) {
-    let prev: string | null = null
-    for (const s of d.stops) {
-      if (s.kind === 'appointment' || (s.kind === 'makeup' && s.makeup?.mode === 'online')) {
-        prev = s.key
-        if (s.kind === 'makeup' && s.countPeriods) {
-          const schoolId = s.classes[0] ? ctx.classes.get(s.classes[0].id)?.schoolId : undefined
-          const school = schoolId ? ctx.schools.get(schoolId) : undefined
-          if (schoolId && school) {
-            // ชดออนไลน์ก่อนไปโรงเรียนนั้นในเดือนนี้ก็ต้องนับ (สร้างแถวให้)
-            const row = bySchool.get(schoolId) ?? blank(schoolId, school.name)
-            row.periods += s.periods
-            row.onlinePeriods += s.periods
-            bySchool.set(schoolId, row)
-          }
-        }
-        continue
-      }
-      if (!s.countPeriods && !s.countTrips) {
-        if (!s.closed) prev = s.key
-        continue
-      }
-      const row = bySchool.get(s.key) ?? blank(s.key, s.name)
-      if (s.closed) row.closedPeriods += s.countPeriods ? s.periods : 0
-      else {
-        if (s.countPeriods) row.periods += s.periods
-        if (s.key !== prev) row.visits++
-        if (s.key !== prev && s.countTrips) row.trips++
-        prev = s.key
-      }
-      bySchool.set(s.key, row)
-    }
+  for (const l of payLines(ctx, days.filter((x) => x.date <= today))) {
+    const row = bySchool.get(l.id) ?? { id: l.id, name: l.name, periods: 0, onlinePeriods: 0, trips: 0, visits: 0, closedPeriods: 0 }
+    row.periods += l.periods
+    row.onlinePeriods += l.onlinePeriods
+    row.trips += l.trips
+    row.visits += l.visits
+    row.closedPeriods += l.closedPeriods
+    bySchool.set(l.id, row)
   }
   return { from, to, today, days, done: sum(days.filter((d) => d.date <= today)), planned: sum(days), bySchool: [...bySchool.values()].sort((a, b) => a.name.localeCompare(b.name, 'th')) }
 }
