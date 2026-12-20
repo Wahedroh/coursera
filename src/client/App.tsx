@@ -53,6 +53,9 @@ import TeacherWorkload from './pages/TeacherWorkload'
 import TeacherLessons from './pages/TeacherLessons'
 import TeacherBrief from './pages/TeacherBrief'
 import TeacherPaySheet from './pages/TeacherPaySheet'
+import TeacherGroups from './pages/TeacherGroups'
+import TeacherTimer from './pages/TeacherTimer'
+import TeacherPoll from './pages/TeacherPoll'
 import TeacherRoute from './pages/TeacherRoute'
 import TeacherScheduled from './pages/TeacherScheduled'
 import TeacherLibrary from './pages/TeacherLibrary'
@@ -138,6 +141,9 @@ export default function App() {
         <Route path="/teacher/classes/:id/grades" element={<TeacherGrades />} />
         <Route path="/teacher/classes/:id/at-risk" element={<TeacherAtRisk />} />
         <Route path="/teacher/classes/:id/brief" element={<TeacherBrief />} />
+        <Route path="/teacher/classes/:id/groups" element={<TeacherGroups />} />
+        <Route path="/teacher/timer" element={<TeacherTimer />} />
+        <Route path="/teacher/classes/:id/poll" element={<TeacherPoll />} />
         <Route path="/teacher/attendance/:dayId/qr" element={<TeacherCheckinScreen />} />
         <Route path="/teacher/assignments/new" element={<TeacherAssignmentForm />} />
         <Route path="/teacher/assignments/:id/edit" element={<TeacherAssignmentForm />} />

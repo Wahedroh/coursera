@@ -20,6 +20,8 @@ export const CLASS_MENU: MenuEntry[] = [
   { label: '+ สร้างงาน', kind: 'new-assignment', all: { label: '+ สร้างงาน (เลือกได้หลายห้อง)', to: '/teacher/assignments/new' }, empty: 'ยังไม่มีงานเทอมนี้', path: (id) => `/teacher/assignments/new?classId=${id}` },
   { label: 'ก่อนเข้าห้อง & สอนถึงไหน', kind: 'lessons', all: { icon: 'books', label: 'แผนการสอน (แก้หัวข้อ/ผูกห้อง)', to: '/teacher/lessons' }, path: (id) => `/teacher/classes/${id}/brief` },
   { label: 'เช็กชื่อ', kind: 'attendance', empty: 'ยังไม่ได้เช็กชื่อเทอมนี้', path: (id) => `/teacher/classes/${id}/attendance` },
+  { label: 'จัดกลุ่มคละความสามารถ', kind: 'groups', path: (id) => `/teacher/classes/${id}/groups` },
+  { label: 'โพลสด 1 ข้อ', kind: 'poll', path: (id) => `/teacher/classes/${id}/poll` },
   { label: 'ผังห้อง & แต้ม', kind: 'seating', path: (id) => `/teacher/classes/${id}/seating` },
   { label: 'รูปหน้า & ฝึกจำ', kind: 'faces', path: (id) => `/teacher/classes/${id}/faces` },
   { label: 'เกรด', kind: 'grades', path: (id) => `/teacher/classes/${id}/grades` },

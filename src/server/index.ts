@@ -31,6 +31,7 @@ import { studentMakeupRoutes, teacherMakeupRoutes } from './makeupExam/routes'
 import { teacherLessonRoutes } from './lessons/routes'
 import { teacherPrepRoutes } from './prep/routes'
 import { teacherSearchRoutes } from './search/routes'
+import { studentPollRoutes, teacherPollRoutes } from './poll/routes'
 import { rosterRoutes } from './roster/routes'
 import { studentScoreRoutes } from './scores/student-routes'
 import { studentGradeRoutes, teacherGradeRoutes } from './grades/routes'
@@ -114,6 +115,7 @@ app.route('/api/teacher', teacherMakeupRoutes)
 app.route('/api/teacher', teacherLessonRoutes)
 app.route('/api/teacher', teacherPrepRoutes)
 app.route('/api/teacher', teacherSearchRoutes)
+app.route('/api/teacher', teacherPollRoutes)
 app.route('/api/teacher', teacherBossRoutes)
 app.route('/api/teacher', teacherFaceRoutes)
 app.route('/api/student/assignments', studentAssignmentRoutes)
@@ -128,6 +130,7 @@ app.route('/api/student/fees', studentFeeRoutes)
 app.route('/api/student/quests', studentQuestRoutes)
 app.route('/api/student/push', studentPushRoutes)
 app.route('/api/student/card-games', studentCardRoutes)
+app.route('/api/student/poll', studentPollRoutes)
 app.route('/api/student/calendar', studentCalendarRoutes)
 app.route('/api/student/leaves', studentLeaveRoutes)
 app.route('/api/student/remedials', studentRemedialRoutes)

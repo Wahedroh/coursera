@@ -10,6 +10,7 @@ import StudentAnnouncements from '../components/StudentAnnouncements'
 import WeeklyQuests from '../components/WeeklyQuests'
 import AppSetupCard from '../components/AppSetupCard'
 import CardGameBanner from '../components/CardGameBanner'
+import StudentPollCard from '../components/StudentPollCard'
 import StudentTotals from '../components/StudentTotals'
 import NotificationBell from '../components/NotificationBell'
 import ReportReadyCard from '../components/ReportReadyCard'
@@ -226,6 +227,7 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
         </button>
       </div>
       <CardGameBanner />
+      <StudentPollCard />
       <StudentTotals exp={exp} />
       <section className="p-5 flex flex-col gap-3">
         <StudentAnnouncements />

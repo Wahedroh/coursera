@@ -366,6 +366,10 @@ export async function overview(
       }
       break;
     }
+    case "groups":
+    case "poll":
+      for (const c of classes) stats.set(c.classId, `${c.n} คน`);
+      break;
     case "faces": {
       const rows = await db.all<{ classId: string; ok: number; wait: number }>(sql`
         SELECT s.class_id AS classId, sum(f.approved_key IS NOT NULL) AS ok, sum(f.pending_key IS NOT NULL) AS wait

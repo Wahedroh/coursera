@@ -74,6 +74,8 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
     { icon: 'task', label: 'สั่งงาน', to: `/teacher/assignments/new?classId=${id}` },
     { icon: 'notebook', label: 'อัปที่จด', to: `/teacher/classes/${id}/materials?kind=notes` },
     { icon: 'cards', label: 'เกมการ์ด', to: `/teacher/card-game?class=${id}` },
+    { icon: 'stopwatch', label: 'นาฬิกาคาบ', to: `/teacher/timer?until=${now.current?.endAt ?? ''}` },
+    { icon: 'chart', label: 'โพลสด', to: `/teacher/classes/${id}/poll` },
     { icon: 'books', label: 'เปิดห้อง', to: `/teacher/classes/${id}` },
   ]
   return (
@@ -99,7 +101,7 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
               </button>
             </div>
           )}
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mt-3">
+          <div className="grid grid-cols-4 sm:grid-cols-5 xl:grid-cols-9 gap-2 mt-3">
             <button type="button" disabled={busy} onClick={() => void checkIn(c.classId)} className="rounded-xl bg-white text-ink py-2 font-bold text-sm">
               <span className="block text-xl"><Icon n="clipboard" /></span>
               {now.currentDayId ? 'เช็กชื่อ ✓' : 'เช็กชื่อ'}

@@ -1,0 +1,95 @@
+import { expect, test, type Browser } from '@playwright/test'
+
+const SHOT = process.env.B4_SHOT
+
+async function teacher(browser: Browser) {
+  const t = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: SHOT ? 2 : 1 })).newPage()
+  await t.goto('/teacher/login')
+  await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
+  await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
+  await expect(t.getByRole('button', { name: /^เมนูห้องเรียน/ })).toBeVisible()
+  const schools = await (await t.request.get('/api/teacher/classes')).json()
+  const cls = schools.flatMap((s: { classes: { id: string; name: string }[] }) => s.classes).find((c: { name: string }) => c.name === 'โรงเรียนทดสอบ ชั้น 1')
+  return { t, cls: cls as { id: string } }
+}
+
+test('โพลสด: ครูเปิดโพล (สูตร) → นักเรียนตอบในมือถือ → ยอดขึ้นสด → ปิดแล้วเห็นเฉลย', async ({ browser }) => {
+  const { t, cls } = await teacher(browser)
+  await t.goto(`/teacher/classes/${cls.id}/poll`)
+  const f = t.getByTestId('poll-form')
+  await f.getByLabel(/คำถาม/).fill('ถ้า $F = ma$ และ $m = 2$ kg, $F = 10$ N แล้ว $a$ เท่าไร')
+  await f.getByLabel(/ตัวเลือก/).fill('$5\\ \\mathrm{m/s^2}$\n$20\\ \\mathrm{m/s^2}$\n$0.2\\ \\mathrm{m/s^2}$')
+  await f.getByLabel('ข้อที่ถูก').selectOption('0')
+  await f.getByRole('button', { name: 'เปิดโพล' }).click()
+  await expect(t.getByTestId('poll-current')).toContainText('ตอบแล้ว 0/3 คน')
+
+  const s = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOT ? 3 : 1, isMobile: true, hasTouch: true })).newPage()
+  await s.goto('/')
+  await s.getByLabel('รหัสนักเรียน (ZipGrade ID)').fill('3')
+  await s.getByRole('button', { name: 'ถัดไป' }).click()
+  for (const d of '1357') await s.getByRole('button', { name: d, exact: true }).click()
+  const card = s.getByTestId('student-poll')
+  await expect(card).toContainText('โพลจากครู')
+  await card.getByRole('button', { name: 'ตอบ ข' }).click()
+  await card.getByRole('button', { name: 'ตอบ ก' }).click() // เปลี่ยนใจ
+  await expect(card).toContainText('ส่งคำตอบแล้ว')
+  if (SHOT) await s.screenshot({ path: `${SHOT}-poll-student.png` })
+
+  await expect(t.getByTestId('poll-current')).toContainText('ตอบแล้ว 1/3 คน', { timeout: 10_000 })
+  await t.getByLabel(/ซ่อนกราฟจนกว่าจะปิดโพล/).uncheck()
+  await t.getByRole('button', { name: 'ฉายขึ้นจอ' }).click()
+  await expect(t.getByTestId('poll-projector')).toContainText('ตอบแล้ว 1/3 คน')
+  await expect(t.getByTestId('poll-bars')).toContainText('1 (100%)')
+  if (SHOT) await t.screenshot({ path: `${SHOT}-poll-projector.png` })
+  await t.getByRole('button', { name: /ปิดโพล & เฉลย/ }).click()
+  await expect(card).toContainText('🎉 ถูกต้อง!', { timeout: 10_000 })
+  await t.getByRole('button', { name: 'ออกจากจอฉาย' }).click()
+  await expect(t.getByTestId('poll-current')).toContainText('ปิดแล้ว')
+})
+
+test('จัดกลุ่มคละความสามารถ → ฉายขึ้นจอ', async ({ browser }) => {
+  const { t, cls } = await teacher(browser)
+  await t.goto(`/teacher/classes/${cls.id}/groups`)
+  const f = t.getByTestId('group-form')
+  const presentBox = f.getByLabel(/เฉพาะคนที่มาวันนี้/)
+  if (await presentBox.count()) await presentBox.uncheck()
+  await f.getByLabel('คนต่อกลุ่ม').fill('2')
+  await expect(f).toContainText('3 คน → 2 กลุ่ม')
+  await f.getByRole('button', { name: 'จัดกลุ่ม' }).click()
+  await expect(t.getByTestId('group-card')).toHaveCount(2)
+  await expect(t.getByTestId('groups')).toContainText('มานี มีนา')
+  if (SHOT) await t.screenshot({ path: `${SHOT}-groups.png`, fullPage: true })
+  await t.getByRole('button', { name: 'ฉายขึ้นจอ' }).click()
+  await expect(t.getByTestId('groups-projector')).toContainText('กลุ่ม 2')
+  await expect(t.getByTestId('groups-projector')).not.toContainText('%')
+})
+
+test('นาฬิกาคาบ: นับถึงหมดคาบ · จับเวลากิจกรรม · หยุดชั่วคราว', async ({ browser }) => {
+  const { t } = await teacher(browser)
+  await t.goto(`/teacher/timer?until=${Date.now() + 10 * 60_000}`)
+  await expect(t.getByTestId('timer-label')).toHaveText('หมดคาบใน')
+  await expect(t.getByTestId('timer-digits')).toHaveText(/^(10:00|9:5\d)$/)
+  if (SHOT) await t.screenshot({ path: `${SHOT}-timer.png` })
+  await t.getByRole('button', { name: '3 นาที' }).click()
+  await expect(t.getByTestId('timer-digits')).toHaveText(/^(3:00|2:5\d)$/)
+  await t.getByRole('button', { name: 'หยุดชั่วคราว' }).click()
+  const frozen = await t.getByTestId('timer-digits').innerText()
+  await t.waitForTimeout(1500)
+  await expect(t.getByTestId('timer-digits')).toHaveText(frozen)
+  await t.getByRole('button', { name: 'เดินต่อ' }).click()
+})
+
+test('สรุปถึงผู้ปกครอง: สร้างข้อความ แก้ได้ แล้วคัดลอกเอง', async ({ browser }) => {
+  const { t } = await teacher(browser)
+  await t.keyboard.press('Control+k')
+  await t.getByLabel('คำค้นหา').fill('มานี')
+  await t.getByRole('option').filter({ hasText: 'มานี มีนา' }).click()
+  await t.getByRole('button', { name: 'สรุปถึงผู้ปกครอง' }).click()
+  const box = t.getByTestId('parent-summary')
+  await box.getByLabel('ลงชื่อครู').fill('ทดสอบ')
+  const text = box.getByLabel('ข้อความถึงผู้ปกครอง')
+  await expect(text).toHaveValue(/^เรียนผู้ปกครองของ .*มานี มีนา \(โรงเรียนทดสอบ ชั้น 1\)/)
+  await expect(text).toHaveValue(/การมาเรียน: มา/)
+  await expect(text).toHaveValue(/ครูทดสอบ$/)
+  if (SHOT) await t.screenshot({ path: `${SHOT}-parent.png`, fullPage: true })
+})
