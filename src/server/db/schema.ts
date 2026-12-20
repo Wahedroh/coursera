@@ -1000,3 +1000,38 @@ export const lessonLogs = sqliteTable(
   },
   (t) => [index('lesson_logs_class_idx').on(t.classId, t.date)],
 )
+
+/** โพลสด 1 ข้อ: ครูฉายคำถาม นักเรียนตอบในมือถือ เห็นกราฟสด · เปิดได้ครั้งละ 1 โพลต่อห้อง */
+export const livePolls = sqliteTable(
+  'live_polls',
+  {
+    id: text('id').primaryKey(),
+    classId: text('class_id')
+      .notNull()
+      .references(() => classes.id),
+    question: text('question').notNull(),
+    choices: text('choices', { mode: 'json' }).$type<string[]>().notNull(),
+    /** ข้อที่ถูก (ไม่บังคับ — โพลความเห็นไม่มีข้อถูก) */
+    correct: integer('correct'),
+    open: integer('open', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at').notNull(),
+    closedAt: integer('closed_at'),
+  },
+  (t) => [index('live_polls_class_idx').on(t.classId, t.createdAt)],
+)
+
+export const pollAnswers = sqliteTable(
+  'poll_answers',
+  {
+    id: text('id').primaryKey(),
+    pollId: text('poll_id')
+      .notNull()
+      .references(() => livePolls.id, { onDelete: 'cascade' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id),
+    choice: integer('choice').notNull(),
+    answeredAt: integer('answered_at').notNull(),
+  },
+  (t) => [uniqueIndex('poll_answers_once').on(t.pollId, t.studentId)],
+)

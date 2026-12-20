@@ -11,6 +11,7 @@ import { AvatarArt, CharacterArt, EggArt, ItemArt } from '../components/PixelArt
 import { STAGE_LABEL } from '../../shared/evolution'
 import { Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
+import ParentSummary from '../components/ParentSummary'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 
 const day = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' })
@@ -99,6 +100,8 @@ export default function TeacherStudent() {
         <Tile label="มาเรียน" value={a.pct === null ? '–' : `${a.pct}%`} sub={`มา ${a.present} · สาย ${a.late} · ขาด ${a.absent} · ลา/ป่วย ${a.leave + a.sick}`} testId="tile-attendance" />
         <Tile label="ส่งงาน" value={`${p.assignments.done}/${p.assignments.due}`} sub={`ค้าง ${p.assignments.missing.length} · ส่งสาย ${p.assignments.late}`} testId="tile-assignments" />
       </div>
+
+      <ParentSummary p={p} />
 
       <Card className="p-4 flex flex-col gap-3" data-testid="profile-eggs">
         <h2 className="font-bold">🥚 ไข่ · สัตว์วิเศษ · ของแถม</h2>
