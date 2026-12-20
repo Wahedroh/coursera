@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import CalendarList from '../components/CalendarList'
 import MonthCalendar, { thaiDate } from '../components/MonthCalendar'
@@ -108,6 +108,9 @@ export default function TeacherCalendar() {
     <TeacherLayout>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h1 className="text-2xl font-extrabold">ปฏิทิน</h1>
+        <Link to="/teacher/calendar/board" className="rounded-xl border-2 border-line bg-white px-3 py-1.5 text-sm font-bold">
+          ปฏิทินใหญ่ทั้งเดือน →
+        </Link>
         <select
           aria-label="ห้อง"
           className="border-2 border-line rounded-xl px-3 py-1.5 bg-white font-semibold"

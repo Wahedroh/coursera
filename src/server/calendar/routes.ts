@@ -8,6 +8,7 @@ import { todayBangkok } from '../../shared/attendance'
 import { createScoreItems } from '../scores/service'
 import { enqueueForClasses } from '../push/service'
 import { pushInBackground } from '../push/routes'
+import { calendarBoard } from './board'
 import { calendarMonth, createEvents, deleteEvent, eventNoticeTitle, updateEvent } from './service'
 
 const month = (v: string | undefined) => {
@@ -19,6 +20,7 @@ const month = (v: string | undefined) => {
 export const teacherCalendarRoutes = new Hono<AppEnv>()
 teacherCalendarRoutes.use('*', requireTeacher)
 teacherCalendarRoutes.get('/calendar', async (c) => c.json(await calendarMonth(getDb(c.env), month(c.req.query('month')), { classId: c.req.query('classId') || null })))
+teacherCalendarRoutes.get('/calendar/board', async (c) => c.json(await calendarBoard(getDb(c.env), month(c.req.query('month')), now())))
 teacherCalendarRoutes.post('/events', async (c) => {
   const { classIds, scoreItem, ...input } = await parseBody(c, createEventsSchema)
   const db = getDb(c.env)
