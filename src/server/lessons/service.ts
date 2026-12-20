@@ -1,0 +1,229 @@
+import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm'
+import type { ClassBrief, ClassProgress, LessonLog, LessonLogInput, LessonPlan, LessonPlanInput, LessonTopic } from '../../shared/lessons'
+import { newId, type Db } from '../db/client'
+import { classes, lessonLogs, lessonPlans, lessonTopics, schools } from '../db/schema'
+import { apiError } from '../http'
+import { owedMakeups } from '../workload/service'
+
+// ---------- แผนการสอน ----------
+export async function listPlans(db: Db): Promise<LessonPlan[]> {
+  const [plans, topics, cls] = await Promise.all([
+    db.select().from(lessonPlans).orderBy(asc(lessonPlans.name)),
+    db.select().from(lessonTopics).orderBy(asc(lessonTopics.position)),
+    db.select({ id: classes.id, planId: classes.lessonPlanId }).from(classes).where(eq(classes.archived, false)),
+  ])
+  return plans.map((p) => ({
+    id: p.id,
+    name: p.name,
+    topics: topics.filter((t) => t.planId === p.id).map((t) => ({ id: t.id, title: t.title, periods: t.periods })),
+    classIds: cls.filter((c) => c.planId === p.id).map((c) => c.id),
+  }))
+}
+
+/** บันทึกรายการหัวข้อ: หัวข้อเดิม (มี id) แก้ชื่อ/คาบ/ลำดับ · ไม่มี id = เพิ่มใหม่ · ที่หายไป = ลบ (บันทึกหลังคาบที่เคยผูกไว้ยังอยู่ แค่ไม่มีหัวข้อ) */
+async function saveTopics(db: Db, planId: string, topics: LessonPlanInput['topics']) {
+  const old = await db.select({ id: lessonTopics.id }).from(lessonTopics).where(eq(lessonTopics.planId, planId))
+  const oldIds = new Set(old.map((x) => x.id))
+  const keep = topics.filter((t) => t.id && oldIds.has(t.id)).map((t) => t.id!)
+  const gone = [...oldIds].filter((id) => !keep.includes(id))
+  if (gone.length) {
+    await db.update(lessonLogs).set({ topicId: null }).where(inArray(lessonLogs.topicId, gone))
+    await db.delete(lessonTopics).where(inArray(lessonTopics.id, gone))
+  }
+  for (const [i, t] of topics.entries()) {
+    if (t.id && oldIds.has(t.id)) await db.update(lessonTopics).set({ position: i, title: t.title, periods: t.periods }).where(eq(lessonTopics.id, t.id))
+    else await db.insert(lessonTopics).values({ id: newId(), planId, position: i, title: t.title, periods: t.periods })
+  }
+}
+
+export async function createPlan(db: Db, input: LessonPlanInput, t: number): Promise<string> {
+  const id = newId()
+  await db.insert(lessonPlans).values({ id, name: input.name, createdAt: t })
+  await saveTopics(db, id, input.topics)
+  return id
+}
+
+export async function updatePlan(db: Db, id: string, input: LessonPlanInput): Promise<void> {
+  const r = await db.update(lessonPlans).set({ name: input.name }).where(eq(lessonPlans.id, id)).returning({ id: lessonPlans.id })
+  if (!r.length) throw apiError('plan_not_found', 'ไม่พบแผนการสอนนี้', 404)
+  await saveTopics(db, id, input.topics)
+}
+
+export async function deletePlan(db: Db, id: string): Promise<void> {
+  const topics = await db.select({ id: lessonTopics.id }).from(lessonTopics).where(eq(lessonTopics.planId, id))
+  if (topics.length) await db.update(lessonLogs).set({ topicId: null }).where(inArray(lessonLogs.topicId, topics.map((x) => x.id)))
+  await db.update(classes).set({ lessonPlanId: null }).where(eq(classes.lessonPlanId, id))
+  await db.delete(lessonTopics).where(eq(lessonTopics.planId, id))
+  const r = await db.delete(lessonPlans).where(eq(lessonPlans.id, id)).returning({ id: lessonPlans.id })
+  if (!r.length) throw apiError('plan_not_found', 'ไม่พบแผนการสอนนี้', 404)
+}
+
+/** ผูกห้องกับแผน: ห้องที่เลือกใช้แผนนี้ · ห้องที่เคยใช้แผนนี้แต่ไม่ได้เลือก = เลิกผูก */
+export async function setPlanClasses(db: Db, id: string, classIds: string[]): Promise<void> {
+  const [p] = await db.select({ id: lessonPlans.id }).from(lessonPlans).where(eq(lessonPlans.id, id))
+  if (!p) throw apiError('plan_not_found', 'ไม่พบแผนการสอนนี้', 404)
+  await db
+    .update(classes)
+    .set({ lessonPlanId: null })
+    .where(classIds.length ? and(eq(classes.lessonPlanId, id), notInArray(classes.id, classIds)) : eq(classes.lessonPlanId, id))
+  if (classIds.length) await db.update(classes).set({ lessonPlanId: id }).where(inArray(classes.id, classIds))
+}
+
+// ---------- บันทึกหลังคาบ ----------
+async function classRow(db: Db, classId: string) {
+  const [c] = await db.select({ id: classes.id, name: classes.name, planId: classes.lessonPlanId, schoolId: classes.schoolId }).from(classes).where(eq(classes.id, classId))
+  if (!c) throw apiError('class_not_found', 'ไม่พบห้องนี้', 404)
+  return c
+}
+
+export async function addLog(db: Db, classId: string, input: LessonLogInput, t: number): Promise<string> {
+  const c = await classRow(db, classId)
+  if (input.topicId) {
+    const [tp] = await db.select({ planId: lessonTopics.planId }).from(lessonTopics).where(eq(lessonTopics.id, input.topicId))
+    if (!tp || tp.planId !== c.planId) throw apiError('topic_not_found', 'หัวข้อนี้ไม่อยู่ในแผนของห้องนี้', 400)
+  }
+  const id = newId()
+  await db.insert(lessonLogs).values({ id, classId, date: input.date, topicId: input.topicId, periods: input.periods, finished: input.topicId ? input.finished : false, note: input.note, createdAt: t })
+  return id
+}
+
+export async function deleteLog(db: Db, classId: string, id: string): Promise<void> {
+  const r = await db
+    .delete(lessonLogs)
+    .where(and(eq(lessonLogs.id, id), eq(lessonLogs.classId, classId)))
+    .returning({ id: lessonLogs.id })
+  if (!r.length) throw apiError('log_not_found', 'ไม่พบบันทึกนี้', 404)
+}
+
+async function logsOf(db: Db, classIds: string[]): Promise<(LessonLog & { classId: string })[]> {
+  if (!classIds.length) return []
+  const rows = await db
+    .select({ l: lessonLogs, title: lessonTopics.title })
+    .from(lessonLogs)
+    .leftJoin(lessonTopics, eq(lessonTopics.id, lessonLogs.topicId))
+    .where(inArray(lessonLogs.classId, classIds))
+    .orderBy(desc(lessonLogs.date), desc(lessonLogs.createdAt))
+  return rows.map(({ l, title }) => ({ id: l.id, classId: l.classId, date: l.date, topicId: l.topicId, topicTitle: title ?? null, periods: l.periods, finished: l.finished, note: l.note }))
+}
+
+/** สอนถึงไหนแล้ว: ทุกห้องที่ผูกแผน (หรือเฉพาะห้องที่ขอ) */
+export async function progressOf(db: Db, onlyClassIds?: string[]): Promise<Map<string, ClassProgress>> {
+  const cls = (await db.select({ id: classes.id, planId: classes.lessonPlanId }).from(classes).where(eq(classes.archived, false))).filter(
+    (c): c is { id: string; planId: string } => !!c.planId,
+  )
+  const out = new Map<string, ClassProgress>()
+  if (!cls.length) return out
+  const planIds = [...new Set(cls.map((c) => c.planId))]
+  const [plans, topics, logs] = await Promise.all([
+    db.select().from(lessonPlans).where(inArray(lessonPlans.id, planIds)),
+    db.select().from(lessonTopics).where(inArray(lessonTopics.planId, planIds)).orderBy(asc(lessonTopics.position)),
+    logsOf(
+      db,
+      cls.map((c) => c.id),
+    ),
+  ])
+  for (const c of cls) {
+    const ts: LessonTopic[] = topics.filter((t) => t.planId === c.planId).map((t) => ({ id: t.id, title: t.title, periods: t.periods }))
+    const mine = logs.filter((l) => l.classId === c.id)
+    const rows = ts.map((t) => ({ ...t, used: mine.filter((l) => l.topicId === t.id).reduce((n, l) => n + l.periods, 0), finished: mine.some((l) => l.topicId === t.id && l.finished) }))
+    // หัวข้อปัจจุบัน = หัวข้อแรกที่ยังไม่จบ (สอนข้ามได้: จบหัวข้อหลังแล้วก็นับว่าจบ)
+    const ci = rows.findIndex((r) => !r.finished)
+    const done = rows.filter((r) => r.finished)
+    out.set(c.id, {
+      classId: c.id,
+      planId: c.planId,
+      planName: plans.find((p) => p.id === c.planId)?.name ?? '',
+      total: rows.length,
+      done: done.length,
+      current: ci >= 0 ? ts[ci] : null,
+      next: ci >= 0 ? (rows.slice(ci + 1).find((r) => !r.finished) ?? null) : null,
+      currentUsed: ci >= 0 ? rows[ci].used : 0,
+      overPlan: done.reduce((n, r) => n + r.used - r.periods, 0),
+      behindPeers: 0,
+      last: mine[0] ? { id: mine[0].id, date: mine[0].date, topicId: mine[0].topicId, topicTitle: mine[0].topicTitle, periods: mine[0].periods, finished: mine[0].finished, note: mine[0].note } : null,
+      topics: rows,
+    })
+  }
+  // เทียบกับห้องอื่นที่ใช้แผนเดียวกัน
+  for (const p of out.values()) {
+    const best = Math.max(...[...out.values()].filter((x) => x.planId === p.planId).map((x) => x.done))
+    p.behindPeers = best - p.done
+  }
+  if (onlyClassIds) for (const id of [...out.keys()]) if (!onlyClassIds.includes(id)) out.delete(id)
+  return out
+}
+
+// ---------- ก่อนเข้าห้อง ----------
+const fullName = (r: { firstName: string; lastName: string }) => `${r.firstName} ${r.lastName}`.trim()
+
+export async function classBrief(db: Db, classId: string, t: number): Promise<ClassBrief> {
+  const c = await classRow(db, classId)
+  const [[school], [{ n }], progress, logs] = await Promise.all([
+    db.select({ name: schools.name }).from(schools).where(eq(schools.id, c.schoolId)),
+    db.all<{ n: number }>(sql`SELECT count(*) AS n FROM students WHERE class_id = ${classId} AND active = 1`),
+    progressOf(db, [classId]),
+    logsOf(db, [classId]),
+  ])
+
+  // งานเลยกำหนด (30 วันล่าสุด) ที่ยังมีคนไม่ส่ง
+  const overdueRows = await db.all<{ assignmentId: string; title: string; dueAt: number; studentId: string; firstName: string; lastName: string }>(sql`
+    SELECT a.id AS assignmentId, a.title, a.due_at AS dueAt, s.id AS studentId, s.first_name AS firstName, s.last_name AS lastName
+    FROM assignments a JOIN students s ON s.class_id = a.class_id AND s.active = 1
+    WHERE a.class_id = ${classId} AND a.published = 1 AND a.due_at IS NOT NULL AND a.due_at < ${t} AND a.due_at >= ${t - 30 * 86400_000}
+      AND NOT EXISTS (SELECT 1 FROM submissions x WHERE x.assignment_id = a.id AND x.student_id = s.id AND x.status != 'returned')
+      AND NOT EXISTS (SELECT 1 FROM assignment_closed z WHERE z.assignment_id = a.id AND z.student_id = s.id)
+    ORDER BY a.due_at DESC, s.sort_order`)
+  const overdue: ClassBrief['overdue'] = []
+  for (const r of overdueRows) {
+    let o = overdue.find((x) => x.assignmentId === r.assignmentId)
+    if (!o) overdue.push((o = { assignmentId: r.assignmentId, title: r.title, dueAt: r.dueAt, missing: 0, names: [] }))
+    o.missing++
+    if (o.names.length < 8) o.names.push(fullName(r))
+  }
+
+  // ขาดเรียน 2 ครั้งล่าสุดที่เช็กชื่อติดกัน
+  const days = await db.all<{ id: string }>(sql`SELECT id FROM attendance_days WHERE class_id = ${classId} ORDER BY date DESC LIMIT 2`)
+  let absentStreak: ClassBrief['absentStreak'] = []
+  if (days.length === 2)
+    absentStreak = (
+      await db.all<{ id: string; firstName: string; lastName: string }>(sql`
+        SELECT s.id, s.first_name AS firstName, s.last_name AS lastName FROM students s
+        WHERE s.class_id = ${classId} AND s.active = 1
+          AND (SELECT count(*) FROM attendance_records r WHERE r.student_id = s.id AND r.status = 'absent' AND r.day_id IN (${days[0].id}, ${days[1].id})) = 2
+        ORDER BY s.sort_order`)
+    ).map((s) => ({ id: s.id, name: fullName(s) }))
+
+  const makeupExams = (
+    await db.all<{ id: string; firstName: string; lastName: string; item: string; status: ClassBrief['makeupExams'][number]['status'] }>(sql`
+      SELECT m.id, s.first_name AS firstName, s.last_name AS lastName, i.title AS item, m.status FROM makeup_exams m
+      JOIN students s ON s.id = m.student_id JOIN score_items i ON i.id = m.score_item_id
+      WHERE s.class_id = ${classId} AND m.status IN ('pending', 'approved', 'in_progress', 'submitted') ORDER BY m.created_at`)
+  ).map((m) => ({ id: m.id, name: fullName(m), title: m.item, status: m.status }))
+
+  const owed = await owedMakeups(db)
+  const owedPeriods = owed.schools.flatMap((s) => s.classes).find((k) => k.id === classId)?.owed ?? 0
+
+  const dueSoon = await db.all<{ id: string; title: string; dueAt: number }>(sql`
+    SELECT id, title, due_at AS dueAt FROM assignments WHERE class_id = ${classId} AND published = 1 AND due_at >= ${t} AND due_at < ${t + 7 * 86400_000} ORDER BY due_at`)
+
+  return {
+    classId,
+    className: c.name,
+    schoolName: school?.name ?? '',
+    studentCount: n,
+    progress: progress.get(classId) ?? null,
+    logs: logs.slice(0, 10).map(({ classId: _c, ...l }) => l),
+    overdue,
+    absentStreak,
+    makeupExams,
+    owedPeriods,
+    dueSoon,
+  }
+}
+
+/** หัวข้อที่ห้องนี้กำลังสอน (ใช้ในแจ้งเตือนก่อนเข้าคาบ) */
+export async function currentTopicText(db: Db, classId: string): Promise<string | null> {
+  const p = (await progressOf(db, [classId])).get(classId)
+  return p?.current ? p.current.title : null
+}
+

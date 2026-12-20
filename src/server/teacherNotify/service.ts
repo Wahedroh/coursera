@@ -11,6 +11,7 @@ import { isPushEndpoint, vapidAuthorization, vapidKeys } from '../push/vapid'
 import { isPaused, listSlots } from '../timetable/service'
 import { closedChecker, dayPlan, makeupsOn } from '../workload/service'
 import { googleNavUrl } from '../../shared/workload'
+import { currentTopicText } from '../lessons/service'
 
 const KEY = 'teacher_notify'
 const RECENT = 24 * 3600_000
@@ -100,11 +101,12 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
         if (s.beforeClass.on && t >= occ.start - s.beforeClass.minutes * 60_000 && t < occ.start) {
           const [{ due }] = await db.all<{ due: number }>(sql`
             SELECT count(*) AS due FROM assignments WHERE class_id = ${sl.classId} AND published = 1 AND due_at > ${t} AND due_at <= ${occ.end}`)
+          const topic = await currentTopicText(db, sl.classId)
           await add({
             kind: 'before-class',
             title: `⏰ อีก ${Math.max(1, Math.round((occ.start - t) / 60_000))} นาทีเข้าคาบ`,
-            body: `${name(sl.classId)} · ${sl.start}–${sl.end}${due ? ` · มีงานครบกำหนดคาบนี้ ${due} ชิ้น` : ''}`,
-            url: `/teacher/classes/${sl.classId}`,
+            body: `${name(sl.classId)} · ${sl.start}–${sl.end}${topic ? ` · สอนถึง: ${topic}` : ''}${due ? ` · มีงานครบกำหนดคาบนี้ ${due} ชิ้น` : ''}`,
+            url: `/teacher/classes/${sl.classId}/brief`,
             dedupeKey: `pre:${sl.id}:${date}`,
           })
         }

@@ -365,6 +365,13 @@
       "when": 1797580198035,
       "tag": "0051_class_partial_closure",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1797776275397,
+      "tag": "0052_lesson_plans",
+      "breakpoints": true
     }
   ]
 }

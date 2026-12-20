@@ -1,3 +1,5 @@
+import { progressOf } from "../lessons/service";
+import { progressText } from "../../shared/lessons";
 import { sql } from "drizzle-orm";
 import { todayBangkok } from "../../shared/attendance";
 import { CATEGORY_LABEL } from "../../shared/scores";
@@ -349,6 +351,19 @@ export async function overview(
         FROM classes c LEFT JOIN chat_settings cs ON cs.class_id = c.id`);
       for (const r of rows)
         stats.set(r.classId, r.enabled ? `เปิดอยู่ · 24 ชม. ล่าสุด ${r.n} ข้อความ${r.reps ? ` · 🚩 รายงาน ${r.reps}` : ""}` : "ปิดอยู่");
+      break;
+    }
+    case "lessons": {
+      const prog = await progressOf(db);
+      for (const c of classes) {
+        const p = prog.get(c.classId);
+        stats.set(c.classId, p ? `${progressText(p)}${p.behindPeers ? ` · ช้ากว่าห้องอื่น ${p.behindPeers} หัวข้อ` : ""}` : "ยังไม่ได้ผูกแผนการสอน");
+        if (p?.last)
+          lists.set(c.classId, {
+            items: [{ title: `📖 ${p.last.topicTitle ?? "สอนอื่น ๆ"}${p.last.finished ? " ✓ จบหัวข้อ" : ""}`, meta: `${p.last.date} · ${p.last.periods} คาบ${p.last.note ? ` · ${p.last.note}` : ""}`, tone: p.last.finished ? "green" : "blue" }],
+            more: 0,
+          });
+      }
       break;
     }
     case "faces": {
