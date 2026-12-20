@@ -17,7 +17,8 @@ export const GROUPS: { title: string; items: Item[] }[] = [
     items: [
       { to: '/teacher/timetable', label: 'ตารางสอน', icon: 'planner' },
       { to: '/teacher/lessons', label: 'แผนการสอน & สอนถึงไหน', icon: 'books' },
-      { to: '/teacher/calendar', label: 'ปฏิทิน', icon: 'calendar' },
+      { to: '/teacher/calendar/board', label: 'ปฏิทินใหญ่ทั้งเดือน', icon: 'planner' },
+      { to: '/teacher/calendar', label: 'ปฏิทิน (เพิ่มสอบ/กิจกรรม)', icon: 'calendar', end: true },
       { to: '/teacher/calendar-feed', label: 'ลิงก์ปฏิทิน Mac/มือถือ', icon: 'laptop' },
       { to: '/teacher/route', label: 'เส้นทาง & ปิดโรงเรียน', icon: 'compass' },
       { to: '/teacher/timer', label: 'นาฬิกาคาบบนจอ', icon: 'stopwatch' },

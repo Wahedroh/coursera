@@ -37,6 +37,7 @@ import TeacherGradebook from './pages/TeacherGradebook'
 import TeacherChat from './pages/TeacherChat'
 import StudentChat from './pages/StudentChat'
 import TeacherInsights from './pages/TeacherInsights'
+import TeacherCalendarBoard from './pages/TeacherCalendarBoard'
 import TeacherCalendar from './pages/TeacherCalendar'
 import TeacherCardGame from './pages/TeacherCardGame'
 import TeacherCardGameScreen from './pages/TeacherCardGameScreen'
@@ -127,6 +128,7 @@ export default function App() {
         <Route path="/teacher/export" element={<TeacherExport />} />
         <Route path="/teacher/insights" element={<TeacherInsights />} />
         <Route path="/teacher/calendar" element={<TeacherCalendar />} />
+        <Route path="/teacher/calendar/board" element={<TeacherCalendarBoard />} />
         <Route path="/teacher/card-game" element={<TeacherCardGame />} />
         <Route path="/teacher/card-games/:id" element={<TeacherCardGameScreen />} />
         <Route path="/teacher/card-games/:id/scan" element={<TeacherCardScan />} />
