@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import { api } from '../api'
+import { parseTopicLines, progressText, type ClassProgress, type LessonPlan } from '../../shared/lessons'
+import Icon from '../components/Icon'
+import { Button, Card, ErrorBox, Loading } from '../ui'
+import TeacherLayout from './TeacherLayout'
+import { useTeacherErrorHandler } from './useTeacherGuard'
+
+type School = { schoolId: string; schoolName: string; classes: { id: string; name: string }[] }
+const input = 'w-full border-2 border-line rounded-xl px-3 py-2 bg-white'
+const toLines = (p: LessonPlan) => p.topics.map((t) => `${t.title} | ${t.periods}`).join('\n')
+
+/** แผนการสอน: หัวข้อ + คาบตามแผน · ผูกห้อง · สอนถึงไหนแล้วทุกห้อง */
+export default function TeacherLessons() {
+  const handle = useTeacherErrorHandler()
+  const [plans, setPlans] = useState<LessonPlan[] | null>(null)
+  const [progress, setProgress] = useState<ClassProgress[]>([])
+  const [schools, setSchools] = useState<School[]>([])
+  const [editing, setEditing] = useState<LessonPlan | 'new' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
+  const fail = useCallback((e: unknown) => setError(handle(e)), [handle])
+  const load = useCallback(() => {
+    Promise.all([api<LessonPlan[]>('/api/teacher/lesson-plans'), api<ClassProgress[]>('/api/teacher/lesson-progress'), api<School[]>('/api/teacher/classes')])
+      .then(([p, g, s]) => {
+        setPlans(p)
+        setProgress(g)
+        setSchools(s)
+      })
+      .catch(fail)
+  }, [fail])
+  useEffect(load, [load])
+  const className = (id: string) => schools.flatMap((s) => s.classes).find((c) => c.id === id)?.name ?? ''
+
+  return (
+    <TeacherLayout>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="mr-auto">
+          <h1 className="text-2xl font-extrabold">
+            <Icon n="books" /> แผนการสอน & สอนถึงไหนแล้ว
+          </h1>
+          <p className="text-sm text-stone-500">ตั้งหัวข้อตามลำดับ + คาบที่ตั้งใจใช้ · ผูกหลายห้องกับแผนเดียวกันเพื่อเทียบว่าห้องไหนช้า · หลังคาบกด “บันทึกสอนถึงไหน” ที่หน้าก่อนเข้าห้อง</p>
+        </div>
+        <Button onClick={() => setEditing('new')}>+ สร้างแผนการสอน</Button>
+      </div>
+      <ErrorBox message={error} />
+      {flash && <p className="rounded-xl bg-board-soft px-3 py-2 text-sm">{flash}</p>}
+      {editing && (
+        <PlanForm
+          plan={editing === 'new' ? null : editing}
+          schools={schools}
+          onCancel={() => setEditing(null)}
+          onDone={(msg) => {
+            setEditing(null)
+            setFlash(msg)
+            load()
+          }}
+          onError={fail}
+        />
+      )}
+      {!plans && <Loading />}
+      {plans && !plans.length && !editing && (
+        <Card className="p-4 text-sm text-stone-600">
+          ยังไม่มีแผนการสอน — กด “+ สร้างแผนการสอน” แล้ววางรายการหัวข้อ เช่น
+          <pre className="mt-2 rounded-xl bg-stone-50 p-2 text-xs">{'การเคลื่อนที่แนวตรง | 6\nแรงและกฎการเคลื่อนที่ | 8\nงานและพลังงาน | 6'}</pre>
+        </Card>
+      )}
+      {plans?.map((p) => {
+        const rows = progress.filter((x) => x.planId === p.id).sort((a, b) => b.done - a.done || className(a.classId).localeCompare(className(b.classId), 'th'))
+        const total = p.topics.reduce((n, t) => n + t.periods, 0)
+        return (
+          <Card key={p.id} className="p-4 flex flex-col gap-3" data-testid={`plan-${p.name}`}>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h2 className="text-lg font-extrabold mr-auto">{p.name}</h2>
+              <span className="text-xs text-stone-500">
+                {p.topics.length} หัวข้อ · {total} คาบตามแผน
+              </span>
+              <button type="button" className="rounded-lg border-2 border-line px-2.5 py-1 text-xs font-bold" onClick={() => setEditing(p)}>
+                แก้หัวข้อ/ห้อง
+              </button>
+            </div>
+            {!rows.length && <p className="text-sm text-stone-500">ยังไม่ได้ผูกห้อง — กด “แก้หัวข้อ/ห้อง” แล้วเลือกห้องที่ใช้แผนนี้</p>}
+            <ul className="flex flex-col gap-2">
+              {rows.map((r) => (
+                <li key={r.classId} className="rounded-xl border-2 border-line p-3" data-testid="progress-row">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <Link to={`/teacher/classes/${r.classId}/brief`} className="font-bold underline">
+                      {className(r.classId)}
+                    </Link>
+                    <span className="text-sm">{progressText(r)}</span>
+                    {r.behindPeers > 0 && <span className="rounded-full bg-amber-100 px-2 text-xs font-bold text-amber-800">ช้ากว่าห้องอื่น {r.behindPeers} หัวข้อ</span>}
+                    {r.overPlan > 0 && <span className="rounded-full bg-rose-100 px-2 text-xs font-bold text-rose-800">ใช้เกินแผน {r.overPlan} คาบ</span>}
+                    {r.overPlan < 0 && <span className="rounded-full bg-green-100 px-2 text-xs font-bold text-green-800">เร็วกว่าแผน {-r.overPlan} คาบ</span>}
+                  </div>
+                  <div className="mt-2 flex gap-0.5" aria-label={`ความคืบหน้า ${r.done}/${r.total}`}>
+                    {r.topics.map((t) => (
+                      <span
+                        key={t.id}
+                        title={`${t.title} · ใช้ ${t.used}/${t.periods} คาบ`}
+                        style={{ flexGrow: t.periods }}
+                        className={`h-2.5 rounded-full ${t.finished ? 'bg-board' : t.id === r.current?.id ? 'bg-amber-400' : 'bg-stone-200'}`}
+                      />
+                    ))}
+                  </div>
+                  {r.last && (
+                    <p className="mt-1 text-xs text-stone-500">
+                      ล่าสุด {r.last.date} · {r.last.topicTitle ?? 'สอนอื่น ๆ'} {r.last.periods} คาบ{r.last.note ? ` · ${r.last.note}` : ''}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )
+      })}
+    </TeacherLayout>
+  )
+}
+
+function PlanForm({ plan, schools, onCancel, onDone, onError }: { plan: LessonPlan | null; schools: School[]; onCancel: () => void; onDone: (msg: string) => void; onError: (e: unknown) => void }) {
+  const [name, setName] = useState(plan?.name ?? '')
+  const [lines, setLines] = useState(plan ? toLines(plan) : '')
+  const [picked, setPicked] = useState<string[]>(plan?.classIds ?? [])
+  const [busy, setBusy] = useState(false)
+  const topics = parseTopicLines(lines)
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      // หัวข้อเดิมที่ชื่อเหมือนเดิมใช้ id เดิม (บันทึกหลังคาบยังผูกอยู่)
+      const used = new Set<string>()
+      const body = {
+        name,
+        topics: topics.map((t, i) => {
+          const same = plan?.topics.find((o) => !used.has(o.id) && o.title === t.title) ?? (plan?.topics[i] && !used.has(plan.topics[i].id) && !topics.some((x) => x.title === plan.topics[i].title) ? plan.topics[i] : undefined)
+          if (same) used.add(same.id)
+          return { ...(same ? { id: same.id } : {}), ...t }
+        }),
+      }
+      let id = plan?.id
+      if (id) await api(`/api/teacher/lesson-plans/${id}`, { method: 'PUT', body })
+      else id = (await api<{ id: string }>('/api/teacher/lesson-plans', { body })).id
+      await api(`/api/teacher/lesson-plans/${id}/classes`, { method: 'PUT', body: { classIds: picked } })
+      onDone(`บันทึกแผน “${name}” แล้ว (${topics.length} หัวข้อ · ${picked.length} ห้อง)`)
+    } catch (err) {
+      onError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function remove() {
+    if (!plan || !window.confirm(`ลบแผน “${plan.name}”? (บันทึกหลังคาบยังอยู่ แต่ไม่ผูกหัวข้อ)`)) return
+    try {
+      await api(`/api/teacher/lesson-plans/${plan.id}`, { method: 'DELETE' })
+      onDone(`ลบแผน “${plan.name}” แล้ว`)
+    } catch (err) {
+      onError(err)
+    }
+  }
+  return (
+    <form onSubmit={save} className="rounded-2xl border-2 border-board bg-white p-4 flex flex-col gap-3" data-testid="plan-form">
+      <b>{plan ? `แก้แผน: ${plan.name}` : 'สร้างแผนการสอน'}</b>
+      <input aria-label="ชื่อแผนการสอน" className={input} placeholder="เช่น ฟิสิกส์ ม.5 เทอม 2" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} required />
+      <label className="text-sm font-semibold">
+        หัวข้อตามลำดับ (บรรทัดละหัวข้อ · “ชื่อหัวข้อ | จำนวนคาบ”)
+        <textarea aria-label="หัวข้อของแผน" className={`${input} mt-1 font-normal`} rows={8} value={lines} onChange={(e) => setLines(e.target.value)} placeholder={'การเคลื่อนที่แนวตรง | 6\nแรงและกฎการเคลื่อนที่ | 8'} />
+      </label>
+      <p className="text-xs text-stone-500">
+        {topics.length} หัวข้อ · รวม {topics.reduce((n, t) => n + t.periods, 0)} คาบ
+      </p>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm font-semibold">ห้องที่ใช้แผนนี้</legend>
+        {schools.map((s) => (
+          <div key={s.schoolId} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span className="text-stone-500 w-full sm:w-auto">{s.schoolName}</span>
+            {s.classes.map((c) => (
+              <label key={c.id} className="flex items-center gap-1">
+                <input type="checkbox" aria-label={`ใช้แผนนี้ ${c.name}`} checked={picked.includes(c.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, c.id] : p.filter((x) => x !== c.id)))} />
+                {c.name}
+              </label>
+            ))}
+          </div>
+        ))}
+      </fieldset>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy || !name.trim()}>
+          บันทึกแผน
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          ยกเลิก
+        </Button>
+        {plan && (
+          <button type="button" className="ml-auto text-sm text-rose-700 underline" onClick={() => void remove()}>
+            ลบแผนนี้
+          </button>
+        )}
+      </div>
+    </form>
+  )
+}

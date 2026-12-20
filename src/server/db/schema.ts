@@ -29,6 +29,8 @@ export const classes = sqliteTable('classes', {
   archivedOn: text('archived_on'),
   /** เป้าคาบสอนต่อสัปดาห์ (null = ยังไม่ตั้ง) */
   weeklyPeriods: integer('weekly_periods'),
+  /** แผนการสอนที่ห้องนี้ใช้ (สอนถึงไหนแล้ว) */
+  lessonPlanId: text('lesson_plan_id').references(() => lessonPlans.id),
   createdAt: integer('created_at').notNull(),
 })
 
@@ -958,3 +960,43 @@ export const chatReads = sqliteTable('chat_reads', {
     .references(() => students.id),
   readAt: integer('read_at').notNull(),
 })
+
+/** แผนการสอน: หัวข้อตามลำดับ · ใช้ร่วมหลายห้องได้ */
+export const lessonPlans = sqliteTable('lesson_plans', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  createdAt: integer('created_at').notNull(),
+})
+
+export const lessonTopics = sqliteTable(
+  'lesson_topics',
+  {
+    id: text('id').primaryKey(),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => lessonPlans.id),
+    position: integer('position').notNull(),
+    title: text('title').notNull(),
+    /** จำนวนคาบที่ตั้งใจใช้ */
+    periods: integer('periods').notNull().default(1),
+  },
+  (t) => [index('lesson_topics_plan_idx').on(t.planId)],
+)
+
+/** บันทึกหลังคาบ: วันนี้สอนหัวข้อไหน กี่คาบ จบหัวข้อหรือยัง */
+export const lessonLogs = sqliteTable(
+  'lesson_logs',
+  {
+    id: text('id').primaryKey(),
+    classId: text('class_id')
+      .notNull()
+      .references(() => classes.id),
+    date: text('date').notNull(),
+    topicId: text('topic_id').references(() => lessonTopics.id),
+    periods: integer('periods').notNull().default(1),
+    finished: integer('finished', { mode: 'boolean' }).notNull().default(false),
+    note: text('note').notNull().default(''),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('lesson_logs_class_idx').on(t.classId, t.date)],
+)

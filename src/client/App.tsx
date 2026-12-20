@@ -50,6 +50,8 @@ import TeacherHome from './pages/TeacherHome'
 import TeacherOverview from './pages/TeacherOverview'
 import TeacherTimetable from './pages/TeacherTimetable'
 import TeacherWorkload from './pages/TeacherWorkload'
+import TeacherLessons from './pages/TeacherLessons'
+import TeacherBrief from './pages/TeacherBrief'
 import TeacherRoute from './pages/TeacherRoute'
 import TeacherScheduled from './pages/TeacherScheduled'
 import TeacherLibrary from './pages/TeacherLibrary'
@@ -94,6 +96,7 @@ export default function App() {
         <Route path="/teacher/menu/:kind" element={<TeacherOverview />} />
         <Route path="/teacher/timetable" element={<TeacherTimetable />} />
         <Route path="/teacher/workload" element={<TeacherWorkload />} />
+        <Route path="/teacher/lessons" element={<TeacherLessons />} />
         <Route path="/teacher/route" element={<TeacherRoute />} />
         <Route path="/teacher/scheduled" element={<TeacherScheduled />} />
         <Route path="/teacher/leaves" element={<TeacherLeaves />} />
@@ -132,6 +135,7 @@ export default function App() {
         <Route path="/teacher/calendar-feed" element={<TeacherCalendarFeed />} />
         <Route path="/teacher/classes/:id/grades" element={<TeacherGrades />} />
         <Route path="/teacher/classes/:id/at-risk" element={<TeacherAtRisk />} />
+        <Route path="/teacher/classes/:id/brief" element={<TeacherBrief />} />
         <Route path="/teacher/attendance/:dayId/qr" element={<TeacherCheckinScreen />} />
         <Route path="/teacher/assignments/new" element={<TeacherAssignmentForm />} />
         <Route path="/teacher/assignments/:id/edit" element={<TeacherAssignmentForm />} />

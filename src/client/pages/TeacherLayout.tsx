@@ -21,6 +21,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     title: 'ตารางสอน & เดินทาง',
     items: [
       { to: '/teacher/timetable', label: 'ตารางสอน', icon: 'planner' },
+      { to: '/teacher/lessons', label: 'แผนการสอน & สอนถึงไหน', icon: 'books' },
       { to: '/teacher/calendar', label: 'ปฏิทิน', icon: 'calendar' },
       { to: '/teacher/calendar-feed', label: 'ลิงก์ปฏิทิน Mac/มือถือ', icon: 'laptop' },
       { to: '/teacher/route', label: 'เส้นทาง & ปิดโรงเรียน', icon: 'compass' },

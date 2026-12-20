@@ -69,6 +69,7 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
   const info = c ? cls(c.classId) : null
   const next = now.upcoming[0]
   const quick = (id: string) => [
+    { icon: 'books', label: 'สอนถึงไหน', to: `/teacher/classes/${id}/brief` },
     { icon: 'dice', label: 'สุ่มชื่อ', to: `/teacher/classes/${id}/seating` },
     { icon: 'task', label: 'สั่งงาน', to: `/teacher/assignments/new?classId=${id}` },
     { icon: 'notebook', label: 'อัปที่จด', to: `/teacher/classes/${id}/materials?kind=notes` },
@@ -98,7 +99,7 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
               </button>
             </div>
           )}
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-3">
+          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mt-3">
             <button type="button" disabled={busy} onClick={() => void checkIn(c.classId)} className="rounded-xl bg-white text-ink py-2 font-bold text-sm">
               <span className="block text-xl"><Icon n="clipboard" /></span>
               {now.currentDayId ? 'เช็กชื่อ ✓' : 'เช็กชื่อ'}
@@ -122,6 +123,9 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
               <div className="flex flex-wrap gap-2 mt-2">
                 <Link to={`/teacher/assignments/new?classId=${next.classId}`} className="rounded-xl border-2 border-board text-board px-3 py-1 text-sm font-bold">
                   เตรียมสั่งงาน
+                </Link>
+                <Link to={`/teacher/classes/${next.classId}/brief`} className="rounded-xl bg-board text-white px-3 py-1 text-sm font-bold">
+                  ก่อนเข้าห้อง
                 </Link>
                 <Link to={`/teacher/classes/${next.classId}`} className="rounded-xl border-2 border-line px-3 py-1 text-sm font-bold">
                   เปิดห้อง
