@@ -52,6 +52,7 @@ import TeacherTimetable from './pages/TeacherTimetable'
 import TeacherWorkload from './pages/TeacherWorkload'
 import TeacherLessons from './pages/TeacherLessons'
 import TeacherBrief from './pages/TeacherBrief'
+import TeacherPaySheet from './pages/TeacherPaySheet'
 import TeacherRoute from './pages/TeacherRoute'
 import TeacherScheduled from './pages/TeacherScheduled'
 import TeacherLibrary from './pages/TeacherLibrary'
@@ -97,6 +98,7 @@ export default function App() {
         <Route path="/teacher/timetable" element={<TeacherTimetable />} />
         <Route path="/teacher/workload" element={<TeacherWorkload />} />
         <Route path="/teacher/lessons" element={<TeacherLessons />} />
+        <Route path="/teacher/workload/pay-sheet" element={<TeacherPaySheet />} />
         <Route path="/teacher/route" element={<TeacherRoute />} />
         <Route path="/teacher/scheduled" element={<TeacherScheduled />} />
         <Route path="/teacher/leaves" element={<TeacherLeaves />} />

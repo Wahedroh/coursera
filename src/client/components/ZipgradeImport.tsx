@@ -5,11 +5,14 @@ import { validScore, type ScoreSheet } from '../../shared/scores'
 import { parseZipgradeResults, toItemScore, type ScoreImportResult, type ZipgradeResultsParse } from '../../shared/zipgrade-results'
 import { Button, Card } from '../ui'
 import Icon from './Icon'
+import ItemAnalysisCard from './ItemAnalysisCard'
+import { parseZipgradeItems, type ItemSheet } from '../../shared/item-analysis'
 
 /** นำเข้าคะแนนจากไฟล์ผลสอบของ ZipGrade ลงรายการนี้ — ดูตัวอย่างก่อนยืนยัน แล้วแก้รายคนในตารางต่อได้ */
 export default function ZipgradeImport({ sheet, onDone, onError }: { sheet: ScoreSheet; onDone: (msg: string) => void; onError: (e: unknown) => void }) {
   const [open, setOpen] = useState(false)
-  const [file, setFile] = useState<{ name: string; parsed: ZipgradeResultsParse } | null>(null)
+  const [file, setFile] = useState<{ name: string; parsed: ZipgradeResultsParse; items: ItemSheet | null } | null>(null)
+  const [showItems, setShowItems] = useState(false)
   const [scale, setScale] = useState(false)
   const [overwrite, setOverwrite] = useState(false)
   const [absentMissing, setAbsentMissing] = useState(false)
@@ -18,8 +21,10 @@ export default function ZipgradeImport({ sheet, onDone, onError }: { sheet: Scor
 
   async function pick(f: File | undefined) {
     if (!f) return setFile(null)
-    const parsed = parseZipgradeResults(await f.text())
-    setFile({ name: f.name, parsed })
+    const text = await f.text()
+    const parsed = parseZipgradeResults(text)
+    setFile({ name: f.name, parsed, items: parsed.errors.length && !parsed.rows.length ? null : parseZipgradeItems(text) })
+    setShowItems(false)
     // ค่าเริ่มต้น: ใช้คะแนนดิบ (EarnedPoints) ตามไฟล์ · เทียบสัดส่วนเฉพาะเมื่อคะแนนดิบเกินคะแนนเต็มของรายการ
     setScale(parsed.rows.some((r) => r.earned > max && r.possible !== null))
   }
@@ -127,6 +132,16 @@ export default function ZipgradeImport({ sheet, onDone, onError }: { sheet: Scor
               {invalid.length > 0 && <p className="text-red-700">คะแนนเกิน {max} หรือไม่ถูกต้อง (จะข้าม): {invalid.map((r) => r.zipgradeId).join(', ')} — ลองเลือก "เทียบสัดส่วน"</p>}
               {file!.parsed.duplicates.length > 0 && <p>สแกนซ้ำ (ใช้ใบล่างสุดในไฟล์): {file!.parsed.duplicates.join(', ')}</p>}
             </div>
+          )}
+          {file!.items ? (
+            <div className="rounded-xl border-2 border-line p-2 flex flex-col gap-2">
+              <button type="button" className="text-left font-bold text-sm" onClick={() => setShowItems((v) => !v)} aria-expanded={showItems}>
+                <Icon n="chart" /> วิเคราะห์ข้อสอบรายข้อ ({file!.items.questions} ข้อ) {showItems ? '▲' : '▼'}
+              </button>
+              {showItems && <ItemAnalysisCard sheet={file!.items} ids={matched.length ? new Set(matched.map((r) => r.zipgradeId)) : null} classId={sheet.item.classId} title={sheet.item.title} />}
+            </div>
+          ) : (
+            <p className="text-xs text-stone-500">ไฟล์นี้ไม่มีคำตอบรายข้อ — ถ้าอยากวิเคราะห์รายข้อ ให้ export แบบที่มีคอลัมน์ Stu1, PriKey1, Mark1 …</p>
           )}
           <Button type="button" onClick={apply} disabled={busy || matched.length === invalid.length}>
             {busy ? 'กำลังนำเข้า…' : `ยืนยันนำเข้า ${matched.length - invalid.length - (overwrite ? 0 : existing.length)} คน`}

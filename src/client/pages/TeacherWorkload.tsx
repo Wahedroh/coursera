@@ -320,9 +320,14 @@ function PayCard({ range, month }: { range: WorkloadRange; month: string }) {
   const partial = range.to > range.today
   return (
     <Card className="p-4 flex flex-col gap-3" data-testid="teaching-pay">
-      <h2 className="font-bold text-lg">
-        <Icon n="receipt" /> ค่าสอน · {monthLabel(month)}
-      </h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-bold text-lg mr-auto">
+          <Icon n="receipt" /> ค่าสอน · {monthLabel(month)}
+        </h2>
+        <Link to={`/teacher/workload/pay-sheet?month=${month}`} className="rounded-lg bg-board-soft text-board px-3 py-1 text-sm font-bold" data-testid="pay-sheet-link">
+          <Icon n="printer" /> ใบสรุปค่าสอน (PDF)
+        </Link>
+      </div>
       <p className="text-xs text-stone-500 -mt-2">
         {partial ? 'นับเฉพาะที่สอนแล้วถึงวันนี้ · ' : ''}คาบละ {baht(PERIOD_RATE)} บาท · เดินทางครั้งละ {baht(TRIP_RATE)} บาท (ดารุลฟุรกอน {baht(tripRateOf('ดารุลฟุรกอน'))}) · สอน/ชดออนไลน์คาบละ {baht(ONLINE_RATE)} บาท ({ONLINE_SHARE * 100}%) ไม่มีค่าเดินทาง · ชดที่โรงเรียนคาบละ {baht(PERIOD_RATE)} · ที่ปิดไม่นับ
       </p>

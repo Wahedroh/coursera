@@ -2,6 +2,45 @@
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
 
+// เปิดแอปได้ตอนออฟไลน์ (เช่น เช็กชื่อในห้องที่ไม่มีเน็ต): หน้าเว็บใช้เน็ตก่อน หลุดค่อยใช้ฉบับที่จำไว้
+// ไฟล์ /assets/ มีแฮชในชื่อ จำไว้ใช้ได้เลย · ไม่ยุ่งกับ /api/ (ข้อมูลจริงต้องมาจากเซิร์ฟเวอร์)
+const SHELL = 'shell-v1'
+self.addEventListener('fetch', (event) => {
+  const req = event.request
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone()
+            caches.open(SHELL).then((c) => c.put('/', copy))
+          }
+          return res
+        })
+        .catch(async () => (await caches.match('/')) || Response.error()),
+    )
+    return
+  }
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(req).then(
+        (hit) =>
+          hit ||
+          fetch(req).then((res) => {
+            if (res.ok) {
+              const copy = res.clone()
+              caches.open(SHELL).then((c) => c.put(req, copy))
+            }
+            return res
+          }),
+      ),
+    )
+  }
+})
+
 self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {

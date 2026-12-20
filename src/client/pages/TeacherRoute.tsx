@@ -8,6 +8,8 @@ import MadeUpBadge from '../components/MadeUpBadge'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
+import PrepChecklist from '../components/PrepChecklist'
+import { EMPTY_PREP, type PrepChecklist as Prep } from '../../shared/prep'
 
 const input = 'border-2 border-line rounded-lg px-2 py-1.5 bg-white text-sm'
 const todayStr = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
@@ -29,6 +31,10 @@ export default function TeacherRoute() {
   const [places, setPlaces] = useState<SchoolPlace[] | null>(null)
   const [closing, setClosing] = useState<CloseTarget | null>(null)
   const [leaving, setLeaving] = useState<LeaveTarget | null>(null)
+  const [prep, setPrep] = useState<Prep>(EMPTY_PREP)
+  useEffect(() => {
+    api<Prep>('/api/teacher/prep-checklists').then(setPrep).catch(() => {})
+  }, [])
   const [makingUp, setMakingUp] = useState<{ closureId: string; school: string; forDate: string; label: string; classes: { id: string; name: string; periods: number }[] } | null>(null)
 
   const fail = useCallback((e: unknown) => setError(handle(e)), [handle])
@@ -206,6 +212,7 @@ export default function TeacherRoute() {
                           <button type="button" className="rounded-lg bg-rose-100 text-rose-800 px-2.5 py-1 text-xs font-bold" onClick={() => setClosing({ schoolId: s.key, name: s.name })}>
                             ปิดโรงเรียนนี้…
                           </button>
+                          <PrepChecklist key={`${date}-${s.key}`} prep={prep} schoolId={s.key} schoolName={s.name} date={date} onSaved={setPrep} onError={fail} />
                         </>
                       ) : (
                         <button type="button" className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-bold" onClick={() => void removeAppt(s.key.slice(5))}>

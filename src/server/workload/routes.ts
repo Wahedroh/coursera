@@ -26,6 +26,7 @@ import {
   setSchoolPlace,
   setSlotPeriods,
   setWeeklyPeriods,
+  payDetail,
   workloadRange,
   workloadTargets,
 } from './service'
@@ -46,6 +47,13 @@ teacherWorkloadRoutes.get('/workload', async (c) => {
   const from = date(c.req.query('from'), `${today.slice(0, 7)}-01`)
   const to = date(c.req.query('to'), today)
   return c.json(await workloadRange(getDb(c.env), from, to, t))
+})
+teacherWorkloadRoutes.get('/workload/pay-detail', async (c) => {
+  const t = now()
+  const today = todayBangkok(t)
+  const from = date(c.req.query('from'), `${today.slice(0, 7)}-01`)
+  const to = date(c.req.query('to'), today)
+  return c.json({ from, to, today, lines: await payDetail(getDb(c.env), from, to, t) })
 })
 teacherWorkloadRoutes.put('/classes/:id/weekly-periods', async (c) => {
   const { weeklyPeriods } = await parseBody(c, weeklyPeriodsSchema)
