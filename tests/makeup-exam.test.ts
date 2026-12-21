@@ -362,3 +362,62 @@ it('ครูกรอกคะแนนในตารางคะแนนเ�
   expect(m.pending).toEqual([])
   expect(m.recent.find((r: { id: string }) => r.id === b)).toMatchObject({ status: 'graded', finalScore: 9 })
 })
+
+describe('ครูให้สอบใหม่', () => {
+  async function startAndSubmit(id: string, code: string, sc: string, submit = true) {
+    const paper = await json(await postJson(`/api/student/makeups/${id}/start`, { code, deviceId: DEV, consent: true }, { cookie: sc }))
+    expect(paper.status).toBe('in_progress')
+    if (submit) expect((await req('POST', `/api/student/makeups/${id}/submit`, {}, dev(sc))).status).toBe(200)
+  }
+
+  it('ให้คะแนนแล้ว → ให้สอบใหม่ (แก้ชุด/เวลา/เพดานได้) · รหัสใหม่ · ครั้งเดิมเก็บเป็นประวัติ · คะแนนใหม่ทับช่องเดิม', async () => {
+    const { teacher, sc, itemId, setId, s } = await setup()
+    const { id, code } = await json(await postJson('/api/teacher/makeup-exams', { scoreItemId: itemId, studentId: s.id, mode: 'online', ...window(), capPct: 100, examSetId: setId, shuffle: false }, { cookie: teacher }))
+    // ยังไม่ได้สอบ → ใช้ "แก้ไข" ไม่ใช่ "ให้สอบใหม่"
+    expect((await postJson(`/api/teacher/makeup-exams/${id}/retake`, { mode: 'online', ...window(), capPct: 100, examSetId: setId, shuffle: false }, { cookie: teacher })).status).toBe(409)
+    await startAndSubmit(id, code, sc)
+    await putJson(`/api/teacher/makeup-exams/${id}/grade`, { score: 5, note: '' }, teacher)
+
+    const { id: id2, code: code2 } = await json(await postJson(`/api/teacher/makeup-exams/${id}/retake`, { mode: 'online', ...window(), durationMin: 45, capPct: 80, examSetId: setId, shuffle: true }, { cookie: teacher }))
+    expect(id2).not.toBe(id)
+    expect(code2).toMatch(/^\d{6}$/)
+    // กดซ้ำ → ไม่สร้างซ้อน
+    expect((await postJson(`/api/teacher/makeup-exams/${id}/retake`, { mode: 'online', ...window(), capPct: 100, examSetId: setId, shuffle: false }, { cookie: teacher })).status).toBe(409)
+
+    const d2 = await json(await getJson(`/api/teacher/makeup-exams/${id2}`, teacher))
+    expect(d2).toMatchObject({ status: 'approved', durationMin: 45, capPct: 80, reason: 'ครูให้สอบใหม่', startedAt: null, answers: [] })
+    expect(d2.attempts.map((a: { id: string; status: string }) => [a.id, a.status])).toEqual([
+      [id2, 'approved'],
+      [id, 'graded'],
+    ])
+    expect(d2.attempts[1]).toMatchObject({ finalScore: 5, teacherNote: 'ครูให้สอบใหม่' })
+    // คะแนนเดิมยังอยู่จนให้คะแนนใหม่
+    const row = async () => (await json(await getJson(`/api/teacher/score-items/${itemId}`, teacher))).students.find((r: { id: string }) => r.id === s.id)
+    expect(await row()).toMatchObject({ score: 5 })
+    // นักเรียนเห็นนัดใหม่ + แจ้งเตือน · รหัสเดิมใช้ไม่ได้
+    const mine = (await json(await getJson('/api/student/makeups', sc)))[0]
+    expect(mine.request).toMatchObject({ id: id2, status: 'approved', durationMin: 45 })
+    expect((await json(await getJson('/api/student/push/notifications', sc))).items[0].title).toBe('🔁 ครูให้สอบใหม่: สอบย่อย 3')
+    if (code !== code2) expect((await postJson(`/api/student/makeups/${id2}/start`, { code, deviceId: DEV, consent: true }, { cookie: sc })).status).toBe(400)
+    await startAndSubmit(id2, code2, sc)
+    await putJson(`/api/teacher/makeup-exams/${id2}/grade`, { score: 14, note: '' }, teacher)
+    expect(await row()).toMatchObject({ score: 14, note: 'สอบย้อนหลัง' })
+  })
+
+  it('กำลังสอบอยู่ → ให้สอบใหม่ = ยกเลิกครั้งที่ทำอยู่ (ส่งคำตอบต่อไม่ได้) · ขาดสอบยังไม่โดน 0', async () => {
+    const { teacher, sc, itemId, setId, s } = await setup()
+    const { id, code } = await json(await postJson('/api/teacher/makeup-exams', { scoreItemId: itemId, studentId: s.id, mode: 'online', ...window(), capPct: 100, examSetId: setId, shuffle: false }, { cookie: teacher }))
+    await startAndSubmit(id, code, sc, false)
+    const res = await postJson(`/api/teacher/makeup-exams/${id}/retake`, { mode: 'paper', opensAt: Date.now(), closesAt: Date.now() + 3600_000, durationMin: 60, capPct: 100, examSetId: null, shuffle: false }, { cookie: teacher })
+    expect(res.status).toBe(201)
+    const { id: id2 } = await json(res)
+    expect((await req('PUT', `/api/student/makeups/${id}/answers`, { answers: [0, 0, 0, 0] }, dev(sc))).status).toBe(409)
+    const old = await json(await getJson(`/api/teacher/makeup-exams/${id}`, teacher))
+    expect(old).toMatchObject({ status: 'expired', teacherNote: 'ครูให้สอบใหม่' })
+    const list = await json(await getJson('/api/teacher/makeup-exams', teacher))
+    expect(list.active.map((r: { id: string }) => r.id)).toEqual([id2])
+    expect(list.toReview).toEqual([])
+    await sweepMakeups(db(), Date.now())
+    expect((await json(await getJson(`/api/teacher/score-items/${itemId}`, teacher))).students.find((r: { id: string }) => r.id === s.id)).toMatchObject({ absent: true })
+  })
+})
