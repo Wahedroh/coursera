@@ -251,5 +251,7 @@ export type TeacherMakeupDetail = TeacherMakeupRow & {
   graded: { correct: number; total: number; raw: number; capped: number } | null
   events: { at: number; kind: string; ms: number | null }[]
   photos: { at: number; kind: ProctorKind; key: string }[]
+  /** ทุกครั้งของนักเรียนคนนี้ในรายการสอบนี้ (ใหม่ → เก่า) รวมครั้งนี้ */
+  attempts: { id: string; status: MakeupStatus; mode: 'online' | 'paper' | null; createdAt: number; startedAt: number | null; autoScore: number | null; finalScore: number | null; teacherNote: string }[]
 }
 

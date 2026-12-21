@@ -203,6 +203,40 @@ export async function grantMakeup(db: Db, p: MakeupApprove & { scoreItemId: stri
   return { id, code: v.code }
 }
 
+/** สถานะที่ครูกด "ให้สอบใหม่" ได้ (สอบไปแล้ว/กำลังสอบ/หมดสิทธิ์/ไม่อนุมัติ) */
+export const RETAKE_FROM: MakeupStatus[] = ['in_progress', 'submitted', 'graded', 'expired', 'rejected']
+export const RETAKE_NOTE = 'ครูให้สอบใหม่'
+
+/** ให้สอบใหม่: ครั้งเดิมเก็บไว้เป็นประวัติ (กำลังสอบ/รอตรวจ → ยกเลิกเป็นหมดสิทธิ์) · สร้างนัดใหม่ รหัสเริ่มสอบใหม่
+ *  คะแนนเดิมในสมุดคะแนนยังอยู่ จนครูให้คะแนนครั้งใหม่ (ทับช่องเดิม) */
+export async function retakeMakeup(db: Db, id: string, a: MakeupApprove, t: number): Promise<{ id: string; code: string }> {
+  const r = await getExam(db, id)
+  if (!RETAKE_FROM.includes(r.status)) throw apiError('makeup_state', 'ครั้งนี้ยังไม่ได้สอบ — ใช้ "แก้ไข" แทน', 409)
+  // มีนัดใหม่ที่ยังเปิดอยู่แล้ว (เช่นกดซ้ำ) → ไม่สร้างซ้อน
+  const [open] = await db
+    .select({ id: makeupExams.id })
+    .from(makeupExams)
+    .where(and(eq(makeupExams.scoreItemId, r.scoreItemId), eq(makeupExams.studentId, r.studentId), inArray(makeupExams.status, ['pending', 'approved']), ne(makeupExams.id, id)))
+    .limit(1)
+  if (open) throw apiError('makeup_exists', 'มีนัดสอบใหม่ของนักเรียนคนนี้อยู่แล้ว — แก้ไขที่นัดนั้นแทน', 409)
+  if (r.status === 'in_progress' || r.status === 'submitted') {
+    const res = await db
+      .update(makeupExams)
+      .set({ status: 'expired', teacherNote: RETAKE_NOTE, updatedAt: t })
+      .where(and(eq(makeupExams.id, id), eq(makeupExams.status, r.status)))
+      .returning({ id: makeupExams.id })
+    if (!res.length) throw apiError('makeup_state', 'สถานะเปลี่ยนไปแล้ว ลองโหลดหน้าใหม่', 409)
+  } else if (!r.teacherNote) await db.update(makeupExams).set({ teacherNote: RETAKE_NOTE, updatedAt: t }).where(eq(makeupExams.id, id))
+  const v = await prepareApprove(db, a, t)
+  const newId_ = newId()
+  await db.insert(makeupExams).values({ id: newId_, scoreItemId: r.scoreItemId, studentId: r.studentId, reason: RETAKE_NOTE, ...v, createdAt: t })
+  const item = await itemOf(db, r.scoreItemId)
+  const when = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(a.opensAt)
+  const day = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' }).format(a.opensAt)
+  await enqueue(db, [{ studentId: r.studentId, title: `🔁 ครูให้สอบใหม่: ${item.title}`, body: a.mode === 'online' ? `สอบออนไลน์ เริ่มได้ ${when} · ขอรหัสเริ่มสอบใหม่จากครู` : `สอบกระดาษกับครู วันที่ ${day}`, url: '/me/scores', dedupeKey: `mkre:${newId_}` }], t)
+  return { id: newId_, code: v.code }
+}
+
 export async function rejectMakeup(db: Db, id: string, note: string, t: number): Promise<void> {
   const r = await getExam(db, id)
   if (r.status !== 'pending' && r.status !== 'approved') throw apiError('makeup_state', 'คำขอนี้ปฏิเสธไม่ได้แล้ว', 409)
@@ -340,7 +374,13 @@ export async function teacherMakeupDetail(db: Db, id: string, t: number): Promis
   const key = set ? answerKey(set) : []
   const events = await db.select({ at: makeupEvents.at, kind: makeupEvents.kind, ms: makeupEvents.ms }).from(makeupEvents).where(eq(makeupEvents.examId, id)).orderBy(makeupEvents.at)
   const photos = await db.select({ at: makeupPhotos.at, kind: makeupPhotos.kind, key: makeupPhotos.key }).from(makeupPhotos).where(eq(makeupPhotos.examId, id)).orderBy(makeupPhotos.at)
+  const attempts = await db
+    .select({ id: makeupExams.id, status: makeupExams.status, mode: makeupExams.mode, createdAt: makeupExams.createdAt, startedAt: makeupExams.startedAt, autoScore: makeupExams.autoScore, finalScore: makeupExams.finalScore, teacherNote: makeupExams.teacherNote })
+    .from(makeupExams)
+    .where(and(eq(makeupExams.scoreItemId, full.scoreItemId), eq(makeupExams.studentId, full.studentId)))
+    .orderBy(desc(makeupExams.createdAt))
   return {
+    attempts,
     ...row,
     examSet: set,
     key,

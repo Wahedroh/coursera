@@ -16,6 +16,7 @@ import {
   makeupEvent,
   pendingMakeupCount,
   rejectMakeup,
+  retakeMakeup,
   requestMakeup,
   resumeMakeup,
   saveMakeupAnswers,
@@ -46,6 +47,7 @@ teacherMakeupRoutes.get('/makeup-exams/count', async (c) => c.json({ pending: aw
 teacherMakeupRoutes.post('/makeup-exams', async (c) => c.json(await grantMakeup(getDb(c.env), await parseBody(c, makeupGrantSchema), now()), 201))
 teacherMakeupRoutes.get('/makeup-exams/:id', async (c) => c.json(await teacherMakeupDetail(getDb(c.env), c.req.param('id'), now())))
 teacherMakeupRoutes.put('/makeup-exams/:id/approve', async (c) => c.json(await approveMakeup(getDb(c.env), c.req.param('id'), await parseBody(c, makeupApproveSchema), now())))
+teacherMakeupRoutes.post('/makeup-exams/:id/retake', async (c) => c.json(await retakeMakeup(getDb(c.env), c.req.param('id'), await parseBody(c, makeupApproveSchema), now()), 201))
 teacherMakeupRoutes.put('/makeup-exams/:id/reject', async (c) => {
   await rejectMakeup(getDb(c.env), c.req.param('id'), (await parseBody(c, makeupRejectSchema)).note, now())
   return c.json({ ok: true })

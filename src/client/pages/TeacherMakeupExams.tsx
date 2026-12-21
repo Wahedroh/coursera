@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
 import { epochToLocal, localToEpoch } from '../lib/format'
 import { downloadA4Pdf } from '../lib/pdf'
@@ -17,6 +17,8 @@ const bkkDayFmt = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', d
 const dayFmt = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', day: 'numeric', month: 'short' })
 const TONE: Record<MakeupStatus, 'amber' | 'blue' | 'green' | 'red' | 'gray' | 'purple'> = { pending: 'amber', approved: 'blue', in_progress: 'purple', submitted: 'amber', graded: 'green', rejected: 'red', expired: 'gray' }
 const input = 'w-full border-2 border-line rounded-xl px-2 py-1 bg-white text-sm'
+/** ให้สอบใหม่ได้ (ตรงกับฝั่งเซิร์ฟเวอร์) */
+const RETAKE_FROM: MakeupStatus[] = ['in_progress', 'submitted', 'graded', 'expired', 'rejected']
 
 /** สอบย้อนหลัง: คำขอรออนุมัติ · กำลังสอบ · รอตรวจ · ขาดสอบที่ยังไม่ได้ขอ (ให้สิทธิ์เองได้) */
 export default function TeacherMakeupExams() {
@@ -72,6 +74,7 @@ export default function TeacherMakeupExams() {
                 <Link to={`/teacher/makeup-exams/${r.id}`} className="self-start rounded-xl bg-board px-4 py-1.5 font-bold text-white">
                   ตรวจ · ให้คะแนน {r.autoScore !== null && `(อัตโนมัติ ${r.autoScore})`}
                 </Link>
+                <ApproveForm r={r} retake sets={sets} onDone={done} onError={(e) => setError(handle(e))} label="🔁 ให้สอบใหม่" />
               </Row>
             ))}
           </Section>
@@ -100,6 +103,7 @@ export default function TeacherMakeupExams() {
                   </Link>
                 </div>
                 {r.status === 'approved' && <ApproveForm key={`${r.id}-${r.opensAt}-${r.closesAt}-${r.capPct}-${r.mode}`} r={r} edit sets={sets} onDone={done} onError={(e) => setError(handle(e))} label="✏️ แก้ไข" />}
+                {r.status === 'in_progress' && <ApproveForm r={r} retake sets={sets} onDone={done} onError={(e) => setError(handle(e))} label="🔁 ให้สอบใหม่" />}
               </Row>
             ))}
           </Section>
@@ -186,6 +190,8 @@ function Row({ r, now, children }: { r: TeacherMakeupRow; now: number; children:
 function ApproveForm({
   r,
   edit,
+  retake,
+  onRetake,
   grant,
   itemSetId,
   deadline,
@@ -197,6 +203,9 @@ function ApproveForm({
   r?: TeacherMakeupRow
   /** แก้นัดที่อนุมัติแล้ว (เติมค่าเดิม · รหัสเริ่มสอบเดิม) */
   edit?: boolean
+  /** ให้สอบใหม่ (ครั้งเดิมสอบไปแล้ว/กำลังสอบ/หมดสิทธิ์) · ใช้ชุด/เวลาทำ/เพดานเดิมเป็นค่าเริ่ม แก้ได้ · รหัสใหม่ */
+  retake?: boolean
+  onRetake?: (id: string) => void
   grant?: { scoreItemId: string; studentId: string }
   /** ชุดข้อสอบที่ครูเลือกไว้ในรายการสอบ (เลือกให้อัตโนมัติ) */
   itemSetId?: string | null
@@ -206,20 +215,22 @@ function ApproveForm({
   onError: (e: unknown) => void
   label?: string
 }) {
-  const [open, setOpen] = useState(!!r && !edit)
+  const [open, setOpen] = useState(!!r && !edit && !retake)
   const end = deadline ?? r?.deadline ?? null
   const now = Date.now()
   const prev = edit ? r : undefined
+  /** ค่าเดิมของครั้งก่อน (ไม่รวมช่วงเวลา) สำหรับให้สอบใหม่ */
+  const base = edit || retake ? r : undefined
   const [mode, setMode] = useState<'online' | 'paper'>(r?.mode ?? 'online')
   const [opensAt, setOpensAt] = useState(epochToLocal(prev?.opensAt ?? now))
   const [closesAt, setClosesAt] = useState(epochToLocal(prev?.closesAt ?? (end && end > now ? Math.min(end, now + 3 * 86400_000) : now + 3 * 86400_000)))
   const [day, setDay] = useState(epochToLocal(prev?.opensAt ?? now).slice(0, 10))
-  const [duration, setDuration] = useState(prev?.durationMin ?? 30)
-  const [cap, setCap] = useState(prev?.capPct ?? 100)
-  const preferred = prev?.examSetId ?? r?.item.examSetId ?? itemSetId ?? null
+  const [duration, setDuration] = useState(base?.durationMin ?? 30)
+  const [cap, setCap] = useState(base?.capPct ?? 100)
+  const preferred = base?.examSetId ?? r?.item.examSetId ?? itemSetId ?? null
   const [setId, setSetId] = useState(preferred ?? sets[0]?.id ?? '')
   const [shuffle, setShuffle] = useState(true)
-  const [proctor, setProctor] = useState(prev ? prev.proctor : true)
+  const [proctor, setProctor] = useState(base ? base.proctor : true)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -238,6 +249,14 @@ function ApproveForm({
       // ออนไซต์: ระบุแค่วันสอบ (ทั้งวันตามเวลาไทย)
       const when = mode === 'paper' ? { opensAt: localToEpoch(`${day}T00:00`), closesAt: localToEpoch(`${day}T23:59`), durationMin: 60 } : { opensAt: localToEpoch(opensAt), closesAt: localToEpoch(closesAt), durationMin: duration }
       const body = { mode, ...when, capPct: cap, examSetId: mode === 'online' ? setId || null : null, shuffle, proctor: mode === 'online' && proctor }
+      if (retake && r) {
+        if (r.status === 'in_progress' && !window.confirm(`${r.student.name} กำลังสอบอยู่ — ยกเลิกครั้งนี้แล้วให้สอบใหม่?`)) return
+        const res = await api<{ id: string; code: string }>(`/api/teacher/makeup-exams/${r.id}/retake`, { body })
+        setOpen(false)
+        onDone(mode === 'online' ? `ให้สอบใหม่แล้ว · รหัสเริ่มสอบใหม่ ${res.code} (รหัสเดิมใช้ไม่ได้) · แจ้งนักเรียนแล้ว` : 'ให้สอบใหม่แล้ว (สอบออนไซต์) · แจ้งนักเรียนแล้ว')
+        onRetake?.(res.id)
+        return
+      }
       const res = r ? await api<{ code: string }>(`/api/teacher/makeup-exams/${r.id}/approve`, { method: 'PUT', body }) : await api<{ code: string }>('/api/teacher/makeup-exams', { body: { ...body, ...grant } })
       if (edit) {
         setOpen(false)
@@ -262,7 +281,12 @@ function ApproveForm({
     }
   }
   return (
-    <div className="grid gap-2 rounded-xl bg-stone-50 p-3 text-sm sm:grid-cols-2">
+    <div className="grid gap-2 rounded-xl bg-stone-50 p-3 text-sm sm:grid-cols-2" data-testid={retake ? 'retake-form' : undefined}>
+      {retake && (
+        <p className="sm:col-span-2 rounded-lg bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+          🔁 ให้สอบใหม่: ครั้งเดิมเก็บไว้เป็นประวัติ{r?.status === 'in_progress' ? ' (ครั้งที่กำลังทำจะถูกยกเลิก)' : ''} · ได้รหัสเริ่มสอบใหม่ · คะแนนเดิมในสมุดคะแนนยังอยู่จนกว่าจะให้คะแนนครั้งใหม่ (ทับช่องเดิม)
+        </p>
+      )}
       <div className="flex gap-2 sm:col-span-2" role="radiogroup" aria-label="รูปแบบสอบ">
         {(['online', 'paper'] as const).map((m) => (
           <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={`flex-1 rounded-xl border-2 py-1.5 font-bold ${mode === m ? 'border-board bg-board-soft text-board' : 'border-line bg-white'}`}>
@@ -334,9 +358,9 @@ function ApproveForm({
       )}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button onClick={() => void approve()} disabled={busy || (mode === 'online' && !setId) || (mode === 'paper' && !day)}>
-          {edit ? 'บันทึกการแก้ไข' : r ? 'อนุมัติ' : (label ?? 'ให้สิทธิ์สอบ')}
+          {retake ? 'ยืนยันให้สอบใหม่' : edit ? 'บันทึกการแก้ไข' : r ? 'อนุมัติ' : (label ?? 'ให้สิทธิ์สอบ')}
         </Button>
-        {r && !edit && (
+        {r && !edit && !retake && (
           <>
             <input aria-label="เหตุผลที่ไม่อนุมัติ" placeholder="เหตุผล (ถ้าไม่อนุมัติ)" className="flex-1 min-w-32 rounded-xl border-2 border-line px-2 py-1" value={note} onChange={(e) => setNote(e.target.value)} />
             <button type="button" disabled={busy} onClick={() => void reject()} className="rounded-xl border-2 border-red-300 px-3 py-1 font-bold text-red-700">
@@ -344,7 +368,7 @@ function ApproveForm({
             </button>
           </>
         )}
-        {(!r || edit) && (
+        {(!r || edit || retake) && (
           <button type="button" className="text-stone-500 underline" onClick={() => setOpen(false)}>
             ยกเลิก
           </button>
@@ -366,6 +390,13 @@ export function TeacherMakeupExamDetail() {
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const sheet = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
+  const [sets, setSets] = useState<ExamSetSummary[]>([])
+  useEffect(() => {
+    api<ExamSetSummary[]>('/api/teacher/exam-sets')
+      .then(setSets)
+      .catch(() => {})
+  }, [])
   const load = useCallback(() => {
     api<TeacherMakeupDetail>(`/api/teacher/makeup-exams/${id}`)
       .then((x) => {
@@ -411,6 +442,34 @@ export function TeacherMakeupExamDetail() {
           <p className="text-sm text-stone-500">
             {d.className} · {d.mode === 'online' ? `ออนไลน์ · ${d.examSet?.title ?? ''}` : 'ออนไซต์ (กระดาษ)'} · เพดาน {d.capPct}% · “{d.reason}”
           </p>
+          {d.status === 'approved' && d.mode === 'online' && d.code && (
+            <p className="text-sm" data-testid="detail-code">
+              <span className="rounded-xl bg-amber-100 px-3 py-1 font-extrabold tracking-widest text-amber-900">🔑 {d.code}</span>
+              <span className="ml-2 text-stone-500">
+                รหัสเริ่มสอบ · เริ่มได้ {d.opensAt && fmt.format(d.opensAt)} – {d.closesAt && fmt.format(d.closesAt)} · {d.durationMin} นาที
+              </span>
+            </p>
+          )}
+          {d.status === 'approved' && <ApproveForm key={`${d.id}-${d.opensAt}-${d.closesAt}-${d.capPct}-${d.mode}`} r={d} edit sets={sets} onDone={(m) => (setFlash(m), load())} onError={(e) => setError(handle(e))} label="✏️ แก้ไขนัดสอบ" />}
+          {RETAKE_FROM.includes(d.status) && !d.attempts.some((a) => a.id !== d.id && a.createdAt > d.createdAt) && (
+            <ApproveForm key={`retake-${d.id}`} r={d} retake sets={sets} onDone={setFlash} onRetake={(nid) => navigate(`/teacher/makeup-exams/${nid}`)} onError={(e) => setError(handle(e))} label="🔁 ให้สอบใหม่" />
+          )}
+          {d.attempts.length > 1 && (
+            <Card className="p-3 text-sm" data-testid="attempts">
+              <b>ประวัติการสอบย้อนหลังรายการนี้ ({d.attempts.length} ครั้ง)</b>
+              <ol className="mt-1 flex flex-col gap-1">
+                {d.attempts.map((a, i) => (
+                  <li key={a.id} className="flex flex-wrap items-center gap-2">
+                    <span className="text-stone-500">ครั้งที่ {d.attempts.length - i}</span>
+                    {a.id === d.id ? <b>(หน้านี้)</b> : <Link to={`/teacher/makeup-exams/${a.id}`} className="underline text-board">{fmt.format(a.createdAt)}</Link>}
+                    <Chip tone={TONE[a.status]}>{MAKEUP_STATUS_LABEL[a.status]}</Chip>
+                    {a.finalScore !== null ? <b>{a.finalScore}/{d.item.maxScore}</b> : a.autoScore !== null && <span>อัตโนมัติ {a.autoScore}</span>}
+                    {a.teacherNote && <span className="text-xs text-stone-500">{a.teacherNote}</span>}
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
           <div className="grid gap-4 lg:grid-cols-2 items-start [&>*]:min-w-0">
             <Card className="p-4 flex flex-col gap-3">
               {d.graded && (
