@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import Icon, { type IconName } from '../components/Icon'
@@ -36,6 +36,51 @@ function useBadges() {
 }
 
 const side = ({ isActive }: { isActive: boolean }) => `relative rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap ${isActive ? 'bg-white/15 text-white' : 'text-green-100'}`
+const sideIcon = ({ isActive }: { isActive: boolean }) => `relative flex h-10 items-center justify-center rounded-xl text-lg ${isActive ? 'bg-white/15 text-white' : 'text-green-100'}`
+
+/** ซ่อนแถบด้านข้าง (จอใหญ่): เหลือแต่ไอคอน · จำค่าไว้ในเครื่อง · ⌘\ / Ctrl+\ สลับ */
+const COLLAPSE_KEY = 'teacherSidebar.collapsed'
+function useCollapsed(): [boolean, () => void] {
+  const [c, setC] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggle = useCallback(
+    () =>
+      setC((v) => {
+        try {
+          localStorage.setItem(COLLAPSE_KEY, v ? '0' : '1')
+        } catch {
+          /* ไม่เป็นไร */
+        }
+        return !v
+      }),
+    [],
+  )
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
+        e.preventDefault()
+        toggle()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [toggle])
+  return [c, toggle]
+}
+
+/** ไอคอนแถบด้านข้าง (กรอบ + แถบซ้าย) */
+const SidebarGlyph = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+    <rect x="3" y="4.5" width="18" height="15" rx="3" />
+    <path d="M9 4.5v15" />
+    <path d="M5.6 8.5h1.2M5.6 11h1.2" />
+  </svg>
+)
 const Count = ({ n, tone }: { n: number; tone: 'red' | 'amber' }) =>
   n > 0 ? <span className={`ml-1.5 inline-block rounded-full px-1.5 text-xs font-extrabold ${tone === 'red' ? 'bg-red-500 text-white' : 'bg-amber-400 text-amber-950'}`}>{n}</span> : null
 
@@ -43,10 +88,26 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const badges = useBadges()
   const [menu, setMenu] = useState(false)
+  const [collapsed, toggleCollapsed] = useCollapsed()
   async function logout() {
     await api('/api/logout', { body: {} }).catch(() => {})
     navigate('/teacher/login', { replace: true })
   }
+  /** จอใหญ่ที่ย่อแถบ: ไอคอนอย่างเดียว (ชื่อเมนูยังอ่านได้ด้วยโปรแกรมอ่านหน้าจอ + tooltip) */
+  const rail = () =>
+    GROUPS.map((g) => (
+      <section key={g.title} aria-label={g.title} className="mt-2 first:mt-0 flex flex-col gap-0.5 border-t border-white/10 pt-2 first:border-0 first:pt-0">
+        {g.items.map((n) => {
+          const count = n.badge ? badges[n.badge] : 0
+          return (
+            <NavLink key={n.to} to={n.to} end={n.end ?? false} title={n.label} aria-label={n.badge && count ? BADGE_ARIA[n.badge](count) : n.label} className={sideIcon}>
+              <Icon n={n.icon} />
+              {n.badge && count > 0 && <span aria-hidden="true" className={`absolute right-0.5 top-0.5 min-w-4 rounded-full px-1 text-center text-[10px] font-extrabold leading-4 ${n.badge === 'unread' ? 'bg-red-500 text-white' : 'bg-amber-400 text-amber-950'}`}>{count}</span>}
+            </NavLink>
+          )
+        })}
+      </section>
+    ))
   const links = (mobile: boolean) =>
     GROUPS.map((g) => (
       <section key={g.title} aria-label={g.title} className={mobile ? 'mt-2 first:mt-0' : 'mt-3 first:mt-0 flex flex-col gap-0.5'}>
@@ -66,25 +127,40 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
     ))
   return (
     <div className="min-h-screen md:flex">
-      <aside className="no-print bg-board text-green-50 md:w-56 md:min-h-screen px-4 py-3 md:py-6 flex md:flex-col items-center md:items-stretch gap-2">
-        <Link to="/teacher" className="font-extrabold text-white text-lg md:mb-4 md:px-2 mr-auto md:mr-0 whitespace-nowrap">
-          <span className="inline-flex items-center gap-2">
-            <span className="inline-flex items-center justify-center w-10 h-10 md:w-12 md:h-12 rounded-full bg-white p-1 shrink-0">
-              <img src="/logo.png" alt="" className="max-w-full max-h-full" />
+      <aside
+        data-collapsed={collapsed ? 'true' : 'false'}
+        className={`no-print bg-board text-green-50 md:min-h-screen py-3 md:py-6 flex md:flex-col items-center md:items-stretch gap-2 md:transition-[width] md:duration-200 ${collapsed ? 'px-4 md:w-[4.25rem] md:px-2' : 'px-4 md:w-56'}`}
+      >
+        <div className={`flex items-center gap-2 mr-auto md:mr-0 md:mb-4 ${collapsed ? 'md:flex-col' : ''}`}>
+          <Link to="/teacher" className={`font-extrabold text-white text-lg whitespace-nowrap ${collapsed ? '' : 'md:px-2'}`} title="หน้าแรก">
+            <span className="inline-flex items-center gap-2">
+              <span className={`inline-flex items-center justify-center rounded-full bg-white p-1 shrink-0 ${collapsed ? 'w-10 h-10' : 'w-10 h-10 md:w-12 md:h-12'}`}>
+                <img src="/logo.png" alt="" className="max-w-full max-h-full" />
+              </span>
+              <span className={collapsed ? 'md:sr-only' : ''}>ผู้ช่วยครู</span>
             </span>
-            ผู้ช่วยครู
-          </span>
-        </Link>
+          </Link>
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? 'แสดงแถบด้านข้าง' : 'ซ่อนแถบด้านข้าง'}
+            aria-expanded={!collapsed}
+            title={`${collapsed ? 'แสดง' : 'ซ่อน'}แถบด้านข้าง (⌘\\)`}
+            className={`hidden md:inline-flex h-9 w-9 items-center justify-center rounded-lg text-green-100 hover:bg-white/10 ${collapsed ? '' : 'ml-auto'}`}
+          >
+            <SidebarGlyph />
+          </button>
+        </div>
         {/* มือถือ: เมนูอยู่ที่แถบล่าง · จอใหญ่: เมนูข้าง */}
-        <QuickSearch />
+        <QuickSearch compact={collapsed} />
         <nav aria-label="เมนูหลัก" className="hidden md:flex md:flex-col">
-          {links(false)}
+          {collapsed ? rail() : links(false)}
         </nav>
-        <ThemeToggle className="hidden md:flex md:mt-auto text-green-50" />
-        <button type="button" onClick={logout} className="hidden md:block text-xs text-green-100/80 px-3 py-2 text-left whitespace-nowrap">
-          <Icon n="logout" /> ออกจากระบบ
+        {!collapsed && <ThemeToggle className="hidden md:flex md:mt-auto text-green-50" />}
+        <button type="button" onClick={logout} title="ออกจากระบบ" aria-label="ออกจากระบบ" className={`hidden md:block text-xs text-green-100/80 py-2 whitespace-nowrap ${collapsed ? 'md:mt-auto text-center text-base' : 'px-3 text-left'}`}>
+          <Icon n="logout" /> {!collapsed && 'ออกจากระบบ'}
         </button>
-        <IconCredit className="hidden md:block px-3 text-green-100/60" />
+        {!collapsed && <IconCredit className="hidden md:block px-3 text-green-100/60" />}
       </aside>
       <main className="flex-1 p-4 pb-28 md:p-7 flex flex-col gap-4 min-w-0">{children}</main>
       <BottomBar unread={badges.unread} leaves={badges.leaves + badges.makeups} onMenu={() => setMenu(true)} />

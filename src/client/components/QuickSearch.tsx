@@ -16,7 +16,8 @@ const CLASS_ACTIONS: { label: string; path: (id: string) => string; icon: IconNa
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
 
 /** ค้นหาด่วน ⌘K / Ctrl+K: เมนู · ห้อง · นักเรียน · งาน */
-export default function QuickSearch() {
+/** compact = แถบด้านข้างถูกย่อ (เหลือแต่ไอคอน) */
+export default function QuickSearch({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -81,11 +82,12 @@ export default function QuickSearch() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="no-print rounded-xl bg-white/10 px-3 py-1.5 text-sm text-green-50 flex items-center gap-2 md:mb-2"
+        className={`no-print rounded-xl bg-white/10 py-1.5 text-sm text-green-50 flex items-center gap-2 md:mb-2 ${compact ? 'px-3 md:justify-center md:px-0' : 'px-3'}`}
         aria-label="ค้นหาด่วน (⌘K)"
+        title="ค้นหาด่วน (⌘K)"
       >
-        <Icon n="search" /> <span className="hidden md:inline">ค้นหา</span>
-        <kbd className="hidden md:inline ml-auto rounded bg-white/15 px-1.5 text-[11px]">⌘K</kbd>
+        <Icon n="search" /> <span className={compact ? 'hidden' : 'hidden md:inline'}>ค้นหา</span>
+        <kbd className={compact ? 'hidden' : 'hidden md:inline ml-auto rounded bg-white/15 px-1.5 text-[11px]'}>⌘K</kbd>
       </button>
       {open && (
         <div className="no-print fixed inset-0 z-50 bg-black/40 flex items-start justify-center p-4 pt-[12vh]" onClick={() => setOpen(false)}>
