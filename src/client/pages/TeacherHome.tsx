@@ -88,10 +88,8 @@ function TeacherHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
           </Card>
         </Link>
       )}
-      {classCount > 0 && <OwedMakeupBanner />}
       {classCount > 0 && <NowCard classes={schools!.flatMap((s) => s.classes)} />}
       {classCount > 0 && <TeacherWeek />}
-      {classCount > 0 && <TeacherInsightRows />}
       {classCount > 0 && <TeacherToday />}
       {!schools && !error && <Loading />}
       {schools && schools.length === 0 && (
@@ -124,6 +122,8 @@ function TeacherHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
           </Card>
         ))}
       </div>
+      {classCount > 0 && <OwedMakeupBanner />}
+      {classCount > 0 && <TeacherInsightRows />}
       {classCount > 0 && <TermCard />}
     </TeacherLayout>
   )
