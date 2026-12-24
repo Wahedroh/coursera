@@ -2,7 +2,7 @@ import { and, desc, eq, gt, isNotNull, isNull, like, sql } from 'drizzle-orm'
 import { todayBangkok } from '../../shared/attendance'
 import { CARD_EXP, DEVICE_GAME_WINDOW_MS, START_COUNTDOWN_MS, TIME_GRACE_MS, type CardGameResult, type CardGameState, type CardQuizInput, type CardQuizSummary, type StudentActiveGame, type StudentCardGame } from '../../shared/cardgame'
 import { newId, type Db } from '../db/client'
-import { attendanceDays, cardAnswers, cardGameLeaves, cardGameReady, cardGames, cardQuizzes, classes, pointEvents, scoreItems, scores, studentAvatars, students } from '../db/schema'
+import { attendanceDays, cardAnswers, cardGameLeaves, cardGameReady, cardGames, cardQuizzes, classes, pointEvents, practiceAttempts, practiceOpens, scoreItems, scores, studentAvatars, students } from '../db/schema'
 import { apiError } from '../http'
 import { openDay, setStatuses } from '../attendance/service'
 
@@ -33,7 +33,9 @@ export async function deleteQuiz(db: Db, id: string): Promise<void> {
   await getQuiz(db, id)
   const [used] = await db.select({ id: cardGames.id }).from(cardGames).where(eq(cardGames.quizId, id)).limit(1)
   if (used) throw apiError('quiz_used', 'ชุดคำถามนี้เคยใช้เล่นแล้ว ลบไม่ได้ (แก้ไขได้)', 409)
-  await db.delete(cardQuizzes).where(eq(cardQuizzes.id, id))
+  const [tried] = await db.select({ id: practiceAttempts.id }).from(practiceAttempts).where(eq(practiceAttempts.quizId, id)).limit(1)
+  if (tried) throw apiError('quiz_used', 'ชุดคำถามนี้มีนักเรียนทำในสนามลองทำแล้ว ลบไม่ได้ (แก้ไขได้ หรือปิดในสนามลองทำ)', 409)
+  await db.batch([db.delete(practiceOpens).where(eq(practiceOpens.quizId, id)), db.delete(cardQuizzes).where(eq(cardQuizzes.id, id))])
 }
 
 // ---------- เกม ----------

@@ -27,7 +27,7 @@ export const VIDEO_WATCH_RATIO = 0.9
 export const levelOf = (exp: number) => Math.max(0, Math.floor(exp / EXP_PER_LEVEL))
 
 /** ที่มาของ EXP (ใช้แสดงให้ครูดูว่าได้จากอะไร) */
-export const EXP_SOURCES = ['assignment', 'attendance', 'video', 'live', 'manual', 'quest', 'streak', 'wheel', 'exam'] as const
+export const EXP_SOURCES = ['assignment', 'attendance', 'video', 'live', 'manual', 'quest', 'streak', 'wheel', 'exam', 'practice'] as const
 export type ExpSource = (typeof EXP_SOURCES)[number]
 export const EXP_SOURCE_LABEL: Record<ExpSource, string> = {
   assignment: 'ส่งงาน',
@@ -39,6 +39,7 @@ export const EXP_SOURCE_LABEL: Record<ExpSource, string> = {
   streak: 'สตรีคมาเรียน',
   wheel: 'วงล้อนำโชค',
   exam: 'สอบ',
+  practice: 'สนามลองทำ',
 }
 /** ไอคอนของที่มา EXP: ชื่อไอคอน IconSaga หรืออีโมจิ (ของสนุกยังใช้อีโมจิ) */
 export const EXP_SOURCE_ICON: Record<ExpSource, string> = {
@@ -51,6 +52,7 @@ export const EXP_SOURCE_ICON: Record<ExpSource, string> = {
   streak: '🔥',
   wheel: '🎡',
   exam: '📝',
+  practice: 'edit',
 }
 export type ExpBreakdown = {
   exp: number
