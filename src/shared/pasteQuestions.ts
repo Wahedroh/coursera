@@ -4,6 +4,7 @@
  * - ตัวเลือก: `ก.` `ข)` `(ค)` `A.` `b)` · หลายตัวเลือกในบรรทัดเดียวได้ (ต้องเรียงตัวอักษร)
  * - เฉลย: `*` ท้ายตัวเลือก · บรรทัด `เฉลย ข` / `ตอบ ข` / `Answer: C` ใต้ข้อ · ตารางเฉลยท้ายชุด `เฉลย 1.ข 2.ค`
  */
+import { splitAnswerUnit } from './mathAnswer'
 import { CHOICE_TEXT_MAX, Q_TEXT_MAX } from './videos'
 
 export type ParsedQuestion = {
@@ -13,6 +14,8 @@ export type ParsedQuestion = {
   choices: string[]
   /** null = หาเฉลยไม่เจอ */
   answer: number | null
+  /** ข้อเติมคำตอบ (ไม่มีตัวเลือก มีบรรทัด "ตอบ 9 J") — เฉพาะชุดที่รองรับ */
+  fill?: { answer: string; unit?: string }
   /** ปัญหาที่ครูต้องแก้ก่อนเพิ่ม (ไม่รวมเรื่องเฉลย — ขึ้นกับว่าชุดนั้นต้องมีเฉลยไหม) */
   problems: string[]
 }
@@ -30,6 +33,7 @@ const Q_START = /^(?:ข้อ(?:ที่)?\s*(\d{1,3})\s*[.):]?|(\d{1,3})\s*[.
 /** ตัวเลือกที่ต้นบรรทัด: ก. ข) (ค) A. b) */
 const CHOICE_START = /^\(?([ก-จ]|[A-Ea-e])\s*[.)]\s*(.*)$/
 const ANSWER_LINE = /^(?:เฉลย|ตอบ|คำตอบ|answer|ans|key)\s*(?:คือ)?\s*[:：.=]?\s*(?:ข้อ\s*)?\(?([ก-จ]|[A-Ea-e])\)?\s*[.)]?\s*(?:\s.*)?$/i
+const FILL_LINE = /^(?:เฉลย|ตอบ|คำตอบ|answer|ans|key)\s*(?:คือ)?\s*[:：.=]?\s*(\S.*)$/i
 const KEY_HEADER = /^(?:เฉลย|คำตอบ|answers?|answer key|key)\s*[:：]?\s*$/i
 const KEY_PAIR = /(\d{1,3})\s*[.)\-:=]?\s*\(?([ก-จ]|[A-Ea-e])\)?(?![ก-๙A-Za-z])/g
 const CORRECT_MARK = /\s*(?:\*+|✓|✔|✅|\(ถูก\))\s*$/
@@ -69,9 +73,10 @@ function splitChoices(line: string, next: number): { idx: number; text: string }
   return out
 }
 
-type Draft = { no: number | null; stem: string[]; choices: string[]; answer: number | null }
+type Draft = { no: number | null; stem: string[]; choices: string[]; answer: number | null; fill?: { answer: string; unit?: string } }
 
-export function parseQuestions(text: string): ParsedQuestion[] {
+/** allowFill = ข้อที่ไม่มีตัวเลือกแต่มีคำตอบเป็นตัวเลข ถือเป็นข้อเติมคำตอบ */
+export function parseQuestions(text: string, allowFill = false): ParsedQuestion[] {
   const lines = clean(text)
   const numbered = lines.some((l) => Q_START.test(l))
   const out: Draft[] = []
@@ -90,6 +95,14 @@ export function parseQuestions(text: string): ParsedQuestion[] {
     }
     if (KEY_HEADER.test(line)) {
       inKey = true
+      continue
+    }
+    const open = cur as Draft | null
+    const fill = allowFill && open?.stem.length && !open.choices.length ? FILL_LINE.exec(line) : null
+    // "เฉลย 1 ข 2 ค" = ตารางเฉลยของทั้งชุด ไม่ใช่คำตอบของข้อนี้
+    const filled = fill && !(KEY_PAIR_ONLY(fill[1]) && [...fill[1].matchAll(KEY_PAIR)].length > 1) ? splitAnswerUnit(fill[1]) : null
+    if (open && filled) {
+      open.fill = filled
       continue
     }
     // ตารางเฉลย: "เฉลย 1.ข 2.ค" หรือบรรทัดคู่เลข-ตัวอักษรหลังหัวข้อเฉลย
@@ -139,12 +152,13 @@ export function parseQuestions(text: string): ParsedQuestion[] {
     const q = d.stem.join(' ').replace(/\s+/g, ' ').trim()
     const problems: string[] = []
     if (!q) problems.push('ไม่มีโจทย์')
-    if (choices.length < 2) problems.push('ตัวเลือกไม่ถึง 2 ข้อ')
+    const fill = choices.length === 0 ? d.fill : undefined
+    if (!fill && choices.length < 2) problems.push(allowFill && !choices.length ? 'ไม่มีตัวเลือก (ถ้าเป็นข้อเติมคำตอบ ใส่บรรทัด เช่น "ตอบ 9 J")' : 'ตัวเลือกไม่ถึง 2 ข้อ')
     if (choices.length > PASTE_LIMITS.maxChoices) problems.push(`ตัวเลือกเกิน ${PASTE_LIMITS.maxChoices} ข้อ`)
     if (choices.some((x) => !x)) problems.push('มีตัวเลือกว่าง (ตัวอักษรข้าม)')
     if (q.length > PASTE_LIMITS.q) problems.push(`โจทย์ยาวเกิน ${PASTE_LIMITS.q} ตัวอักษร`)
     if (choices.some((x) => x.length > PASTE_LIMITS.choice)) problems.push(`ตัวเลือกยาวเกิน ${PASTE_LIMITS.choice} ตัวอักษร`)
-    return { no: d.no, q, choices, answer: answer !== null && answer < choices.length ? answer : null, problems }
+    return { no: d.no, q, choices, answer: answer !== null && answer < choices.length ? answer : null, ...(fill ? { fill } : {}), problems }
   })
 }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import type { TeacherPracticeDetail, TeacherPracticeSet, TeacherPracticeStudent } from '../../shared/practice'
+import { FillText } from '../components/FillAnswer'
 import MathText from '../components/MathText'
 import { Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
@@ -188,6 +189,24 @@ export default function TeacherPractice() {
                       <p className="text-xs text-stone-500">
                         ผิด {i.wrong} จาก {i.answered} คน
                       </p>
+                      {i.fill && (
+                        <p className="text-sm" data-testid="practice-common">
+                          เฉลย{' '}
+                          <b className="text-board">
+                            <FillText text={i.fill.answer} unit={i.fill.unit} />
+                          </b>
+                          {i.fill.common.map((w) => (
+                            <span key={w.text}>
+                              {' '}
+                              · ตอบ{' '}
+                              <b>
+                                <FillText text={w.text} />
+                              </b>{' '}
+                              ({w.n} คน)
+                            </span>
+                          ))}
+                        </p>
+                      )}
                     </div>
                   )
                 })}

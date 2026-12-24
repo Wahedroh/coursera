@@ -108,6 +108,7 @@ export default function TeacherCardGame() {
     }
   }
 
+  const chosen = quizzes.find((q) => q.id === quizId)
   const sel = 'border-2 border-line rounded-xl px-3 py-2 bg-white font-semibold'
   const classSelect = (label: string) => (
     <select aria-label={label} className={sel} value={classId} onChange={(e) => setClassId(e.target.value)}>
@@ -142,9 +143,14 @@ export default function TeacherCardGame() {
               ))}
             </select>
           </div>
-          <Button type="button" onClick={() => void start()} disabled={busy || !quizId || !classId}>
+          <Button type="button" onClick={() => void start()} disabled={busy || !quizId || !classId || (!!chosen && chosen.fill === chosen.count)}>
             เริ่มเกม
           </Button>
+          {!!chosen?.fill && (
+            <p className="text-sm text-amber-800" data-testid="fill-skip">
+              {chosen.fill === chosen.count ? 'ชุดนี้มีแต่ข้อเติมคำตอบ เล่นเกมการ์ดไม่ได้ ใช้ในสนามลองทำได้' : `ชุดนี้มีข้อเติมคำตอบ ${chosen.fill} ข้อ เกมจะข้ามให้ เล่น ${chosen.count - chosen.fill} ข้อ`}
+            </p>
+          )}
           <p className="text-xs text-stone-500">เปิดหน้าจอเกมบนคอม/โปรเจกเตอร์ แล้วสแกน QR บนจอด้วยมือถือครู (ต้องล็อกอินครูในมือถือ) เพื่อเปิดกล้อง · หรือเล่นจากมือถือเครื่องเดียวก็ได้</p>
         </Card>
         <Card className="p-4 flex flex-col gap-3">
@@ -172,7 +178,7 @@ export default function TeacherCardGame() {
         {quizzes.map((q) => (
           <div key={q.id} className="flex items-center gap-2 border-t border-stone-100 pt-2">
             <span className="flex-1">
-              <b>{q.title}</b> <span className="text-xs text-stone-500">{q.count} ข้อ</span>
+              <b>{q.title}</b> <span className="text-xs text-stone-500">{q.count} ข้อ{q.fill ? ` · เติมคำตอบ ${q.fill}` : ''}</span>
             </span>
             <button type="button" className="rounded-lg border border-line bg-white px-2 py-1 text-xs font-semibold" onClick={() => void edit(q.id)}>
               แก้
@@ -215,7 +221,8 @@ export default function TeacherCardGame() {
               letters={LETTERS}
               allowImage
               allowTimer
-              legend={`คำถาม (สูงสุด ${MAX_CARD_QUESTIONS} ข้อ · ตัวเลือก 2–4 ข้อ)`}
+              allowFill
+              legend={`คำถาม (สูงสุด ${MAX_CARD_QUESTIONS} ข้อ · ปรนัยหรือเติมคำตอบ)`}
               hint="ติ๊กวงกลมหน้าตัวเลือกที่ถูก · ตัวเลือก A–D ตรงกับด้านของการ์ด · ใส่รูปโจทย์ได้ (เช่น ถ่ายจากหนังสือ/สไลด์)"
             />
             <div className="flex gap-2">

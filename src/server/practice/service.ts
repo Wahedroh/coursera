@@ -7,6 +7,7 @@ import {
   questionKey,
   resolveLayout,
   type LayoutItem,
+  type PracticeAnswer,
   type PracticeAttempt,
   type PracticeMode,
   type PracticeQuestion,
@@ -16,6 +17,7 @@ import {
   type TeacherPracticeSet,
   type TeacherPracticeStudent,
 } from '../../shared/practice'
+import { answerKeyOf, checkFill, FILL_ERROR } from '../../shared/mathAnswer'
 import { newId, type Db } from '../db/client'
 import { cardQuizzes, classes, pointEvents, practiceAttempts, practiceOpens, students } from '../db/schema'
 import { apiError } from '../http'
@@ -31,7 +33,7 @@ const quizChanged = () => apiError('quiz_changed', 'ครูเพิ่งแ�
 async function getQuiz(db: Db, id: string): Promise<{ id: string; title: string; questions: PracticeQuestion[] }> {
   const [q] = await db.select({ id: cardQuizzes.id, title: cardQuizzes.title, questions: cardQuizzes.questions }).from(cardQuizzes).where(eq(cardQuizzes.id, id))
   if (!q) throw setNotFound()
-  return q as { id: string; title: string; questions: PracticeQuestion[] }
+  return q
 }
 
 /** ครั้งแรก + ครั้งที่ดีที่สุด (เทียบเป็นสัดส่วน เผื่อครูเพิ่ม/ลดข้อ) · rows เรียงตามเวลาส่ง */
@@ -72,7 +74,7 @@ export async function studentSets(db: Db, me: Me, t: number): Promise<PracticeSe
       id: s.id,
       title: s.title,
       count: s.questions.length,
-      examMinutes: Math.ceil(examDurationMs(s.questions as PracticeQuestion[]) / 60_000),
+      examMinutes: Math.ceil(examDurationMs(s.questions) / 60_000),
       tries: done.length,
       ...firstAndBest(done),
       unfinished: open ? { id: open.id, mode: open.mode as 'step' | 'exam', answered: open.answers.filter((x) => x !== null).length } : null,
@@ -119,7 +121,11 @@ async function getAttempt(db: Db, id: string, studentId: string): Promise<Attemp
   return a
 }
 
-const isRight = (l: LayoutItem, q: PracticeQuestion, answer: number) => l.c[answer] === q.answer
+function isRight(l: LayoutItem, q: PracticeQuestion, answer: PracticeAnswer): boolean {
+  if (typeof answer === 'number') return !q.fill && l.c[answer] === q.answer
+  const r = q.fill && checkFill(q.fill, answer)
+  return !!r && r.ok && r.correct
+}
 
 export async function studentAttempt(db: Db, id: string, studentId: string, t: number, exp = 0): Promise<PracticeAttempt> {
   const a = await getAttempt(db, id, studentId)
@@ -133,12 +139,12 @@ export async function studentAttempt(db: Db, id: string, studentId: string, t: n
     quizId: a.quizId,
     title: quiz.title,
     mode: a.mode,
-    questions: now.map((x, p) => (x ? { q: x.q.q, ...(x.q.image ? { image: x.q.image } : {}), choices: a.layout[p].c.map((c) => x.q.choices[c]) } : null)),
+    questions: now.map((x, p) => (x ? { q: x.q.q, ...(x.q.image ? { image: x.q.image } : {}), choices: a.layout[p].c.map((c) => x.q.choices[c]), ...(x.q.fill ? { fill: { unit: x.q.fill.unit, plain: x.q.fill.plain } } : {}) } : null)),
     answers: a.answers,
     // แบบเหมือนสอบจริง: ไม่บอกถูก/ผิดจนกว่าจะส่ง
     marks: finished ? (a.marks ?? []) : a.answers.map((ans, p) => (a.mode === 'exam' || ans === null ? null : isRight(a.layout[p], now[p]!.q, ans))),
     // เฉลยเห็นได้เมื่อส่งแล้วและตอบครบทุกข้อ
-    solutions: finished && complete ? now.map((x, p) => (x ? a.layout[p].c.indexOf(x.q.answer) : null)) : null,
+    solutions: finished && complete ? now.map((x, p) => (x ? (x.q.fill?.answer ?? a.layout[p].c.indexOf(x.q.answer)) : null)) : null,
     finished,
     complete,
     correct: a.correct,
@@ -147,26 +153,33 @@ export async function studentAttempt(db: Db, id: string, studentId: string, t: n
   }
 }
 
-/** ตอบ 1 ข้อ · ฝึกทีละข้อ: ตอบได้ครั้งเดียว บอกถูก/ผิดทันที (ไม่บอกเฉลย) · สอบจริง: เปลี่ยนได้จนกว่าจะส่ง */
-export async function answerPractice(db: Db, id: string, studentId: string, index: number, choice: number, t: number): Promise<{ correct: boolean | null; choice: number }> {
+/** ตอบ 1 ข้อ (ตัวเลข = ตัวเลือก · ข้อความ = เติมคำตอบ) · ฝึกทีละข้อ: ตอบได้ครั้งเดียว บอกถูก/ผิดทันที (ไม่บอกเฉลย) · สอบจริง: เปลี่ยนได้จนกว่าจะส่ง */
+export async function answerPractice(db: Db, id: string, studentId: string, index: number, choice: PracticeAnswer, t: number): Promise<{ correct: boolean | null; choice: PracticeAnswer | null }> {
   const a = await getAttempt(db, id, studentId)
   if (a.finishedAt !== null) throw apiError('already_finished', 'ส่งรอบนี้ไปแล้ว', 409)
   if (a.endsAt !== null && t > a.endsAt + EXAM_GRACE_MS) throw apiError('time_up', 'หมดเวลาแล้ว', 409)
   const l = a.layout[index]
-  if (!l || choice >= l.c.length) throw apiError('invalid_choice', 'ไม่มีตัวเลือกนี้', 400)
+  if (!l) throw apiError('invalid_choice', 'ไม่มีตัวเลือกนี้', 400)
   const quiz = await getQuiz(db, a.quizId)
   const x = resolveLayout([l], quiz.questions)[0]
   if (!x) throw quizChanged()
+  if (typeof choice === 'number' ? !!x.q.fill || choice >= l.c.length : !x.q.fill) throw apiError('invalid_choice', 'ไม่มีตัวเลือกนี้', 400)
+  // ฝึกทีละข้อ: อ่านคำตอบไม่ออก → ให้แก้ก่อน ไม่นับว่าผิด · สอบจริง: เก็บตามที่พิมพ์ (ว่าง = ยังไม่ตอบ)
+  if (typeof choice === 'string' && a.mode !== 'exam') {
+    const r = checkFill(x.q.fill!, choice)
+    if (!r.ok) throw apiError(r.reason, FILL_ERROR[r.reason], 400)
+  }
+  const value = choice === '' ? null : choice
   const path = `$[${index}]`
   // แก้เฉพาะช่องของข้อนี้ในคำสั่งเดียว — กดตอบเร็ว ๆ หลายข้อไม่ทับกัน
   const [row] = await db
     .update(practiceAttempts)
-    .set({ answers: sql`json_set(${practiceAttempts.answers}, ${path}, CAST(${choice} AS INTEGER))` })
+    .set({ answers: sql`json_set(${practiceAttempts.answers}, ${path}, ${typeof value === 'number' ? sql`CAST(${value} AS INTEGER)` : value})` })
     .where(and(eq(practiceAttempts.id, id), isNull(practiceAttempts.finishedAt), a.mode === 'exam' ? undefined : sql`json_extract(${practiceAttempts.answers}, ${path}) IS NULL`))
     .returning({ answers: practiceAttempts.answers })
   if (a.mode === 'exam') {
     if (!row) throw apiError('already_finished', 'ส่งรอบนี้ไปแล้ว', 409)
-    return { correct: null, choice }
+    return { correct: null, choice: value }
   }
   // ตอบซ้ำ (กดสองที/เปิดสองเครื่อง) → ยึดคำตอบแรก
   const saved = row ? choice : ((await getAttempt(db, id, studentId)).answers[index] ?? choice)
@@ -239,7 +252,7 @@ export async function practiceDetail(db: Db, quizId: string, classId: string | n
   const opens = await db.select({ classId: practiceOpens.classId, opensAt: practiceOpens.opensAt }).from(practiceOpens).where(eq(practiceOpens.quizId, quizId))
   // ครั้งแรกของแต่ละคน (SQLite: คอลัมน์อื่นมาจากแถวที่ finished_at น้อยสุด)
   const firsts = await db
-    .select({ classId: students.classId, layout: practiceAttempts.layout, marks: practiceAttempts.marks, at: sql<number>`min(${practiceAttempts.finishedAt})` })
+    .select({ classId: students.classId, layout: practiceAttempts.layout, marks: practiceAttempts.marks, answers: practiceAttempts.answers, at: sql<number>`min(${practiceAttempts.finishedAt})` })
     .from(practiceAttempts)
     .innerJoin(students, eq(students.id, practiceAttempts.studentId))
     .innerJoin(classes, eq(classes.id, students.classId))
@@ -247,15 +260,26 @@ export async function practiceDetail(db: Db, quizId: string, classId: string | n
     .groupBy(practiceAttempts.studentId)
   const sample = classId ? firsts.filter((f) => f.classId === classId) : firsts
   const keys = quiz.questions.map(questionKey)
-  const items = quiz.questions.map((q, index) => ({ index, q: q.q, ...(q.image ? { image: q.image } : {}), answered: 0, wrong: 0 }))
+  const items: TeacherPracticeDetail['items'] = quiz.questions.map((q, index) => ({ index, q: q.q, ...(q.image ? { image: q.image } : {}), answered: 0, wrong: 0 }))
+  /** ข้อเติมคำตอบ: คำตอบผิดที่ค่าเท่ากันนับรวมกัน */
+  const wrongs = quiz.questions.map(() => new Map<string, { text: string; n: number }>())
   for (const f of sample)
     f.layout.forEach((l, p) => {
       const i = keys[l.i] === l.k ? l.i : keys.indexOf(l.k)
       const m = f.marks?.[p]
       if (i < 0 || m === null || m === undefined) return
       items[i].answered++
-      if (!m) items[i].wrong++
+      if (m) return
+      items[i].wrong++
+      const text = f.answers[p]
+      if (typeof text !== 'string') return
+      const k = answerKeyOf(text, quiz.questions[i].fill?.unit)
+      const w = wrongs[i].get(k) ?? { text, n: 0 }
+      wrongs[i].set(k, { ...w, n: w.n + 1 })
     })
+  quiz.questions.forEach((q, i) => {
+    if (q.fill) items[i].fill = { answer: q.fill.answer, unit: q.fill.unit, common: [...wrongs[i].values()].sort((a, b) => b.n - a.n).slice(0, 3) }
+  })
   return {
     id: quiz.id,
     title: quiz.title,

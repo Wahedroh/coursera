@@ -1,27 +1,29 @@
 import { useMemo, useState } from 'react'
 import { parseQuestions, type ParsedQuestion } from '../../shared/pasteQuestions'
+import type { FillKey } from '../../shared/mathAnswer'
+import { FillText } from './FillAnswer'
 import MathText from './MathText'
 
-type Out = { q: string; choices: string[]; answer: number }
+type Out = { q: string; choices: string[]; answer: number; fill?: FillKey }
 
 /**
  * วางข้อสอบทั้งชุดเป็นข้อความ → ดูตัวอย่าง แตะแก้เฉลย → เพิ่มต่อท้ายรายการเดิม
  * needAnswer = ชุดนี้ต้องมีเฉลยทุกข้อ (ZipGrade ไม่ต้อง)
  */
-export default function PasteQuestions({ room, needAnswer, letters, onAdd, startOpen = false }: { room: number; needAnswer: boolean; letters: readonly string[]; onAdd: (qs: Out[]) => void; startOpen?: boolean }) {
+export default function PasteQuestions({ room, needAnswer, letters, onAdd, startOpen = false, allowFill = false }: { /** รองรับข้อเติมคำตอบ (ข้อที่ไม่มีตัวเลือก) */ allowFill?: boolean; room: number; needAnswer: boolean; letters: readonly string[]; onAdd: (qs: Out[]) => void; startOpen?: boolean }) {
   // ชุดใหม่ที่ยังไม่มีข้อ: เปิดกล่องวางรอไว้เลย (ทางหลักในการสร้างชุด)
   const [open, setOpen] = useState(startOpen)
   const [text, setText] = useState('')
   /** เฉลยที่ครูแตะเลือกในตัวอย่าง (index ข้อ → ตัวเลือก) */
   const [picked, setPicked] = useState<Record<number, number>>({})
-  const parsed = useMemo(() => parseQuestions(text), [text])
+  const parsed = useMemo(() => parseQuestions(text, allowFill), [text, allowFill])
   const answerOf = (p: ParsedQuestion, i: number) => picked[i] ?? p.answer
-  const issues = (p: ParsedQuestion, i: number) => [...p.problems, ...(needAnswer && answerOf(p, i) === null ? ['ยังไม่มีเฉลย — แตะตัวเลือกที่ถูก'] : [])]
+  const issues = (p: ParsedQuestion, i: number) => [...p.problems, ...(needAnswer && !p.fill && answerOf(p, i) === null ? ['ยังไม่มีเฉลย — แตะตัวเลือกที่ถูก'] : [])]
   const bad = parsed.filter((p, i) => issues(p, i).length > 0).length
   const over = parsed.length > room
 
   function add() {
-    onAdd(parsed.map((p, i) => ({ q: p.q, choices: p.choices, answer: needAnswer ? (answerOf(p, i) ?? 0) : -1 })))
+    onAdd(parsed.map((p, i) => (p.fill ? { q: p.q, choices: [], answer: -1, fill: p.fill } : { q: p.q, choices: p.choices, answer: needAnswer ? (answerOf(p, i) ?? 0) : -1 })))
     setText('')
     setPicked({})
     setOpen(false)
@@ -43,6 +45,12 @@ export default function PasteQuestions({ room, needAnswer, letters, onAdd, start
       </div>
       <p className="text-xs text-stone-500">
         คัดลอกจาก Word / Google Docs / Claude แล้ววางที่นี่ · ข้อขึ้นต้นด้วย <b>1.</b> หรือ <b>ข้อ 1</b> · ตัวเลือก <b>A.</b> <b>ก.</b> <b>(ข)</b> · เฉลยใส่ <b>*</b> ท้ายตัวเลือกที่ถูก, บรรทัด <b>เฉลย ข</b> ใต้ข้อ หรือ <b>เฉลย 1.ข 2.ค</b> ท้ายชุด
+        {allowFill && (
+          <>
+            {' '}
+            · ข้อเติมคำตอบไม่ต้องมีตัวเลือก ใส่บรรทัด <b>ตอบ 9 J</b>
+          </>
+        )}
       </p>
       <textarea
         aria-label="ข้อความข้อสอบ"
@@ -69,6 +77,14 @@ export default function PasteQuestions({ room, needAnswer, letters, onAdd, start
                   <div className="font-semibold">
                     {i + 1}. {p.q ? <MathText text={p.q} /> : <i className="text-red-700">(ไม่มีโจทย์)</i>}
                   </div>
+                  {p.fill && (
+                    <p className="mt-1 px-2">
+                      เติมคำตอบ:{' '}
+                      <b className="text-board">
+                        <FillText text={p.fill.answer} unit={p.fill.unit} />
+                      </b>
+                    </p>
+                  )}
                   <div className="mt-1 flex flex-col gap-1">
                     {p.choices.map((c, k) => (
                       <button

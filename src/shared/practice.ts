@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FILL_TEXT_MAX, type FillKey } from './mathAnswer'
 
 /** สนามลองทำ: ข้อสอบจำลองให้นักเรียนลองทำเองก่อนเรียน — ใช้ชุดคำถามเกมการ์ด · ไม่เก็บคะแนน ไม่กระทบเกรด */
 export const PRACTICE_LETTERS = ['ก', 'ข', 'ค', 'ง'] as const
@@ -11,19 +12,25 @@ export const EXAM_GRACE_MS = 5000
 
 /** step = ฝึกทีละข้อ (รู้ผลทันที) · exam = เหมือนสอบจริง (จับเวลา สลับข้อ รู้ผลตอนส่ง) · redo = ทำเฉพาะข้อที่ผิด */
 export type PracticeMode = 'step' | 'exam' | 'redo'
-export type PracticeQuestion = { q: string; image?: string; choices: string[]; answer: number; seconds?: number }
+export type PracticeQuestion = { q: string; image?: string; choices: string[]; answer: number; seconds?: number; /** ข้อเติมคำตอบ (choices ว่าง) */ fill?: FillKey }
+/** คำตอบ 1 ข้อ: ปรนัย = ตำแหน่งตัวเลือกที่เห็น · เติมคำตอบ = ข้อความที่พิมพ์ */
+export type PracticeAnswer = number | string
 /** 1 ข้อที่นักเรียนเห็น: i = ลำดับในชุดต้นฉบับ · k = ลายนิ้วมือของโจทย์ (รู้ว่าครูแก้ข้อนี้แล้วหรือยัง) · c[ที่เห็น] = ตัวเลือกต้นฉบับ */
 export type LayoutItem = { i: number; k: string; c: number[] }
 
 export const practiceStartSchema = z.object({ mode: z.enum(['step', 'exam']) })
-export const practiceAnswerSchema = z.object({ index: z.number().int().min(0).max(200), choice: z.number().int().min(0).max(3) })
+const answerIndex = z.number().int().min(0).max(200)
+export const practiceAnswerSchema = z.union([
+  z.object({ index: answerIndex, choice: z.number().int().min(0).max(3) }),
+  z.object({ index: answerIndex, text: z.string().trim().max(FILL_TEXT_MAX) }),
+])
 /** null = เปิดเลย · ตัวเลข = ตั้งวันเปิด */
 export const practiceOpenSchema = z.object({ opensAt: z.number().int().positive().nullable().default(null) })
 
 /** ลายนิ้วมือของโจทย์ (FNV-1a) — ครูแก้โจทย์/ตัวเลือก/เฉลย = เปลี่ยน · แก้แค่เวลาไม่เปลี่ยน */
 export function questionKey(q: PracticeQuestion): string {
   let h = 0x811c9dc5
-  for (const ch of JSON.stringify([q.q, q.image ?? '', q.choices, q.answer])) h = Math.imul(h ^ ch.codePointAt(0)!, 0x01000193) >>> 0
+  for (const ch of JSON.stringify([q.q, q.image ?? '', q.choices, q.answer, ...(q.fill ? [q.fill.answer, q.fill.unit ?? '', q.fill.tol ?? null, !!q.fill.plain] : [])])) h = Math.imul(h ^ ch.codePointAt(0)!, 0x01000193) >>> 0
   return h.toString(36)
 }
 
@@ -81,12 +88,12 @@ export type PracticeAttempt = {
   title: string
   mode: PracticeMode
   /** null = ครูแก้หรือลบข้อนี้หลังทำไปแล้ว */
-  questions: ({ q: string; image?: string; choices: string[] } | null)[]
-  answers: (number | null)[]
+  questions: ({ q: string; image?: string; choices: string[]; fill?: { unit?: string; plain?: boolean } } | null)[]
+  answers: (PracticeAnswer | null)[]
   /** ถูก/ผิดต่อข้อ · แบบสอบจริงเป็น null จนกว่าจะส่ง */
   marks: (boolean | null)[]
   /** เฉลย (ตำแหน่งที่เห็น) — เฉพาะเมื่อส่งแล้วและตอบครบทุกข้อ */
-  solutions: (number | null)[] | null
+  solutions: (PracticeAnswer | null)[] | null
   finished: boolean
   complete: boolean
   correct: number
@@ -104,7 +111,7 @@ export type TeacherPracticeDetail = {
   count: number
   classes: { id: string; name: string; students: number; tried: number; opensAt: number | null }[]
   /** ต่อข้อ (ลำดับต้นฉบับ): จากการทำครั้งแรกของแต่ละคน */
-  items: { index: number; q: string; image?: string; answered: number; wrong: number }[]
+  items: { index: number; q: string; image?: string; answered: number; wrong: number; /** ข้อเติมคำตอบ: เฉลย + คำตอบผิดที่พบบ่อย */ fill?: { answer: string; unit?: string; common: { text: string; n: number }[] } }[]
   /** จำนวนคนที่ใช้คิดสถิติรายข้อ */
   sample: number
 }

@@ -38,8 +38,8 @@ studentPracticeRoutes.post('/sets/:id/start', async (c) => {
 })
 studentPracticeRoutes.get('/attempts/:id', async (c) => c.json(await studentAttempt(getDb(c.env), c.req.param('id'), me(c).studentId, now())))
 studentPracticeRoutes.put('/attempts/:id/answer', async (c) => {
-  const { index, choice } = await parseBody(c, practiceAnswerSchema)
-  return c.json(await answerPractice(getDb(c.env), c.req.param('id'), me(c).studentId, index, choice, now()))
+  const b = await parseBody(c, practiceAnswerSchema)
+  return c.json(await answerPractice(getDb(c.env), c.req.param('id'), me(c).studentId, b.index, 'text' in b ? b.text : b.choice, now()))
 })
 studentPracticeRoutes.post('/attempts/:id/finish', async (c) => c.json(await finishPractice(getDb(c.env), c.req.param('id'), me(c).studentId, now())))
 studentPracticeRoutes.post('/attempts/:id/redo', async (c) => {
