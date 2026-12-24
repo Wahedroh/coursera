@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiClientError } from '../api'
-import { PRACTICE_LETTERS, type PracticeAnswer, type PracticeAttempt } from '../../shared/practice'
+import { PRACTICE_LETTERS, readiness, type PracticeAnswer, type PracticeAttempt } from '../../shared/practice'
 import { LETTERS } from '../../shared/cardgame'
 import { closeParens } from '../../shared/mathAnswer'
 import FillAnswer, { FillText } from '../components/FillAnswer'
+import { PaperResult, PaperRun } from '../components/PracticePaper'
 import MathText from '../components/MathText'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 
@@ -176,20 +177,41 @@ function Run({ id }: { id: string }) {
     )
 
   if (a.finished) {
+    const ready = a.history ? readiness({ correct: a.correct, total: a.marks.length }) : null
+    const again = a.history && a.history.tryNo > 1 ? a.history : null
     const wrong = a.marks.filter((m, i) => m !== true && a.questions[i]).length
     return (
       <main className="min-h-screen max-w-md mx-auto p-5 flex flex-col gap-3" data-testid="practice-result">
         <div className="rounded-3xl bg-board p-5 text-center text-white">
           <p>{a.title}</p>
-          <p className="text-6xl font-extrabold tabular-nums leading-tight">
+          {ready && (
+            <div data-testid="ready">
+              <p className="mt-2 text-sm font-bold">ความพร้อมสอบจริง</p>
+              <p className="text-6xl font-extrabold leading-tight tabular-nums">{ready.pct}%</p>
+              <p className="mx-auto mb-3 w-fit rounded-full bg-white px-4 py-1 font-extrabold text-board">{ready.label}</p>
+            </div>
+          )}
+          <p className={`${ready ? 'text-2xl' : 'text-6xl'} font-extrabold tabular-nums leading-tight`}>
+            {ready && 'ได้ '}
             {a.correct}/{a.marks.length}
           </p>
+          <p className="font-bold">
+            ถูก {a.correct} ข้อ · ผิด {a.marks.filter((m) => m === false).length} ข้อ{a.complete ? '' : ` · ไม่ได้ตอบ ${a.marks.filter((m) => m === null).length} ข้อ`}
+          </p>
           <p className="font-bold text-amber-200">
-            {a.exp > 0 ? `ทำครบแล้ว! +${a.exp} EXP` : !a.complete ? 'ตอบครบทุกข้อเพื่อดูเฉลยและรับ EXP' : a.correct === a.marks.length ? 'ถูกหมดเลย 🎉' : a.mode === 'redo' ? 'ใกล้แล้ว ลองอีกนิด' : 'ทำครบแล้ว!'}
+            {a.exp > 0 ? `ทำครบแล้ว! +${a.exp} EXP` : !a.complete ? a.paper ? 'หมดเวลาก่อนตอบครบ ลองอีกครั้งเพื่อรับ EXP' : 'ตอบครบทุกข้อเพื่อดูเฉลยและรับ EXP' : a.correct === a.marks.length ? 'ถูกหมดเลย 🎉' : a.mode === 'redo' ? 'ใกล้แล้ว ลองอีกนิด' : 'ทำครบแล้ว!'}
           </p>
         </div>
         <ErrorBox message={error} />
-        <Card className="p-4">
+        {ready && (
+          <p className="text-center text-sm text-stone-600" data-testid="ready-note">
+            {again
+              ? `ทำครั้งที่ ${again.tryNo} · ครั้งแรกพร้อม ${readiness(again.first).pct}% · ถ้าเคยเห็นเฉลยแล้ว ตัวเลขครั้งนี้อาจสูงกว่าความพร้อมจริง`
+              : 'คิดจากข้อที่ตอบถูกในชุดนี้ · เป็นค่าประมาณ ไม่ใช่คะแนนสอบจริง'}
+          </p>
+        )}
+        {a.paper && <PaperResult a={a} />}
+        {!a.paper && <Card className="p-4">
           <p className="mb-2 font-bold">ผลรายข้อ</p>
           <ul className="grid grid-cols-6 gap-2">
             {a.marks.map((m, i) => (
@@ -199,13 +221,13 @@ function Run({ id }: { id: string }) {
               </li>
             ))}
           </ul>
-        </Card>
-        {wrong > 0 && (
+        </Card>}
+        {wrong > 0 && !a.paper && (
           <Button onClick={() => void redo()} disabled={busy}>
             ทำเฉพาะข้อที่ผิด ({wrong} ข้อ)
           </Button>
         )}
-        {a.solutions && (
+        {a.solutions && !a.paper && (
           <Button variant="ghost" onClick={() => setShowKey(!showKey)} aria-expanded={showKey}>
             {showKey ? 'ซ่อนเฉลย' : 'ดูเฉลย'}
           </Button>
@@ -244,6 +266,23 @@ function Run({ id }: { id: string }) {
       </main>
     )
   }
+
+  if (a.paper)
+    return (
+      <PaperRun
+        a={a}
+        time={left === null ? null : { text: mmss(left), low: left < 60_000 }}
+        disabled={busy || timeUp}
+        error={error && <ErrorBox message={error} />}
+        onAnswer={(choice, i) => void answer(choice, i)}
+        onSubmit={() => window.confirm('ส่งคำตอบเลยไหม? ส่งแล้วจะเห็นคะแนนและเฉลยทันที') && void finish()}
+        exit={
+          <Link to="/me/practice" className="text-sm text-stone-500" aria-label="ออก (กลับมาทำต่อได้)">
+            ← ออก
+          </Link>
+        }
+      />
+    )
 
   const q = a.questions[pos]!
   const exam = a.mode === 'exam'

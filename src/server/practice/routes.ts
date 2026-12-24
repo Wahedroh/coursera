@@ -1,15 +1,24 @@
 import { Hono } from 'hono'
-import { practiceAnswerSchema, practiceOpenSchema, practiceStartSchema } from '../../shared/practice'
+import { paperInputSchema, practiceAnswerSchema, practiceOpenSchema, practiceStartSchema } from '../../shared/practice'
 import { requireStudent, requireTeacher } from '../auth/middleware'
 import { hitRateLimit } from '../auth/rate-limit'
 import { getDb, now } from '../db/client'
 import type { AppEnv, SessionInfo } from '../env'
 import { apiError, parseBody } from '../http'
-import { answerPractice, classResults, closePractice, finishPractice, openPractice, practiceDetail, practiceSets, redoPractice, startPractice, studentAttempt, studentSets } from './service'
+import { deleteQuiz } from '../cardgame/service'
+import { answerPractice, classResults, closePractice, createPaper, finishPractice, getPaper, openPractice, practiceDetail, practiceSets, redoPractice, startPractice, studentAttempt, studentSets, updatePaper } from './service'
 
 export const teacherPracticeRoutes = new Hono<AppEnv>()
 teacherPracticeRoutes.use('*', requireTeacher)
 teacherPracticeRoutes.get('/practice', async (c) => c.json(await practiceSets(getDb(c.env))))
+teacherPracticeRoutes.post('/practice/papers', async (c) => c.json({ id: await createPaper(getDb(c.env), await parseBody(c, paperInputSchema), now()) }))
+teacherPracticeRoutes.get('/practice/papers/:id', async (c) => c.json(await getPaper(getDb(c.env), c.req.param('id'))))
+teacherPracticeRoutes.put('/practice/papers/:id', async (c) => c.json(await updatePaper(getDb(c.env), c.req.param('id'), await parseBody(c, paperInputSchema), now())))
+teacherPracticeRoutes.delete('/practice/papers/:id', async (c) => {
+  await getPaper(getDb(c.env), c.req.param('id'))
+  await deleteQuiz(getDb(c.env), c.req.param('id'))
+  return c.json({ ok: true })
+})
 teacherPracticeRoutes.get('/practice/:id', async (c) => c.json(await practiceDetail(getDb(c.env), c.req.param('id'), c.req.query('classId') || null)))
 teacherPracticeRoutes.get('/practice/:id/classes/:classId', async (c) => c.json(await classResults(getDb(c.env), c.req.param('id'), c.req.param('classId'))))
 teacherPracticeRoutes.put('/practice/:id/classes/:classId', async (c) => {

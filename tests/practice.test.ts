@@ -1,6 +1,6 @@
 import { env, SELF } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { buildLayout, canShuffleChoices, examDurationMs, questionKey, resolveLayout, type PracticeQuestion } from '../src/shared/practice'
+import { buildLayout, canShuffleChoices, examDurationMs, parseKeyText, questionKey, readiness, resolveLayout, type PracticeQuestion } from '../src/shared/practice'
 import { getDb } from '../src/server/db/client'
 import { practiceAttempts } from '../src/server/db/schema'
 import { del, getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass, seedStudent, studentCookie } from './helpers'
@@ -293,5 +293,98 @@ describe('ข้อเติมคำตอบ (อัตนัย)', () => {
     expect((await json(await getJson(`/api/teacher/card-games/${g.id}`, x.cookie))).questions.map((q: { q: string }) => q.q)).toEqual(['ข้อปรนัย'])
     const { id: only } = await json(await postJson('/api/teacher/card-quizzes', { title: 'เติมล้วน', questions: [FILL[0]] }, { cookie: x.cookie }))
     expect((await json(await postJson('/api/teacher/card-games', { quizId: only, classId: x.classId }, { cookie: x.cookie }))).error.code).toBe('no_card_questions')
+  })
+})
+
+describe('ข้อสอบเป็นไฟล์ + ความพร้อมสอบจริง', () => {
+  beforeEach(resetDb)
+  const PAGE = 'quiz/page1.png'
+  const PAPER = { title: 'ข้อสอบเก่า', pageKeys: [PAGE], letters: 'th', choiceCount: 4, answers: [0, 1, 2, 3] }
+  async function setup(extra: object = {}) {
+    const cookie = await loginTeacher()
+    const { classId } = await seedClass(db())
+    const kids = await Promise.all([1, 2].map(() => seedStudent(db(), classId)))
+    const cs = await Promise.all(kids.map((k) => studentCookie(k.id)))
+    const { id } = await json(await postJson('/api/teacher/practice/papers', { ...PAPER, ...extra }, { cookie }))
+    await putJson(`/api/teacher/practice/${id}/classes/${classId}`, { opensAt: null }, cookie)
+    const start = async (c: string) => (await json(await postJson(`/api/student/practice/sets/${id}/start`, { mode: 'step' }, { cookie: c }))).id as string
+    const put = (c: string, a: string, index: number, choice: number) => putJson(`/api/student/practice/attempts/${a}/answer`, { index, choice }, c)
+    const get = async (c: string, a: string) => json(await getJson(`/api/student/practice/attempts/${a}`, c))
+    const finish = (c: string, a: string) => postJson(`/api/student/practice/attempts/${a}/finish`, {}, { cookie: c })
+    const run = async (c: string, picks: number[]) => {
+      const a = await start(c)
+      for (const [i, p] of picks.entries()) await put(c, a, i, p)
+      return { a, r: await json(await finish(c, a)) }
+    }
+    return { cookie, classId, kids, cs, id, start, put, get, finish, run }
+  }
+
+  it('อ่านเฉลยที่วางทั้งชุด · ระดับความพร้อม', () => {
+    expect(parseKeyText('กขคง')).toEqual([0, 1, 2, 3])
+    expect(parseKeyText('เฉลย ข้อ 1. ก ข้อ 2. ข\n3) ค')).toEqual([0, 1, 2])
+    expect(parseKeyText('1-A 2-b 3-E')).toEqual([0, 1, 4])
+    expect(parseKeyText('ก x ข')).toBeNull()
+    expect(parseKeyText('1 2 3')).toBeNull()
+    expect([[8, 10], [79, 100], [5, 10], [49, 100], [0, 4], [0, 0]].map(([correct, total]) => readiness({ correct, total }).level)).toEqual([0, 1, 1, 2, 2, 2])
+  })
+
+  it('ต้องมีหน้าข้อสอบและเฉลยครบทุกข้อ · ไม่ขึ้นในเกมการ์ด และแก้ผ่านเกมการ์ดไม่ได้', async () => {
+    const x = await setup()
+    for (const bad of [{ pageKeys: [] }, { answers: [0, -1] }, { answers: [] }, { answers: [4] }, { pageKeys: ['sub/a/b.png'] }]) expect((await postJson('/api/teacher/practice/papers', { ...PAPER, ...bad }, { cookie: x.cookie })).status, JSON.stringify(bad)).toBe(400)
+    expect(await json(await getJson('/api/teacher/card-quizzes', x.cookie))).toEqual([])
+    expect((await getJson(`/api/teacher/card-quizzes/${x.id}`, x.cookie)).status).toBe(404)
+    expect((await postJson('/api/teacher/card-games', { quizId: x.id, classId: x.classId }, { cookie: x.cookie })).status).toBe(404)
+    expect((await getJson(`/api/teacher/practice/papers/${x.id}`, x.cs[0])).status).toBe(401)
+    expect(await json(await getJson(`/api/teacher/practice/papers/${x.id}`, x.cookie))).toEqual({ id: x.id, ...PAPER })
+  })
+
+  it('นักเรียน: ไม่สลับข้อ ไม่เห็นเฉลยก่อนส่ง · ต้องตอบครบ · ส่งแล้วเห็นคะแนน+เฉลยทันที · ครั้งที่สองเทียบกับครั้งแรก', async () => {
+    const x = await setup()
+    const [c] = x.cs
+    await env.BUCKET.put(PAGE, new Uint8Array([1]), { httpMetadata: { contentType: 'image/png' } })
+    const img = (who: string) => SELF.fetch(`http://x/api/files/${PAGE}`, { headers: { cookie: who } }).then((r) => r.arrayBuffer().then(() => r.status))
+    expect(await json(await getJson('/api/student/practice', c))).toMatchObject([{ paper: { pages: 1 }, examMinutes: 0, count: 4 }])
+    expect(await img(c)).toBe(404)
+    const a = await x.start(c)
+    expect([await img(c), await img(x.cs[1])]).toEqual([200, 404])
+    expect(await json(await x.put(c, a, 0, 0))).toEqual({ correct: null, choice: 0 })
+    expect(await x.get(c, a)).toMatchObject({ mode: 'exam', solutions: null, marks: [null, null, null, null], remainingMs: null, history: null, paper: { letters: 'th', choiceCount: 4 } })
+    expect((await json(await x.finish(c, a))).error.code).toBe('not_complete')
+    expect((await x.put(c, a, 1, 4)).status).toBe(400)
+    for (const [i, p] of [1, 2, 0].entries()) await x.put(c, a, i + 1, p)
+    expect(await json(await x.finish(c, a))).toMatchObject({ correct: 3, marks: [true, true, true, false], solutions: [0, 1, 2, 3], exp: 5, history: { tryNo: 1, first: { correct: 3, total: 4 } } })
+    expect((await postJson(`/api/student/practice/attempts/${a}/redo`, {}, { cookie: c })).status).toBe(409)
+    expect((await x.run(c, [0, 1, 2, 3])).r).toMatchObject({ correct: 4, exp: 0, history: { tryNo: 2, first: { correct: 3, total: 4 } } })
+  })
+
+  it('จับเวลา: หมดเวลาแล้วส่งทั้งที่ยังไม่ครบได้ และเห็นเฉลย', async () => {
+    const x = await setup({ minutes: 30 })
+    const [c] = x.cs
+    const a = await x.start(c)
+    expect((await x.get(c, a)).remainingMs).toBeGreaterThan(29 * 60_000)
+    await x.put(c, a, 0, 0)
+    expect((await x.finish(c, a)).status).toBe(409)
+    await db().update(practiceAttempts).set({ endsAt: Date.now() })
+    expect(await json(await x.finish(c, a))).toMatchObject({ correct: 1, complete: false, solutions: [0, 1, 2, 3], exp: 0 })
+  })
+
+  it('ครู: ความพร้อมเฉลี่ยจากครั้งแรก ข้อที่ผิดพร้อมคำตอบที่เลือก · แก้เฉลยแล้วตรวจใหม่ให้ รอบที่ทำค้างไม่หลุด', async () => {
+    const x = await setup()
+    const one = await x.run(x.cs[0], [0, 1, 2, 0]) // 75%
+    await x.run(x.cs[0], [0, 1, 2, 3])
+    await x.run(x.cs[1], [1, 1, 1, 0]) // 25%
+    const doing = await x.start(x.cs[1])
+    await x.put(x.cs[1], doing, 2, 2)
+    const detail = async () => json(await getJson(`/api/teacher/practice/${x.id}`, x.cookie))
+    let d = await detail()
+    expect(d).toMatchObject({ paper: true, ready: { avg: 50, levels: [0, 1, 1] } })
+    expect(d.items[3]).toMatchObject({ q: '', answered: 2, wrong: 2, fill: { answer: 'ง', common: [{ text: 'ก', n: 2 }] } })
+    // เฉลยข้อ 4 พิมพ์ผิด ที่จริงคือ ก
+    expect(await json(await putJson(`/api/teacher/practice/papers/${x.id}`, { ...PAPER, answers: [0, 1, 2, 0] }, x.cookie))).toEqual({ regraded: 3 })
+    d = await detail()
+    expect(d.ready).toEqual({ avg: 75, levels: [1, 1, 0] })
+    expect(await x.get(x.cs[0], one.a)).toMatchObject({ correct: 4, marks: [true, true, true, true], solutions: [0, 1, 2, 0] })
+    expect((await x.get(x.cs[1], doing)).answers).toEqual([null, null, 2, null])
+    expect((await del(`/api/teacher/practice/papers/${x.id}`, x.cookie)).status).toBe(409)
   })
 })

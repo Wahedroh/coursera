@@ -429,6 +429,8 @@ export const cardQuizzes = sqliteTable('card_quizzes', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
   questions: text('questions', { mode: 'json' }).$type<{ q: string; image?: string; choices: string[]; answer: number; seconds?: number; fill?: { answer: string; unit?: string; tol?: number; plain?: boolean } }[]>().notNull(),
+  /** ข้อสอบเป็นไฟล์ (สนามลองทำเท่านั้น ไม่ขึ้นในเกมการ์ด) · null = คำถามพิมพ์ในระบบ */
+  paper: text('paper', { mode: 'json' }).$type<{ pageKeys: string[]; letters: 'th' | 'en'; choiceCount: number; minutes?: number }>(),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 })

@@ -27,7 +27,8 @@ export async function seedStudent(
   overrides: Partial<typeof students.$inferInsert> = {},
 ) {
   const id = overrides.id ?? newId()
-  const zipgradeId = overrides.zipgradeId ?? String(100000 + counter++ + Math.floor(Math.random() * 1e6))
+  // เลขไล่ลำดับ ไม่สุ่ม — สุ่มแล้วชนกันได้ (UNIQUE) ทำให้ CI ล้มเป็นครั้งคราว
+  const zipgradeId = overrides.zipgradeId ?? String(100000 + counter++)
   await db.insert(students).values({
     id,
     zipgradeId,

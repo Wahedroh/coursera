@@ -21,9 +21,51 @@ export type LayoutItem = { i: number; k: string; c: number[] }
 export const practiceStartSchema = z.object({ mode: z.enum(['step', 'exam']) })
 const answerIndex = z.number().int().min(0).max(200)
 export const practiceAnswerSchema = z.union([
-  z.object({ index: answerIndex, choice: z.number().int().min(0).max(3) }),
+  z.object({ index: answerIndex, choice: z.number().int().min(0).max(4) }),
   z.object({ index: answerIndex, text: z.string().trim().max(FILL_TEXT_MAX) }),
 ])
+
+// ---------- ข้อสอบเป็นไฟล์ (PDF/รูป) ----------
+/** ตัวอักษรของตัวเลือก ให้ตรงกับที่พิมพ์ในไฟล์ข้อสอบ */
+export const PAPER_LETTERS = { th: ['ก', 'ข', 'ค', 'ง', 'จ'], en: ['A', 'B', 'C', 'D', 'E'] } as const
+export type PaperLetters = keyof typeof PAPER_LETTERS
+export const MAX_PAPER_QUESTIONS = 100
+/** หน้าข้อสอบ + รูปแบบคำตอบ · minutes ไม่ใส่ = ไม่จับเวลา */
+export type PracticePaper = { pageKeys: string[]; letters: PaperLetters; choiceCount: number; minutes?: number }
+export const paperInputSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    pageKeys: z.array(z.string().regex(/^quiz\/[A-Za-z0-9]+\.(jpg|png|webp)$/)).min(1).max(40),
+    letters: z.enum(['th', 'en']),
+    choiceCount: z.number().int().min(2).max(5),
+    minutes: z.number().int().min(1).max(300).optional(),
+    /** เฉลยต่อข้อ — ต้องครบทุกข้อ */
+    answers: z.array(z.number().int().min(0).max(4)).min(1).max(MAX_PAPER_QUESTIONS),
+  })
+  .refine((x) => x.answers.every((a) => a < x.choiceCount))
+export type PaperInput = z.infer<typeof paperInputSchema>
+/** ข้อสอบไฟล์เก็บเป็นชุดคำถามปรนัยที่ไม่มีข้อความตัวเลือก (อยู่ในรูปหน้าข้อสอบ) */
+export const paperQuestions = (answers: number[], choiceCount: number): PracticeQuestion[] => answers.map((answer, i) => ({ q: `ข้อ ${i + 1}`, choices: Array.from({ length: choiceCount }, () => ''), answer }))
+/** อ่านเฉลยที่วางทั้งชุด: "1.ก 2.ข" · "กขคง" · "A B C" · null = มีอย่างอื่นปน */
+export function parseKeyText(text: string): number[] | null {
+  const s = text.replace(/เฉลย|ข้อ(?:ที่)?|ตอบ/g, ' ').replace(/[\d\s.,:;()\-=/|]/g, '').toUpperCase()
+  const out = [...s].map((c) => Math.max((PAPER_LETTERS.th as readonly string[]).indexOf(c), (PAPER_LETTERS.en as readonly string[]).indexOf(c)))
+  return out.length && out.length <= MAX_PAPER_QUESTIONS && out.every((x) => x >= 0) ? out : null
+}
+
+// ---------- ความพร้อมสอบจริง ----------
+/** ความพร้อม = ร้อยละที่ตอบถูกของชุดนั้น (ไม่ตอบ = ไม่ถูก) · ใช้ครั้งแรกเป็นหลัก เพราะยังไม่เคยเห็นเฉลย */
+export const READY_LEVELS = [
+  { min: 80, label: 'พร้อมสอบแล้ว', tone: 'green' },
+  { min: 50, label: 'เกือบพร้อม', tone: 'amber' },
+  { min: 0, label: 'ยังไม่พร้อม', tone: 'red' },
+] as const
+export function readiness(s: Score) {
+  const pct = s.total ? Math.round((s.correct / s.total) * 100) : 0
+  const level = READY_LEVELS.findIndex((l) => pct >= l.min)
+  return { pct, level, ...READY_LEVELS[level] }
+}
+
 /** null = เปิดเลย · ตัวเลข = ตั้งวันเปิด */
 export const practiceOpenSchema = z.object({ opensAt: z.number().int().positive().nullable().default(null) })
 
@@ -77,6 +119,8 @@ export type PracticeSet = {
   count: number
   /** เวลาของแบบเหมือนสอบจริง (นาที) */
   examMinutes: number
+  /** ข้อสอบเป็นไฟล์: จำนวนหน้า · มีแบบเดียว (ทำทั้งชุดแล้วส่ง) */
+  paper: { pages: number } | null
   tries: number
   first: Score | null
   best: Score | null
@@ -87,31 +131,38 @@ export type PracticeAttempt = {
   quizId: string
   title: string
   mode: PracticeMode
+  /** ข้อสอบเป็นไฟล์ */
+  paper: PracticePaper | null
   /** null = ครูแก้หรือลบข้อนี้หลังทำไปแล้ว */
   questions: ({ q: string; image?: string; choices: string[]; fill?: { unit?: string; plain?: boolean } } | null)[]
   answers: (PracticeAnswer | null)[]
   /** ถูก/ผิดต่อข้อ · แบบสอบจริงเป็น null จนกว่าจะส่ง */
   marks: (boolean | null)[]
-  /** เฉลย (ตำแหน่งที่เห็น) — เฉพาะเมื่อส่งแล้วและตอบครบทุกข้อ */
+  /** เฉลย (ตำแหน่งที่เห็น) — เฉพาะเมื่อส่งแล้วและตอบครบทุกข้อ (ข้อสอบไฟล์: ส่งแล้วเห็นเลย) */
   solutions: (PracticeAnswer | null)[] | null
   finished: boolean
   complete: boolean
   correct: number
   /** เวลาเหลือ (ms) · null = ไม่จับเวลา */
   remainingMs: number | null
+  /** ส่งแล้ว: ทำครั้งที่เท่าไร และผลครั้งแรก (ไม่นับทำเฉพาะข้อที่ผิด) */
+  history: { tryNo: number; first: Score } | null
   /** EXP ที่ได้จากการส่งครั้งนี้ (เฉพาะคำตอบของปุ่มส่ง) */
   exp: number
 }
 
 // ---------- มุมมองครู ----------
-export type TeacherPracticeSet = { id: string; title: string; count: number; openClasses: number; tried: number }
+export type TeacherPracticeSet = { id: string; title: string; count: number; openClasses: number; tried: number; paper: boolean }
 export type TeacherPracticeDetail = {
   id: string
   title: string
   count: number
+  paper: boolean
+  /** ความพร้อมจากครั้งแรกของแต่ละคน: เฉลี่ย (%) และจำนวนคนต่อระดับ (ตาม READY_LEVELS) */
+  ready: { avg: number; levels: number[] } | null
   classes: { id: string; name: string; students: number; tried: number; opensAt: number | null }[]
   /** ต่อข้อ (ลำดับต้นฉบับ): จากการทำครั้งแรกของแต่ละคน */
-  items: { index: number; q: string; image?: string; answered: number; wrong: number; /** ข้อเติมคำตอบ: เฉลย + คำตอบผิดที่พบบ่อย */ fill?: { answer: string; unit?: string; common: { text: string; n: number }[] } }[]
+  items: { index: number; q: string; image?: string; answered: number; wrong: number; /** ข้อเติมคำตอบ/ข้อสอบไฟล์: เฉลย + คำตอบผิดที่พบบ่อย */ fill?: { answer: string; unit?: string; common: { text: string; n: number }[] } }[]
   /** จำนวนคนที่ใช้คิดสถิติรายข้อ */
   sample: number
 }
