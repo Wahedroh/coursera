@@ -4,7 +4,7 @@ import { api } from '../api'
 import { ErrorBox, Loading } from '../ui'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
-import { ONLINE_RATE, PERIOD_RATE, paySheet, type PayDetail } from '../../shared/teachingPay'
+import { ONLINE_RATE, PERIOD_RATE, paySheet, type PayDetail, type PaySheetGroup } from '../../shared/teachingPay'
 
 /** ใช้ชื่อเดียวกับสรุปรายสัปดาห์ (พิมพ์ครั้งเดียวจำทั้งสองที่) */
 const NAME_KEY = 'weeklySummaryName'
@@ -31,6 +31,9 @@ const load = () => {
 }
 
 /** ใบสรุปค่าสอนรายเดือน · กลุ่มละ 1 แผ่น A4 · แถวรายวัน + ช่องลงชื่อ (พิมพ์ / บันทึกเป็น PDF) */
+/** กลุ่มที่ไม่คิดค่าเดินทางเลย (ประทีปวิทยา) */
+const noTravel = (g: PaySheetGroup) => g.rows.every((r) => r.tripRate === 0)
+
 export default function TeacherPaySheet() {
   const handle = useTeacherErrorHandler()
   const [params, setParams] = useSearchParams()
@@ -99,7 +102,7 @@ export default function TeacherPaySheet() {
               style={{ width: '190mm', minHeight: '277mm', padding: '8mm', breakAfter: i < groups.length - 1 ? 'page' : 'auto' }}
             >
               <header className="text-center">
-                <h1 className="text-lg font-extrabold">ใบสรุปค่าสอนและค่าเดินทาง</h1>
+                <h1 className="text-lg font-extrabold">{noTravel(g) ? 'ใบสรุปค่าสอน' : 'ใบสรุปค่าสอนและค่าเดินทาง'}</h1>
                 <p className="font-semibold">
                   {g.label} · ประจำเดือน{monthLabel(month)}
                 </p>
@@ -149,7 +152,7 @@ export default function TeacherPaySheet() {
                 </tfoot>
               </table>
               <p className="mt-2 text-[11px] text-stone-600">
-                อัตรา: สอนที่โรงเรียนคาบละ {baht(PERIOD_RATE)} บาท · สอน/ชดออนไลน์คาบละ {baht(ONLINE_RATE)} บาท (ไม่มีค่าเดินทาง) · ค่าเดินทางคิดตามครั้งที่ไปโรงเรียน
+                อัตรา: สอนที่โรงเรียนคาบละ {baht(PERIOD_RATE)} บาท · สอน/ชดออนไลน์คาบละ {baht(ONLINE_RATE)} บาท {noTravel(g) ? '· ไม่คิดค่าเดินทาง' : '(ไม่มีค่าเดินทาง) · ค่าเดินทางคิดตามครั้งที่ไปโรงเรียน'}
               </p>
               <p className="mt-1 font-bold">
                 รวมเป็นเงินทั้งสิ้น {baht(g.total)} บาท

@@ -318,6 +318,7 @@ const baht = (n: number) => n.toLocaleString('th-TH')
 function PayCard({ range, month }: { range: WorkloadRange; month: string }) {
   const pay = teachingPay(range.bySchool)
   const partial = range.to > range.today
+  const paidTrips = pay.groups.flatMap((g) => g.schools).reduce((n, s) => n + (s.tripRate ? s.trips : 0), 0)
   return (
     <Card className="p-4 flex flex-col gap-3" data-testid="teaching-pay">
       <div className="flex flex-wrap items-center gap-2">
@@ -329,7 +330,7 @@ function PayCard({ range, month }: { range: WorkloadRange; month: string }) {
         </Link>
       </div>
       <p className="text-xs text-stone-500 -mt-2">
-        {partial ? 'นับเฉพาะที่สอนแล้วถึงวันนี้ · ' : ''}คาบละ {baht(PERIOD_RATE)} บาท · เดินทางครั้งละ {baht(TRIP_RATE)} บาท (ดารุลฟุรกอน {baht(tripRateOf('ดารุลฟุรกอน'))}) · สอน/ชดออนไลน์คาบละ {baht(ONLINE_RATE)} บาท ({ONLINE_SHARE * 100}%) ไม่มีค่าเดินทาง · ชดที่โรงเรียนคาบละ {baht(PERIOD_RATE)} · ที่ปิดไม่นับ
+        {partial ? 'นับเฉพาะที่สอนแล้วถึงวันนี้ · ' : ''}คาบละ {baht(PERIOD_RATE)} บาท · เดินทางครั้งละ {baht(TRIP_RATE)} บาท (ดารุลฟุรกอน {baht(tripRateOf('ดารุลฟุรกอน'))} · ประทีปวิทยาไม่คิดค่าเดินทาง) · สอน/ชดออนไลน์คาบละ {baht(ONLINE_RATE)} บาท ({ONLINE_SHARE * 100}%) ไม่มีค่าเดินทาง · ชดที่โรงเรียนคาบละ {baht(PERIOD_RATE)} · ที่ปิดไม่นับ
       </p>
       {pay.groups.map((g, i) => (
         <section key={g.key} className="rounded-xl border-2 border-line p-3" data-testid={`pay-${g.key}`}>
@@ -352,7 +353,7 @@ function PayCard({ range, month }: { range: WorkloadRange; month: string }) {
                   {[
                     s.periods > 0 && `สอน ${s.periods} คาบ × ${baht(s.periodRate)} = ${baht(s.periods * s.periodRate)}`,
                     s.onlinePeriods > 0 && `ออนไลน์ ${s.onlinePeriods} คาบ × ${baht(s.onlineRate)} = ${baht(s.onlinePeriods * s.onlineRate)}`,
-                    s.trips > 0 && `เดินทาง ${s.trips} ครั้ง × ${baht(s.tripRate)} = ${baht(s.travel)}`,
+                    s.trips > 0 && (s.tripRate ? `เดินทาง ${s.trips} ครั้ง × ${baht(s.tripRate)} = ${baht(s.travel)}` : `เดินทาง ${s.trips} ครั้ง (ไม่คิดค่าเดินทาง)`),
                   ]
                     .filter(Boolean)
                     .join(' · ')}
@@ -372,7 +373,7 @@ function PayCard({ range, month }: { range: WorkloadRange; month: string }) {
       <div className="rounded-xl bg-board text-white p-3 flex flex-wrap items-baseline gap-x-3" data-testid="pay-total">
         <span className="text-sm">รวมทั้งหมด (ทุกโรงเรียน)</span>
         <span className="text-xs opacity-80 tabular-nums">
-          {pay.periods} คาบ{pay.onlinePeriods ? ` · ออนไลน์ ${pay.onlinePeriods} คาบ` : ''} · เดินทาง {pay.trips} ครั้ง · ค่าสอน {baht(pay.teach)} · ค่าเดินทาง {baht(pay.travel)}
+          {pay.periods} คาบ{pay.onlinePeriods ? ` · ออนไลน์ ${pay.onlinePeriods} คาบ` : ''} · เดินทาง {pay.trips} ครั้ง{paidTrips !== pay.trips && ` (คิดเงิน ${paidTrips} ครั้ง)`} · ค่าสอน {baht(pay.teach)} · ค่าเดินทาง {baht(pay.travel)}
         </span>
         <b className="ml-auto text-2xl tabular-nums">{baht(pay.total)} บาท</b>
       </div>
