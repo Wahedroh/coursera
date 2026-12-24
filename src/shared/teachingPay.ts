@@ -1,7 +1,7 @@
 /**
  * ค่าสอน + ค่าเดินทาง แยก 3 กลุ่ม (ตามที่ครูกำหนด)
  * 1) ห้อง Change = ทุกโรงเรียน ยกเว้นประทีปวิทยา และคัมภีร์วิทยา · 2) ประทีปวิทยา · 3) คัมภีร์วิทยา
- * คาบละ 350 · เดินทางครั้งละ 200 (ดารุลฟุรกอน ครั้งละ 400)
+ * คาบละ 350 · เดินทางครั้งละ 200 (ดารุลฟุรกอน ครั้งละ 400 · ประทีปวิทยาไม่คิดค่าเดินทาง)
  * สอน/ชดออนไลน์ คาบละ 75% ของ 350 = 262.5 ไม่มีค่าเดินทาง · ชดที่โรงเรียนได้เต็ม 350
  * ค่าเดินทางนับทุกครั้งที่ไปถึงโรงเรียน (ไปต่อที่เดิมติดกันนับครั้งเดียว · ที่ปิดไม่นับ)
  */
@@ -9,7 +9,10 @@ export const PERIOD_RATE = 350
 export const TRIP_RATE = 200
 export const ONLINE_SHARE = 0.75
 export const ONLINE_RATE = PERIOD_RATE * ONLINE_SHARE
-const TRIP_RATE_BY_SCHOOL: { match: string; rate: number }[] = [{ match: 'ดารุลฟุรกอน', rate: 400 }]
+const TRIP_RATE_BY_SCHOOL: { match: string; rate: number }[] = [
+  { match: 'ดารุลฟุรกอน', rate: 400 },
+  { match: 'ประทีป', rate: 0 },
+]
 
 export const PAY_GROUPS: { key: string; label: string; match: (school: string) => boolean }[] = [
   { key: 'change', label: 'ห้อง Change', match: (n) => !n.includes('ประทีป') && !n.includes('คัมภีร์') },
