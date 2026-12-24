@@ -12,7 +12,7 @@ const gameNotFound = () => apiError('game_not_found', 'ไม่พบเกม�
 // ---------- ชุดคำถาม ----------
 export async function listQuizzes(db: Db): Promise<CardQuizSummary[]> {
   const rows = await db.select().from(cardQuizzes).orderBy(desc(cardQuizzes.updatedAt))
-  return rows.map((r) => ({ id: r.id, title: r.title, count: r.questions.length, updatedAt: r.updatedAt }))
+  return rows.map((r) => ({ id: r.id, title: r.title, count: r.questions.length, fill: r.questions.filter((q) => q.fill).length, updatedAt: r.updatedAt }))
 }
 export async function getQuiz(db: Db, id: string) {
   const [q] = await db.select().from(cardQuizzes).where(eq(cardQuizzes.id, id))
@@ -59,9 +59,12 @@ export async function startGame(db: Db, quizId: string, classId: string, t: numb
   const quiz = await getQuiz(db, quizId)
   const [cls] = await db.select({ id: classes.id }).from(classes).where(eq(classes.id, classId))
   if (!cls) throw apiError('class_not_found', 'ไม่พบห้องเรียนนี้', 404)
+  // การ์ดตอบได้แค่ A–D → ข้ามข้อเติมคำตอบ (ใช้ในสนามลองทำ)
+  const questions = quiz.questions.filter((q) => !q.fill)
+  if (!questions.length) throw apiError('no_card_questions', 'ชุดนี้มีแต่ข้อเติมคำตอบ เล่นเกมการ์ดไม่ได้ (ใช้ในสนามลองทำได้)', 409)
   const id = newId()
   // เริ่มที่ห้องรอ (questionStartedAt = null) · ครูกด "เริ่มเกม" → นับถอยหลัง (กด "เริ่มเลย" ข้ามได้)
-  await db.insert(cardGames).values({ id, quizId, classId, questions: quiz.questions, questionStartedAt: null, createdAt: t })
+  await db.insert(cardGames).values({ id, quizId, classId, questions, questionStartedAt: null, createdAt: t })
   return id
 }
 

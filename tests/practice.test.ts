@@ -192,3 +192,106 @@ describe('สนามลองทำ', () => {
     expect(await x.start(x.c1, 'step')).not.toBe(doing)
   })
 })
+
+describe('ข้อเติมคำตอบ (อัตนัย)', () => {
+  beforeEach(resetDb)
+  const FILL = [
+    { q: 'พลังงานจลน์', choices: [], answer: -1, fill: { answer: '9', unit: 'J', plain: true } },
+    { q: 'ข้อปรนัย', choices: ['ถูก', 'ผิด'], answer: 0 },
+    { q: 'หา u+v', choices: [], answer: -1, fill: { answer: '(3, 4)' } },
+  ]
+  async function setup(questions: unknown = FILL) {
+    const cookie = await loginTeacher()
+    const { classId } = await seedClass(db())
+    const kids = await Promise.all([1, 2, 3].map(() => seedStudent(db(), classId)))
+    const cs = await Promise.all(kids.map((k) => studentCookie(k.id)))
+    const res = await postJson('/api/teacher/card-quizzes', { title: 'อัตนัย', questions }, { cookie })
+    const quizId = res.status === 200 ? ((await json(res)).id as string) : ''
+    if (quizId) await putJson(`/api/teacher/practice/${quizId}/classes/${classId}`, { opensAt: null }, cookie)
+    const start = async (c: string, mode: 'step' | 'exam') => (await json(await postJson(`/api/student/practice/sets/${quizId}/start`, { mode }, { cookie: c }))).id as string
+    const put = (c: string, id: string, index: number, v: number | string) => putJson(`/api/student/practice/attempts/${id}/answer`, typeof v === 'number' ? { index, choice: v } : { index, text: v }, c)
+    const get = async (c: string, id: string) => json(await getJson(`/api/student/practice/attempts/${id}`, c))
+    const finish = async (c: string, id: string) => json(await postJson(`/api/student/practice/attempts/${id}/finish`, {}, { cookie: c }))
+    return { cookie, classId, cs, quizId, start, put, get, finish, status: res.status }
+  }
+
+  it('ลายนิ้วมือข้อปรนัยเดิมไม่เปลี่ยน (รอบที่นักเรียนทำค้างไว้ไม่หลุด) · เปลี่ยนเฉลยข้อเติม = เปลี่ยน', () => {
+    let h = 0x811c9dc5
+    for (const ch of JSON.stringify([Q[0].q, '', Q[0].choices, 0])) h = Math.imul(h ^ ch.codePointAt(0)!, 0x01000193) >>> 0
+    expect(questionKey(Q[0])).toBe(h.toString(36))
+    const f: PracticeQuestion = { q: 'x', choices: [], answer: -1, fill: { answer: '9' } }
+    expect(questionKey(f)).not.toBe(questionKey({ ...f, fill: { answer: '8' } }))
+  })
+
+  it('บันทึกชุด: เฉลยที่ระบบอ่านไม่ออกไม่รับ · ข้อเติมที่เสียไม่กลายเป็นข้อปรนัย', async () => {
+    const base = { q: 'x', choices: [], answer: -1 }
+    for (const bad of [
+      { ...base, fill: { answer: 'แรง' } },
+      { ...base, fill: { answer: '' } },
+      { ...base, fill: { answer: '2^5', plain: true } },
+      { ...base, fill: { answer: '9', tol: -1 } },
+      { ...base },
+      { q: 'x', choices: ['ก', 'ข'], answer: 0, fill: { answer: 'แรง' } },
+    ])
+      expect((await setup([bad])).status, JSON.stringify(bad)).toBe(400)
+  })
+
+  it('ฝึกทีละข้อ: ตรวจด้วยค่า · อ่านไม่ออก/ยังไม่คิดเป็นตัวเลขให้แก้ได้ ไม่นับว่าผิด · ไม่เห็นเฉลยก่อนจบ', async () => {
+    const x = await setup()
+    const [c] = x.cs
+    const id = await x.start(c, 'step')
+    let a = await x.get(c, id)
+    expect(a.questions[0]).toEqual({ q: 'พลังงานจลน์', choices: [], fill: { unit: 'J', plain: true } })
+    expect((await json(await x.put(c, id, 0, '9+'))).error.code).toBe('unreadable')
+    expect((await json(await x.put(c, id, 0, ''))).error.code).toBe('unreadable')
+    expect((await json(await x.put(c, id, 0, '3^2'))).error.code).toBe('not_plain')
+    expect((await x.put(c, id, 0, 1)).status).toBe(400)
+    expect((await x.put(c, id, 1, '1')).status).toBe(400)
+    expect((await x.get(c, id)).answers).toEqual([null, null, null])
+    expect(await json(await x.put(c, id, 0, '9.0'))).toEqual({ correct: true, choice: '9.0' })
+    expect(await json(await x.put(c, id, 0, '8'))).toEqual({ correct: true, choice: '9.0' }) // ยึดคำตอบแรก
+    await x.put(c, id, 1, 0)
+    expect((await json(await x.put(c, id, 2, '(4,3)'))).correct).toBe(false)
+    a = await x.finish(c, id)
+    expect(a).toMatchObject({ correct: 2, answers: ['9.0', 0, '(4,3)'], marks: [true, true, false], solutions: ['9', 0, '(3, 4)'], exp: 5 })
+    const redo = (await json(await postJson(`/api/student/practice/attempts/${id}/redo`, {}, { cookie: c }))).id
+    expect(await json(await x.put(c, redo, 0, '3,4'))).toEqual({ correct: true, choice: '3,4' })
+  })
+
+  it('เหมือนสอบจริง: แก้/ลบคำตอบได้ ไม่บอกผล · ที่อ่านไม่ออกนับว่าผิด', async () => {
+    const x = await setup()
+    const [c] = x.cs
+    const id = await x.start(c, 'exam')
+    const at = (await x.get(c, id)).questions.map((q: { q: string }) => q.q) as string[]
+    const [ke, vec, mc] = [at.indexOf('พลังงานจลน์'), at.indexOf('หา u+v'), at.indexOf('ข้อปรนัย')]
+    expect(await json(await x.put(c, id, ke, '9'))).toEqual({ correct: null, choice: '9' })
+    expect(await json(await x.put(c, id, ke, ''))).toEqual({ correct: null, choice: null })
+    expect((await x.get(c, id)).answers[ke]).toBeNull()
+    await x.put(c, id, ke, '9')
+    await x.put(c, id, vec, '(3,')
+    await x.put(c, id, mc, 0)
+    const a = await x.finish(c, id)
+    expect(a.complete).toBe(true)
+    expect([a.marks[ke], a.marks[vec]]).toEqual([true, false])
+  })
+
+  it('ครูเห็นคำตอบผิดที่พบบ่อย (ค่าเท่ากันนับรวม) · เกมการ์ดข้ามข้อเติมคำตอบ', async () => {
+    const x = await setup()
+    for (const [i, v] of ['18', '36/2', '3'].entries()) {
+      const id = await x.start(x.cs[i], 'step')
+      await x.put(x.cs[i], id, 0, v)
+      await x.put(x.cs[i], id, 1, 0)
+      await x.put(x.cs[i], id, 2, '(3,4)')
+      await x.finish(x.cs[i], id)
+    }
+    const d = await json(await getJson(`/api/teacher/practice/${x.quizId}`, x.cookie))
+    expect(d.items[0]).toMatchObject({ answered: 3, wrong: 3, fill: { answer: '9', unit: 'J', common: [{ n: 2 }, { text: '3', n: 1 }] } })
+    expect(d.items[1].fill).toBeUndefined()
+    expect(d.items[2].fill.common).toEqual([])
+    expect(await json(await getJson('/api/teacher/card-quizzes', x.cookie))).toMatchObject([{ count: 3, fill: 2 }])
+    const g = await json(await postJson('/api/teacher/card-games', { quizId: x.quizId, classId: x.classId }, { cookie: x.cookie }))
+    expect((await json(await getJson(`/api/teacher/card-games/${g.id}`, x.cookie))).questions.map((q: { q: string }) => q.q)).toEqual(['ข้อปรนัย'])
+    const { id: only } = await json(await postJson('/api/teacher/card-quizzes', { title: 'เติมล้วน', questions: [FILL[0]] }, { cookie: x.cookie }))
+    expect((await json(await postJson('/api/teacher/card-games', { quizId: only, classId: x.classId }, { cookie: x.cookie }))).error.code).toBe('no_card_questions')
+  })
+})

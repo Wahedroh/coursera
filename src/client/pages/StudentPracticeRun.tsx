@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiClientError } from '../api'
-import { PRACTICE_LETTERS, type PracticeAttempt } from '../../shared/practice'
+import { PRACTICE_LETTERS, type PracticeAnswer, type PracticeAttempt } from '../../shared/practice'
 import { LETTERS } from '../../shared/cardgame'
+import { closeParens } from '../../shared/mathAnswer'
+import FillAnswer, { FillText } from '../components/FillAnswer'
 import MathText from '../components/MathText'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 
 const MODE_LABEL = { step: 'ฝึกทีละข้อ', exam: 'เหมือนสอบจริง', redo: 'ข้อที่ผิด' } as const
 /** ตัวเลือกอยู่ในรูปโจทย์ (ไม่ได้พิมพ์) → บอกตัวอักษรอังกฤษคู่กัน เพราะบางรูปใช้ A–D */
 const choiceText = (c: string, i: number) => c || `(${LETTERS[i]} ในรูป)`
+type Shown = NonNullable<PracticeAttempt['questions'][number]>
 const mmss = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}`
 
 export default function StudentPracticeRun() {
@@ -29,6 +32,26 @@ function Run({ id }: { id: string }) {
   const finishing = useRef(false)
   /** คำตอบส่งทีละคำขอตามลำดับที่กด (เปลี่ยนใจเร็ว ๆ แล้วคำตอบเก่าไม่ทับ) และต้องถึงก่อนกดส่ง */
   const queue = useRef<Promise<unknown>>(Promise.resolve())
+  /** ข้อเติมคำตอบ: ที่กำลังพิมพ์ · แบบสอบจริงบันทึกให้เองเมื่อหยุดพิมพ์ เปลี่ยนข้อ ออก หรือส่ง */
+  const [drafts, setDrafts] = useState<Record<number, string>>({})
+  const unsaved = useRef(new Map<number, string | null>())
+  const timer = useRef(0)
+  const answerRef = useRef<(choice: PracticeAnswer | null, p: number) => Promise<void>>(async () => {})
+  /** ส่งที่พิมพ์ค้างไว้ทั้งหมด (รวมที่ส่งไม่ถึงรอบก่อน) */
+  const flush = useCallback(() => {
+    window.clearTimeout(timer.current)
+    const items = [...unsaved.current]
+    unsaved.current.clear()
+    for (const [p, v] of items) void answerRef.current(v, p)
+  }, [])
+  useEffect(() => {
+    const hide = () => document.visibilityState === 'hidden' && flush()
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      document.removeEventListener('visibilitychange', hide)
+      flush()
+    }
+  }, [flush])
 
   const fail = useCallback(
     (e: unknown) => {
@@ -54,6 +77,7 @@ function Run({ id }: { id: string }) {
     setBusy(true)
     setError(null)
     try {
+      flush()
       await queue.current
       setA(await api<PracticeAttempt>(`/api/student/practice/attempts/${id}/finish`, { body: {} }))
       window.scrollTo(0, 0)
@@ -63,7 +87,7 @@ function Run({ id }: { id: string }) {
       finishing.current = false
       setBusy(false)
     }
-  }, [id, fail])
+  }, [id, fail, flush])
 
   // จับเวลา (แบบเหมือนสอบจริง) · หมดเวลาส่งให้เอง
   const running = !!a && !a.finished && endsAt !== null
@@ -78,29 +102,50 @@ function Run({ id }: { id: string }) {
     if (timeUp) void finish()
   }, [timeUp, finish])
 
-  async function answer(choice: number) {
-    if (!a || a.finished || busy) return
+  /** พิมพ์ในข้อเติมคำตอบ */
+  function type(text: string) {
     const p = pos
+    setDrafts((d) => ({ ...d, [p]: text }))
+    setError(null)
+    if (a?.mode !== 'exam') return
+    unsaved.current.set(p, closeParens(text.trim()) || null)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(flush, 600)
+  }
+  function go(p: number) {
+    flush()
+    setError(null)
+    setPos(p)
+  }
+  async function answer(choice: PracticeAnswer | null, p = pos) {
+    if (!a || a.finished || (busy && a.mode !== 'exam')) return
     const exam = a.mode === 'exam'
     const before = a.answers[p]
     if (exam) setA((x) => x && { ...x, answers: x.answers.map((v, i) => (i === p ? choice : v)) })
     else setBusy(true)
     setError(null)
     try {
-      const sent = queue.current.then(() => api<{ correct: boolean | null; choice: number }>(`/api/student/practice/attempts/${id}/answer`, { method: 'PUT', body: { index: p, choice } }))
+      const sent = queue.current.then(() => api<{ correct: boolean | null; choice: PracticeAnswer | null }>(`/api/student/practice/attempts/${id}/answer`, { method: 'PUT', body: typeof choice === 'number' ? { index: p, choice } : { index: p, text: choice ?? '' } }))
       queue.current = sent.catch(() => {})
       const r = await sent
       if (!exam) setA((x) => x && { ...x, answers: x.answers.map((v, i) => (i === p ? r.choice : v)), marks: x.marks.map((v, i) => (i === p ? r.correct : v)) })
     } catch (e) {
       // ส่งไม่ถึง → คืนคำตอบเดิม ไม่ให้เข้าใจผิดว่าบันทึกแล้ว
       if (exam) setA((x) => x && { ...x, answers: x.answers.map((v, i) => (i === p && v === choice ? before : v)) })
+      // ข้อความที่พิมพ์ยังอยู่บนจอ → ส่งซ้ำรอบหน้า
+      if (exam && typeof choice !== 'number' && !unsaved.current.has(p)) unsaved.current.set(p, choice)
       fail(e)
     } finally {
       if (!exam) setBusy(false)
     }
   }
+  useEffect(() => {
+    answerRef.current = answer
+  })
+  /** ตอบแล้วไหม (นับที่พิมพ์ค้างอยู่ด้วย) */
+  const hasAnswer = (i: number) => (a?.mode === 'exam' && drafts[i] !== undefined ? drafts[i].trim() !== '' : a?.answers[i] !== null)
   function submit() {
-    const blank = a!.answers.filter((x) => x === null).length
+    const blank = a!.answers.filter((_, i) => !hasAnswer(i)).length
     if (blank && !window.confirm(`ยังไม่ได้ตอบ ${blank} ข้อ — ส่งเลยไหม?\n\nถ้าตอบไม่ครบจะยังไม่เห็นเฉลย และยังไม่ได้ EXP`)) return
     void finish()
   }
@@ -178,12 +223,12 @@ function Run({ id }: { id: string }) {
                   <p className="text-sm">
                     เฉลย{' '}
                     <b className="text-board">
-                      {PRACTICE_LETTERS[a.solutions![i]!]}. <MathText text={choiceText(q.choices[a.solutions![i]!], a.solutions![i]!)} />
+                      <AnswerText q={q} answer={a.solutions![i]!} />
                     </b>
                   </p>
                   {!a.marks[i] && a.answers[i] !== null && (
                     <p className="text-sm text-red-700">
-                      เราตอบ {PRACTICE_LETTERS[a.answers[i]!]}. <MathText text={choiceText(q.choices[a.answers[i]!], a.answers[i]!)} />
+                      เราตอบ <AnswerText q={q} answer={a.answers[i]!} />
                     </p>
                   )}
                 </>
@@ -204,8 +249,12 @@ function Run({ id }: { id: string }) {
   const exam = a.mode === 'exam'
   const picked = a.answers[pos]
   const mark = a.marks[pos]
+  const draft = drafts[pos] ?? (typeof picked === 'string' ? picked : '')
+  const send = () => {
+    if (!busy && picked === null && draft.trim()) void answer(closeParens(draft.trim()))
+  }
   const last = pos === a.questions.length - 1
-  const answered = a.answers.filter((x) => x !== null).length
+  const answered = a.answers.filter((_, i) => hasAnswer(i)).length
   return (
     <main className="min-h-screen max-w-md mx-auto p-5 flex flex-col gap-3" data-testid="practice-run">
       <div className="flex items-center justify-between gap-2">
@@ -223,7 +272,27 @@ function Run({ id }: { id: string }) {
       <Card className="p-4 text-lg">
         <Question q={q} />
       </Card>
-      <div className="flex flex-col gap-2">
+      {q.fill && (
+        <>
+          <FillAnswer
+            key={pos}
+            label={`คำตอบข้อ ${pos + 1}`}
+            value={!exam && typeof picked === 'string' ? picked : draft}
+            unit={q.fill.unit}
+            plain={q.fill.plain}
+            disabled={busy || timeUp || (!exam && picked !== null)}
+            mark={exam || picked === null ? null : mark}
+            onChange={type}
+            onEnter={exam ? undefined : send}
+          />
+          {!exam && picked === null && (
+            <Button onClick={send} disabled={busy || !draft.trim()}>
+              ส่งคำตอบ
+            </Button>
+          )}
+        </>
+      )}
+      <div className="flex flex-col gap-2 empty:hidden">
         {q.choices.map((c, i) => {
           const mine = picked === i
           const tone = !mine ? 'border-line bg-white' : mark === false ? 'border-red-400 bg-red-50' : 'border-board bg-board-soft'
@@ -244,20 +313,20 @@ function Run({ id }: { id: string }) {
           {mark ? 'ถูกต้อง 🎉' : 'ยังไม่ถูก ไม่เป็นไร เดี๋ยวได้ลองข้อนี้อีก'}
         </p>
       )}
-      {!exam && picked !== null && (last ? <Button onClick={() => void finish()} disabled={busy}>ดูผล</Button> : <Button onClick={() => setPos(pos + 1)}>ข้อถัดไป</Button>)}
+      {!exam && picked !== null && (last ? <Button onClick={() => void finish()} disabled={busy}>ดูผล</Button> : <Button onClick={() => go(pos + 1)}>ข้อถัดไป</Button>)}
       {exam && (
         <>
           <div className="flex gap-2">
-            <Button variant="ghost" className="flex-1 disabled:opacity-50" disabled={pos === 0} onClick={() => setPos(pos - 1)}>
+            <Button variant="ghost" className="flex-1 disabled:opacity-50" disabled={pos === 0} onClick={() => go(pos - 1)}>
               ก่อนหน้า
             </Button>
-            <Button variant={last ? 'ghost' : 'primary'} className="flex-1 disabled:opacity-50" disabled={last} onClick={() => setPos(pos + 1)}>
+            <Button variant={last ? 'ghost' : 'primary'} className="flex-1 disabled:opacity-50" disabled={last} onClick={() => go(pos + 1)}>
               ข้อถัดไป
             </Button>
           </div>
           <div className="grid grid-cols-8 gap-1.5" role="group" aria-label="ไปที่ข้อ">
-            {a.answers.map((x, i) => (
-              <button key={i} type="button" onClick={() => setPos(i)} aria-label={`ไปข้อ ${i + 1}${x === null ? ' ยังไม่ตอบ' : ' ตอบแล้ว'}`} aria-current={i === pos} className={`rounded-lg border-2 py-1.5 text-sm font-bold ${i === pos ? 'border-ink' : 'border-transparent'} ${x === null ? 'bg-stone-100 text-stone-500' : 'bg-board-soft text-board'}`}>
+            {a.answers.map((_, i) => (
+              <button key={i} type="button" onClick={() => go(i)} aria-label={`ไปข้อ ${i + 1}${hasAnswer(i) ? ' ตอบแล้ว' : ' ยังไม่ตอบ'}`} aria-current={i === pos} className={`rounded-lg border-2 py-1.5 text-sm font-bold ${i === pos ? 'border-ink' : 'border-transparent'} ${hasAnswer(i) ? 'bg-board-soft text-board' : 'bg-stone-100 text-stone-500'}`}>
                 {i + 1}
               </button>
             ))}
@@ -268,6 +337,16 @@ function Run({ id }: { id: string }) {
         </>
       )}
     </main>
+  )
+}
+
+/** คำตอบ 1 ข้อเป็นข้อความ (ตัวเลือก หรือที่เติม) */
+function AnswerText({ q, answer }: { q: Shown; answer: PracticeAnswer }) {
+  if (typeof answer === 'string') return <FillText text={answer} unit={q.fill?.unit} />
+  return (
+    <>
+      {PRACTICE_LETTERS[answer]}. <MathText text={choiceText(q.choices[answer], answer)} />
+    </>
   )
 }
 

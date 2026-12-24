@@ -6,13 +6,15 @@ import { hasMath } from '../../shared/math'
 import MathText from './MathText'
 import { VIDEO_WATCH_RATIO } from '../../shared/points'
 import Icon from './Icon'
+import FillEditor from './FillEditor'
+import type { FillKey } from '../../shared/mathAnswer'
 import PasteQuestions from './PasteQuestions'
 
 const input = 'w-full border-2 border-line rounded-xl px-3 py-1.5 bg-white text-sm'
 const LETTERS_TH = ['ก', 'ข', 'ค', 'ง']
-type Q = VideoQuestion & { image?: string; seconds?: number }
+type Q = VideoQuestion & { image?: string; seconds?: number; fill?: FillKey }
 /** ข้อที่ยังไม่ได้กรอกอะไรเลย */
-const isEmpty = (q: Q) => !q.q.trim() && !q.image && q.choices.every((c) => !c.trim())
+const isEmpty = (q: Q) => !q.q.trim() && !q.image && !q.fill?.answer.trim() && q.choices.every((c) => !c.trim())
 const TIMES = [0, 10, 20, 30, 45, 60, 90, 120]
 
 /** คำถามท้ายคลิป (ไม่บังคับ) — ติ๊กวงกลมหน้าตัวเลือกที่ถูก */
@@ -25,6 +27,7 @@ export default function VideoQuestionsEditor({
   allowImage = false,
   allowTimer = false,
   allowFree = false,
+  allowFill = false,
   noAnswer = false,
   hint = `ถ้ามีคำถาม นักเรียนต้องดูถึง ${Math.round(VIDEO_WATCH_RATIO * 100)}% และตอบถูกทุกข้อจึงได้ EXP (ตอบผิดลองใหม่ได้ ระบบไม่บอกว่าข้อไหนผิด)`,
 }: {
@@ -36,6 +39,8 @@ export default function VideoQuestionsEditor({
   allowTimer?: boolean
   /** ข้อให้คะแนนฟรีได้ (เฉลย -1 · ชุดข้อสอบย้อนหลัง) */
   allowFree?: boolean
+  /** เลือกเป็นข้อเติมคำตอบได้ (สนามลองทำ) */
+  allowFill?: boolean
   /** ไม่ต้องใส่เฉลย (ตรวจด้วย ZipGrade) — ซ่อนวงกลมเฉลย */
   noAnswer?: boolean
   max?: number
@@ -59,6 +64,12 @@ export default function VideoQuestionsEditor({
     }
   }
   const set = (i: number, q: Partial<Q>) => onChange(value.map((x, j) => (j === i ? { ...x, ...q } : x)))
+  function setKind(i: number, fill: boolean) {
+    const q = value[i]
+    if (!!q.fill === fill) return
+    if ((fill ? q.choices.some((c) => c.trim()) : q.fill!.answer.trim()) && !window.confirm(`เปลี่ยนแบบของข้อ ${i + 1}?\n\n${fill ? 'ตัวเลือก' : 'คำตอบ'}ที่กรอกไว้จะถูกล้าง`)) return
+    set(i, fill ? { choices: [], answer: -1, fill: { answer: '' } } : { choices: ['', '', '', ''], answer: 0, fill: undefined })
+  }
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="text-sm font-semibold">{legend}</legend>
@@ -67,6 +78,7 @@ export default function VideoQuestionsEditor({
         <PasteQuestions
           room={max - value.filter((q) => !isEmpty(q)).length}
           needAnswer={!noAnswer}
+          allowFill={allowFill}
           startOpen={max > 3 && value.every(isEmpty)}
           letters={letters ?? LETTERS_TH}
           // ข้อว่างที่ยังไม่ได้กรอก (เช่นข้อเริ่มต้น) ถูกแทนที่ · ข้อที่มีอยู่แล้วเก็บไว้ ต่อท้ายข้อใหม่
@@ -82,6 +94,16 @@ export default function VideoQuestionsEditor({
               ✕
             </button>
           </div>
+          {allowFill && (
+            <div className="pl-5 flex gap-1.5" role="radiogroup" aria-label={`แบบของข้อ ${i + 1}`}>
+              {[false, true].map((f) => (
+                <button key={String(f)} type="button" role="radio" aria-checked={!!q.fill === f} onClick={() => setKind(i, f)} className={`rounded-lg border-2 px-3 py-1 text-xs font-bold ${!!q.fill === f ? 'border-board bg-board-soft text-board' : 'border-line bg-white'}`}>
+                  {f ? 'เติมคำตอบ' : 'ปรนัย'}
+                </button>
+              ))}
+              {q.fill && <span className="self-center text-xs text-stone-500">ใช้ในสนามลองทำ · เกมการ์ดข้ามข้อนี้</span>}
+            </div>
+          )}
           {allowTimer && (
             <label className="pl-5 flex items-center gap-2 text-xs font-semibold">
               <Icon n="stopwatch" /> เวลาตอบ
@@ -106,7 +128,7 @@ export default function VideoQuestionsEditor({
                   เอารูปออก
                 </button>
               )}
-              {q.image && <span className="text-xs text-stone-500">ตัวเลือกอยู่ในรูปแล้ว เว้นช่องตัวเลือกว่างได้</span>}
+              {q.image && !q.fill && <span className="text-xs text-stone-500">ตัวเลือกอยู่ในรูปแล้ว เว้นช่องตัวเลือกว่างได้</span>}
             </div>
           )}
           {allowFree && !noAnswer && (
@@ -115,6 +137,7 @@ export default function VideoQuestionsEditor({
               🎁 ข้อนี้ให้คะแนนฟรี (ไม่มีข้อถูก/ผิด ทุกคนได้)
             </label>
           )}
+          {q.fill && <FillEditor no={i + 1} value={q.fill} onChange={(fill) => set(i, { fill })} />}
           {q.choices.map((c, k) => (
             <label key={k} className="flex gap-2 items-center pl-5">
               {!noAnswer && <input type="radio" name={`${uid}-answer-${i}`} checked={q.answer === k} onChange={() => set(i, { answer: k })} aria-label={`ข้อ ${i + 1} คำตอบที่ถูกคือ ${(letters ?? LETTERS_TH)[k]}`} />}
@@ -150,7 +173,7 @@ export default function VideoQuestionsEditor({
               ))}
             </div>
           )}
-          {q.choices.length < 4 && (
+          {!q.fill && q.choices.length < 4 && (
             <button type="button" className="self-start pl-5 text-xs underline" onClick={() => set(i, { choices: [...q.choices, ''] })}>
               + เพิ่มตัวเลือก
             </button>

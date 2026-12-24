@@ -428,7 +428,7 @@ export const calendarEvents = sqliteTable(
 export const cardQuizzes = sqliteTable('card_quizzes', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
-  questions: text('questions', { mode: 'json' }).$type<{ q: string; choices: string[]; answer: number }[]>().notNull(),
+  questions: text('questions', { mode: 'json' }).$type<{ q: string; image?: string; choices: string[]; answer: number; seconds?: number; fill?: { answer: string; unit?: string; tol?: number; plain?: boolean } }[]>().notNull(),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 })
@@ -1067,7 +1067,7 @@ export const practiceAttempts = sqliteTable(
     mode: text('mode', { enum: ['step', 'exam', 'redo'] }).notNull(),
     layout: text('layout', { mode: 'json' }).$type<{ i: number; k: string; c: number[] }[]>().notNull(),
     /** คำตอบต่อข้อ (ตำแหน่งที่นักเรียนเห็น) · null = ยังไม่ตอบ */
-    answers: text('answers', { mode: 'json' }).$type<(number | null)[]>().notNull(),
+    answers: text('answers', { mode: 'json' }).$type<(number | string | null)[]>().notNull(),
     /** ถูก/ผิดต่อข้อ (บันทึกตอนส่ง) · null = ไม่ได้ตอบ */
     marks: text('marks', { mode: 'json' }).$type<(boolean | null)[]>(),
     correct: integer('correct').notNull().default(0),

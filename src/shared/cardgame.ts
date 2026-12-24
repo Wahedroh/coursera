@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FILL_TEXT_MAX, isPlain, parseAnswer, type FillKey } from './mathAnswer'
 import { CHOICE_TEXT_MAX, Q_TEXT_MAX } from './videos'
 
 /** เกมตอบคำถามด้วยการ์ด QR: QR เก็บ "CC:<ZipGrade ID>" · ตัวอักษร A บน · B ขวา · C ล่าง · D ซ้าย
@@ -33,10 +34,28 @@ export const cardQuestionSchema = z
     answer: z.number().int().min(0).max(3),
     /** เวลาตอบ (วินาที) · ไม่ใส่/0 = ไม่จำกัด */
     seconds: z.number().int().min(0).max(600).optional(),
+    fill: z.undefined().optional(),
   })
   .refine((x) => x.answer < x.choices.length)
   .refine((x) => x.q.length > 0 || !!x.image, { message: 'ต้องมีโจทย์เป็นข้อความหรือรูป' })
   .refine((x) => !!x.image || x.choices.every((c) => c.length > 0), { message: 'กรอกตัวเลือกให้ครบ (หรือใส่รูปโจทย์ที่มีตัวเลือกในรูป)' })
+/** ข้อเติมคำตอบ (อัตนัย): ใช้ในสนามลองทำเท่านั้น — เกมการ์ดข้ามข้อนี้ · ไม่มีตัวเลือก (choices ว่าง, answer = -1) */
+export const fillQuestionSchema = z
+  .object({
+    q: z.string().trim().max(Q_TEXT_MAX),
+    image: z.string().regex(/^quiz\/[A-Za-z0-9]+\.(jpg|png|webp)$/).optional(),
+    choices: z.array(z.string()).length(0),
+    answer: z.literal(-1),
+    seconds: z.number().int().min(0).max(600).optional(),
+    fill: z.object({
+      answer: z.string().trim().min(1).max(FILL_TEXT_MAX * 2).refine((a) => parseAnswer(a) !== null),
+      unit: z.string().trim().max(40).optional(),
+      tol: z.number().min(0).max(1e12).optional(),
+      plain: z.boolean().optional(),
+    }),
+  })
+  .refine((x) => x.q.length > 0 || !!x.image)
+  .refine((x) => !x.fill.plain || isPlain(parseAnswer(x.fill.answer)!))
 export const TIME_OPTIONS = [0, 10, 20, 30, 45, 60, 90, 120] as const
 /** เผื่อเวลาส่งคำตอบจากมือถือหลังหมดเวลา */
 export const TIME_GRACE_MS = 2000
@@ -45,10 +64,10 @@ export const START_COUNTDOWN_MS = 10_000
 
 export const cardQuizInputSchema = z.object({
   title: z.string().trim().min(1).max(120),
-  questions: z.array(cardQuestionSchema).min(1).max(MAX_CARD_QUESTIONS),
+  questions: z.array(z.union([cardQuestionSchema, fillQuestionSchema])).min(1).max(MAX_CARD_QUESTIONS),
 })
 export type CardQuizInput = z.infer<typeof cardQuizInputSchema>
-export type CardQuestion = z.infer<typeof cardQuestionSchema>
+export type CardQuestion = { q: string; image?: string; choices: string[]; answer: number; seconds?: number; fill?: FillKey }
 
 export const startGameSchema = z.object({ quizId: z.string(), classId: z.string() })
 export const scanBatchSchema = z.object({
@@ -57,7 +76,7 @@ export const scanBatchSchema = z.object({
 })
 export const endGameSchema = z.object({ saveScore: z.boolean().default(false), attendance: z.boolean().default(false) })
 
-export type CardQuizSummary = { id: string; title: string; count: number; updatedAt: number }
+export type CardQuizSummary = { id: string; title: string; count: number; /** ข้อเติมคำตอบ (เล่นเกมการ์ดไม่ได้) */ fill: number; updatedAt: number }
 export type CardGameState = {
   id: string
   quizTitle: string
