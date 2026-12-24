@@ -344,7 +344,11 @@ export function items(read: GroupRead[]): ItemRead[] {
     it.value = chars.join('')
     if (rs.some((r) => r.status === 'review')) it.status = 'review'
     else if (rs.every((r) => r.status === 'blank')) it.status = 'blank'
-    else if (it.kind === 'id') it.status = rs.every((r) => r.status === 'ok') ? 'ok' : 'review'
+    else if (it.kind === 'id') {
+      // รหัสสั้นกว่า 5 หลักเว้นหัวหรือท้ายได้ แต่เว้นช่องกลางไม่ได้
+      const used = rs.map((r) => r.status === 'ok')
+      it.status = used.lastIndexOf(true) - used.indexOf(true) + 1 === it.value.length ? 'ok' : 'review'
+    }
     else if (it.kind === 'num') {
       // เว้นช่องกลางตัวเลข หรือรูปแบบตัวเลขไม่ครบ → ให้ครูดู
       const last = chars.reduce((n, ch, k) => (ch ? k : n), -1)

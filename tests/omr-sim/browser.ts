@@ -26,8 +26,8 @@ export function qrMatrix(text: string) {
 }
 
 type Pen = { grey: number; cover: number; mess: number }
-async function paper(sheet: number, pen: Pen, bw: boolean) {
-  const svg = sheetSvg({ title: 'กระดาษคำตอบ', subtitle: 'ทดลอง', qr: qrMatrix(trialQr(sheet)), qrCaption: `แผ่น ${sheet}` }).replace('style="display:block;width:100%;height:100%;', `width="${SHEET_W * S}" height="${SHEET_H * S}" style="`)
+async function paper(sheet: number, pen: Pen, bw: boolean, demo = false) {
+  const svg = sheetSvg({ title: 'กระดาษคำตอบ', subtitle: demo ? `แผ่นทดลองที่ ${sheet} · ฝนตัวอย่างแล้ว พร้อมสแกน` : 'ทดลอง', qr: qrMatrix(trialQr(sheet)), qrCaption: `แผ่นทดลอง ${sheet}` }).replace('style="display:block;width:100%;height:100%;', `width="${SHEET_W * S}" height="${SHEET_H * S}" style="`)
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
   await img.decode()
@@ -86,6 +86,20 @@ async function paper(sheet: number, pen: Pen, bw: boolean) {
   })
   t.num.forEach((s, i) => [...s].forEach((ch, c2) => put('num', 41 + i, c2, ch)))
   t.work.forEach((s, i) => put('work', 46 + i, 0, s))
+  // เขียนเลขในช่องเหนือวง
+  const write = (x: number, y: number, s: string) => {
+    g.save()
+    g.translate(x + gauss() * 0.6, y + gauss() * 0.6)
+    g.rotate(gauss() * 0.05)
+    g.font = 'italic 600 15px "Noto Sans Thai", sans-serif'
+    g.textAlign = 'center'
+    g.fillStyle = `rgb(${pen.grey},${pen.grey},${pen.grey + 6})`
+    g.fillText(s, 0, 0)
+    g.restore()
+  }
+  ;[...t.id].forEach((ch, c2) => write(78 + c2 * 20, 197, ch))
+  t.num.forEach((s, i) => [...s].forEach((ch, c2) => write(80 + i * 136 + c2 * 24, 503, ch.replace('-', '−'))))
+  if (demo) return g.getImageData(0, 0, c.width, c.height)
   // ลายมือในช่องวิธีทำ + ชื่อ
   g.strokeStyle = 'rgba(40,50,90,.85)'
   g.lineWidth = 1.4
@@ -205,6 +219,17 @@ export const PENS: Record<string, Pen> = {
   pen: { grey: 25, cover: 0.9, mess: 0.8 },
   small: { grey: 70, cover: 0.68, mess: 1.1 },
 }
+/** กระดาษที่ฝนแล้ว (ไว้พิมพ์ลองสแกน) เป็นรูป */
+export async function filled(sheet: number, pen: Pen, s: number) {
+  seed = s
+  const img = await paper(sheet, pen, false, true)
+  const c = document.createElement('canvas')
+  c.width = img.width
+  c.height = img.height
+  c.getContext('2d')!.putImageData(img, 0, 0)
+  return c.toDataURL('image/jpeg', 0.9)
+}
+
 const base: Shot = { w: 1080, h: 1920, fill: 0.93, rot: 0, tilt: 6, curl: 1.5, blur: 0.8, noise: 4, light: 0.85, shadow: 0.15, half: 0 }
 export const SHOTS: Record<string, () => Shot> = {
   normal: () => ({ ...base, rot: between(-5, 5) }),

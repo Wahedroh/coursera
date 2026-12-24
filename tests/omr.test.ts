@@ -54,13 +54,13 @@ const num = (q: number, s: string): Mark[] => [...s].flatMap((label, col) => (la
 
 describe('ตัวอ่านกระดาษคำตอบ', () => {
   it('อ่านปรนัย ตัวเลข คะแนนครู และรหัส ทั้งวางตรง เอียง และกลับหัว', () => {
-    const marks = [...mc(40), ...num(41, '-12.5'), ...num(42, '3/4'), ...num(43, '1000'), { kind: 'work', q: 46, label: '3' }, ...[...'0137'].map((label, col) => ({ kind: 'id', q: 0, col, label }))]
+    const marks = [...mc(40), ...num(41, '-12.5'), ...num(42, '3/4'), ...num(43, '1000'), { kind: 'work', q: 46, label: '3' }, ...[...'10375'].map((label, col) => ({ kind: 'id', q: 0, col, label }))]
     for (const deg of [0, 7, 180, 90]) {
       const at = read(marks, deg)
       expect(Array.from({ length: 40 }, (_, i) => at('mc', i + 1).value).join('')).toBe('ABCDE'.repeat(8))
       expect([at('num', 41).value, at('num', 42).value, at('num', 43).value]).toEqual(['-12.5', '3/4', '1000'])
       expect([at('num', 41).status, at('num', 44).status]).toEqual(['ok', 'blank'])
-      expect([at('work', 46).value, at('work', 47).status, at('id', 0).value]).toEqual(['3', 'blank', '0137'])
+      expect([at('work', 46).value, at('work', 47).status, at('id', 0).value]).toEqual(['3', 'blank', '10375'])
     }
   })
 
@@ -70,6 +70,18 @@ describe('ตัวอ่านกระดาษคำตอบ', () => {
     expect(at('mc', 22)).toMatchObject({ status: 'review', value: 'B' })
     expect(at('mc', 23)).toMatchObject({ status: 'blank', value: '' })
     expect([at('num', 41).status, at('num', 42).status, at('num', 43).status]).toEqual(['review', 'review', 'review'])
+  })
+
+  it('รหัสนักเรียน 3–5 หลัก: เว้นท้ายหรือเว้นหัวได้ เว้นกลาง → ให้ครูดู', () => {
+    const id = (s: string) => {
+      const r = read([...mc(20), ...[...s].flatMap((label, col) => (label === '_' ? [] : [{ kind: 'id', q: 0, col, label }]))])('id', 0)
+      return [r.status, r.value]
+    }
+    expect(id('10375')).toEqual(['ok', '10375'])
+    expect(id('4821_')).toEqual(['ok', '4821'])
+    expect(id('__137')).toEqual(['ok', '137'])
+    expect(id('12_45')[0]).toBe('review')
+    expect(id('_____')[0]).toBe('blank')
   })
 
   it('กระดาษเปล่าไม่มีคำตอบใดเลย', () => {
@@ -96,6 +108,7 @@ describe('ชุดทดลอง', () => {
       const t = trialTask(n)
       expect(trialTask(n)).toEqual(t)
       expect(t.mc.filter((m) => m.do !== 'fill').map((m) => m.do).sort()).toEqual(['blank', 'double', 'erase', 'light'])
+      expect(t.id).toHaveLength(n % 2 ? 5 : 4)
       for (const s of t.num) {
         expect(s.length).toBeLessThanOrEqual(5)
         ;[...s].forEach((ch, c) => expect(GROUPS.find((g) => g.kind === 'num' && g.q === 41 && g.col === c)!.labels).toContain(ch))

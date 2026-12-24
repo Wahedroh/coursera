@@ -1,4 +1,4 @@
-import { CHOICES, ID_DIGITS, MC_COUNT, NUM_COUNT, WORK_COUNT, WORK_MAX } from './layout'
+import { CHOICES, MC_COUNT, NUM_COUNT, WORK_COUNT, WORK_MAX } from './layout'
 import type { ItemRead } from './read'
 
 /** กระดาษทดลอง 10 แผ่น: ใบโจทย์บอกว่าให้ฝนอะไร ระบบจึงเทียบได้เองว่าอ่านถูกไหม */
@@ -47,7 +47,8 @@ export function trialTask(sheet: number): TrialTask {
   const kinds = [() => `${d(1, 99)}.${d(1, 9)}`, () => `-${d(1, 999)}`, () => `${d(1, 9)}/${d(2, 9)}`, () => `0.${d(1, 9)}${d(1, 9)}`, () => `${d(100, 9999)}`]
   return {
     sheet,
-    id: Array.from({ length: ID_DIGITS }, () => int(10)).join(''),
+    // แผ่นคี่รหัส 5 หลัก · แผ่นคู่ 4 หลัก (นักเรียนมีทั้งสองแบบ)
+    id: Array.from({ length: 4 }, () => int(10)).join('') + (sheet % 2 ? String((sheet * 7) % 10) : ''),
     mc,
     num: Array.from({ length: NUM_COUNT }, (_, i) => kinds[(i + sheet) % kinds.length]()),
     work: Array.from({ length: WORK_COUNT }, () => String(int(WORK_MAX + 1))),

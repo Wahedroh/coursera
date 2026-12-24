@@ -38,7 +38,7 @@ export function sheetSvg({ title, subtitle, qr, qrCaption, units = [] }: SheetOp
   section(446, 'ตอนที่ 2 อัตนัย · เขียนคำตอบในช่อง (ชิดซ้าย) แล้วฝนให้ตรงกัน')
   section(792, 'ตอนที่ 3 แสดงวิธีทำ · ครูตรวจแล้วฝนคะแนน')
 
-  text(108, 176, 'รหัสนักเรียน', 11, 'middle', 700)
+  text(118, 176, 'รหัส (ชิดซ้าย)', 11, 'middle', 700)
   for (let c = 0; c < ID_DIGITS; c++) rect(69 + c * 20, 181, 18, 20)
   for (let i = 0; i < MC_COUNT; i++) text(196 + Math.floor(i / 10) * 140, 190 + (i % 10) * 24, String(i + 1), 12, 'end', 700)
   for (let i = 0; i < NUM_COUNT; i++) {

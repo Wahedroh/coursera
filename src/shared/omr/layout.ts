@@ -11,7 +11,8 @@ export const NUM_COUNT = 5
 export const NUM_COLS = 5
 export const WORK_COUNT = 2
 export const WORK_MAX = 5
-export const ID_DIGITS = 4
+/** รหัสนักเรียนยาวสุด 5 หลัก (คนที่สั้นกว่าเว้นช่องที่เหลือ) */
+export const ID_DIGITS = 5
 
 export type Point = { x: number; y: number }
 export type GroupKind = 'id' | 'mc' | 'num' | 'work'
