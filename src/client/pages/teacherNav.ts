@@ -31,6 +31,7 @@ export const GROUPS: { title: string; items: Item[] }[] = [
       { to: '/teacher/assignments/new', label: 'สร้างงาน', icon: 'task' },
       { to: '/teacher/scheduled', label: 'รอเผยแพร่', icon: 'alarm' },
       { to: '/teacher/practice', label: 'สนามลองทำ', icon: 'target' },
+      { to: '/teacher/scan-lab', label: 'ทดลองสแกนกระดาษ', icon: 'camera' },
       { to: '/teacher/library', label: 'คลังของครู', icon: 'books' },
     ],
   },

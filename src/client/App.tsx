@@ -58,6 +58,9 @@ import TeacherGroups from './pages/TeacherGroups'
 import TeacherTimer from './pages/TeacherTimer'
 import TeacherPoll from './pages/TeacherPoll'
 import TeacherPractice from './pages/TeacherPractice'
+import TeacherScanLab from './pages/TeacherScanLab'
+import TeacherScanLabPrint from './pages/TeacherScanLabPrint'
+import TeacherScanLabScan from './pages/TeacherScanLabScan'
 import StudentPractice from './pages/StudentPractice'
 import StudentPracticeRun from './pages/StudentPracticeRun'
 import TeacherRoute from './pages/TeacherRoute'
@@ -135,6 +138,9 @@ export default function App() {
         <Route path="/teacher/calendar" element={<TeacherCalendar />} />
         <Route path="/teacher/calendar/board" element={<TeacherCalendarBoard />} />
         <Route path="/teacher/practice" element={<TeacherPractice />} />
+        <Route path="/teacher/scan-lab" element={<TeacherScanLab />} />
+        <Route path="/teacher/scan-lab/print" element={<TeacherScanLabPrint />} />
+        <Route path="/teacher/scan-lab/scan" element={<TeacherScanLabScan />} />
         <Route path="/teacher/card-game" element={<TeacherCardGame />} />
         <Route path="/teacher/card-games/:id" element={<TeacherCardGameScreen />} />
         <Route path="/teacher/card-games/:id/scan" element={<TeacherCardScan />} />
