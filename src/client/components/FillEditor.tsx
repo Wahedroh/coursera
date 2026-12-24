@@ -4,8 +4,10 @@ import { FillText } from './FillAnswer'
 
 const input = 'w-full border-2 border-line rounded-xl px-3 py-1.5 bg-white text-sm'
 
+export const FILL_NOTE = 'ค่าเท่ากันถือว่าถูก (½ = 0.5) · ทศนิยมที่ปัดถูกตั้งแต่ 2 ตำแหน่งก็ถูก · หน่วยแสดงให้ นักเรียนไม่ต้องพิมพ์'
+
 /** ครูใส่เฉลยของข้อเติมคำตอบ */
-export default function FillEditor({ no, value, onChange }: { no: number; value: FillKey; onChange: (v: FillKey) => void }) {
+export default function FillEditor({ no, value, compact, onChange }: { no: number; value: FillKey; /** ไม่แสดงคำอธิบายท้ายช่อง (หน้าที่มีหลายข้อแสดงครั้งเดียว) */ compact?: boolean; onChange: (v: FillKey) => void }) {
   // เก็บที่พิมพ์ไว้เอง (เช่น "0." ระหว่างพิมพ์ 0.1)
   const [tol, setTol] = useState(value.tol === undefined ? '' : String(value.tol))
   const got = value.answer.trim() ? parseAnswer(value.answer) : null
@@ -70,7 +72,7 @@ export default function FillEditor({ no, value, onChange }: { no: number; value:
           ต้องคิดเป็นตัวเลขแล้ว (ไม่รับการพิมพ์โจทย์กลับมา เช่น 2^5)
         </label>
       )}
-      <p className="text-xs text-stone-500">ค่าเท่ากันถือว่าถูก (½ = 0.5) · ทศนิยมที่ปัดถูกตั้งแต่ 2 ตำแหน่งก็ถูก · หน่วยแสดงให้ นักเรียนไม่ต้องพิมพ์</p>
+      {!compact && <p className="text-xs text-stone-500">{FILL_NOTE}</p>}
     </div>
   )
 }

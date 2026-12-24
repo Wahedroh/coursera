@@ -339,7 +339,7 @@ export async function classResults(db: Db, quizId: string, classId: string): Pro
 }
 
 // ---------- ข้อสอบเป็นไฟล์ ----------
-const paperRow = (p: PaperInput) => ({ title: p.title, questions: paperQuestions(p.answers, p.choiceCount), paper: { pageKeys: p.pageKeys, letters: p.letters, choiceCount: p.choiceCount, ...(p.minutes ? { minutes: p.minutes } : {}) } })
+const paperRow = (p: PaperInput) => ({ title: p.title, questions: paperQuestions(p.answers, p.choiceCount, p.fills), paper: { pageKeys: p.pageKeys, letters: p.letters, choiceCount: p.choiceCount, ...(p.minutes ? { minutes: p.minutes } : {}) } })
 
 export async function createPaper(db: Db, input: PaperInput, t: number): Promise<string> {
   const id = newId()
@@ -350,7 +350,7 @@ export async function createPaper(db: Db, input: PaperInput, t: number): Promise
 export async function getPaper(db: Db, id: string): Promise<PaperInput & { id: string }> {
   const q = await getQuiz(db, id)
   if (!q.paper) throw setNotFound()
-  return { id, title: q.title, ...q.paper, answers: q.questions.map((x) => x.answer) }
+  return { id, title: q.title, ...q.paper, answers: q.questions.flatMap((x) => (x.fill ? [] : [x.answer])), fills: q.questions.flatMap((x) => (x.fill ? [x.fill] : [])) }
 }
 
 /** แก้ข้อสอบไฟล์ (เช่น เฉลยพิมพ์ผิด) → ตรวจรอบที่ส่งแล้วให้ใหม่ · รอบที่ทำค้างอยู่ทำต่อได้ */
@@ -362,15 +362,21 @@ export async function updatePaper(db: Db, id: string, input: PaperInput, t: numb
   await db.update(cardQuizzes).set({ ...row, updatedAt: t }).where(eq(cardQuizzes.id, id))
   let regraded = 0
   const updates = rows.map((a) => {
-    const answers = layout.map((_, i) => a.answers[i] ?? null)
+    // ปรนัยยึดเลขข้อ อัตนัยยึดลำดับในตอนอัตนัย — เพิ่ม/ลดข้อปรนัยแล้วคำตอบอัตนัยไม่เลื่อน
+    const old = (fill: boolean) => a.answers.filter((_, i) => (a.layout[i].c.length === 0) === fill)
+    const [picks, texts] = [old(false), old(true)]
+    const answers = layout.map((l, i) => {
+      const ans = (l.c.length ? picks[i] : texts[i - input.answers.length]) ?? null
+      return typeof ans === 'number' && ans >= l.c.length ? null : ans
+    })
     const marks = answers.map((ans, i) => (ans === null ? null : isRight(layout[i], row.questions[i], ans)))
     const correct = marks.filter((m) => m === true).length
     const done = a.finishedAt !== null
     if (done && (correct !== a.correct || layout.length !== a.total)) regraded++
     return db
       .update(practiceAttempts)
-      // รอบที่กำลังทำ: จำนวนข้อเท่าเดิมไม่แตะคำตอบ (นักเรียนอาจกำลังกดตอบอยู่)
-      .set({ layout, total: layout.length, ...(done || a.answers.length !== layout.length ? { answers } : {}), ...(done ? { marks, correct } : {}) })
+      // รอบที่กำลังทำ: คำตอบไม่ต้องย้ายก็ไม่แตะ (นักเรียนอาจกำลังกดตอบอยู่)
+      .set({ layout, total: layout.length, ...(done || JSON.stringify(answers) !== JSON.stringify(a.answers) ? { answers } : {}), ...(done ? { marks, correct } : {}) })
       .where(eq(practiceAttempts.id, a.id))
   })
   for (let i = 0; i < updates.length; i += 40) {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { fillKeySchema } from './cardgame'
 import { FILL_TEXT_MAX, type FillKey } from './mathAnswer'
 
 /** สนามลองทำ: ข้อสอบจำลองให้นักเรียนลองทำเองก่อนเรียน — ใช้ชุดคำถามเกมการ์ด · ไม่เก็บคะแนน ไม่กระทบเกรด */
@@ -39,13 +40,19 @@ export const paperInputSchema = z
     letters: z.enum(['th', 'en']),
     choiceCount: z.number().int().min(2).max(5),
     minutes: z.number().int().min(1).max(300).optional(),
-    /** เฉลยต่อข้อ — ต้องครบทุกข้อ */
-    answers: z.array(z.number().int().min(0).max(4)).min(1).max(MAX_PAPER_QUESTIONS),
+    /** เฉลยข้อปรนัย (ข้อ 1 เป็นต้นไป) — ต้องครบทุกข้อ */
+    answers: z.array(z.number().int().min(0).max(4)),
+    /** เฉลยข้ออัตนัย (คำตอบสุดท้าย) — เลขข้อต่อจากปรนัย */
+    fills: z.array(fillKeySchema).default([]),
   })
+  .refine((x) => x.answers.length + x.fills.length >= 1 && x.answers.length + x.fills.length <= MAX_PAPER_QUESTIONS)
   .refine((x) => x.answers.every((a) => a < x.choiceCount))
 export type PaperInput = z.infer<typeof paperInputSchema>
-/** ข้อสอบไฟล์เก็บเป็นชุดคำถามปรนัยที่ไม่มีข้อความตัวเลือก (อยู่ในรูปหน้าข้อสอบ) */
-export const paperQuestions = (answers: number[], choiceCount: number): PracticeQuestion[] => answers.map((answer, i) => ({ q: `ข้อ ${i + 1}`, choices: Array.from({ length: choiceCount }, () => ''), answer }))
+/** ข้อสอบไฟล์เก็บเป็นชุดคำถามที่ไม่มีข้อความ (โจทย์และตัวเลือกอยู่ในรูปหน้าข้อสอบ): ปรนัยก่อน แล้วต่อด้วยอัตนัย */
+export const paperQuestions = (answers: number[], choiceCount: number, fills: FillKey[] = []): PracticeQuestion[] => [
+  ...answers.map((answer, i) => ({ q: `ข้อ ${i + 1}`, choices: Array.from({ length: choiceCount }, () => ''), answer })),
+  ...fills.map((fill, i) => ({ q: `ข้อ ${answers.length + i + 1}`, choices: [], answer: -1, fill })),
+]
 /** อ่านเฉลยที่วางทั้งชุด: "1.ก 2.ข" · "กขคง" · "A B C" · null = มีอย่างอื่นปน */
 export function parseKeyText(text: string): number[] | null {
   const s = text.replace(/เฉลย|ข้อ(?:ที่)?|ตอบ/g, ' ').replace(/[\d\s.,:;()\-=/|]/g, '').toUpperCase()
