@@ -104,8 +104,7 @@ function Run({ id }: { id: string }) {
   }, [timeUp, finish])
 
   /** พิมพ์ในข้อเติมคำตอบ */
-  function type(text: string) {
-    const p = pos
+  function type(text: string, p = pos) {
     setDrafts((d) => ({ ...d, [p]: text }))
     setError(null)
     if (a?.mode !== 'exam') return
@@ -274,7 +273,10 @@ function Run({ id }: { id: string }) {
         time={left === null ? null : { text: mmss(left), low: left < 60_000 }}
         disabled={busy || timeUp}
         error={error && <ErrorBox message={error} />}
+        text={(i) => drafts[i] ?? String(a.answers[i] ?? '')}
         onAnswer={(choice, i) => void answer(choice, i)}
+        onType={type}
+        onFlush={flush}
         onSubmit={() => window.confirm('ส่งคำตอบเลยไหม? ส่งแล้วจะเห็นคะแนนและเฉลยทันที') && void finish()}
         exit={
           <Link to="/me/practice" className="text-sm text-stone-500" aria-label="ออก (กลับมาทำต่อได้)">
@@ -321,7 +323,7 @@ function Run({ id }: { id: string }) {
             plain={q.fill.plain}
             disabled={busy || timeUp || (!exam && picked !== null)}
             mark={exam || picked === null ? null : mark}
-            onChange={type}
+            onChange={(v) => type(v)}
             onEnter={exam ? undefined : send}
           />
           {!exam && picked === null && (

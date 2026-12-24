@@ -2,16 +2,18 @@ import { useState } from 'react'
 import { api } from '../api'
 import { MAX_PAPER_QUESTIONS, PAPER_LETTERS, parseKeyText, type PaperInput, type PaperLetters } from '../../shared/practice'
 import { Button, Card, ErrorBox } from '../ui'
+import FillEditor, { FILL_NOTE } from './FillEditor'
 import { AnswerKeyGrid, ExamPageFiles } from './ExamPages'
 
 const input = 'border-2 border-line rounded-xl px-3 py-1.5 bg-white'
 export type PaperDraft = Omit<PaperInput, 'minutes'> & { id: string | null; minutes?: number }
-export const blankPaper = (): PaperDraft => ({ id: null, title: '', pageKeys: [], letters: 'th', choiceCount: 4, answers: Array.from({ length: 20 }, () => -1) })
+export const blankPaper = (): PaperDraft => ({ id: null, title: '', pageKeys: [], letters: 'th', choiceCount: 4, answers: Array.from({ length: 20 }, () => -1), fills: [] })
 
 /** ครูอัปโหลดข้อสอบเป็นไฟล์ + ใส่เฉลย (สนามลองทำ) */
 export default function PracticePaperForm({ initial, onError, onSaved, onCancel }: { initial: PaperDraft; onError: (e: unknown) => string | null; onSaved: (id: string, regraded: number) => void; onCancel: () => void }) {
   const [d, setD] = useState(initial)
   const [count, setCount] = useState(String(initial.answers.length))
+  const [fillCount, setFillCount] = useState(String(initial.fills.length))
   const [minutes, setMinutes] = useState(initial.minutes ? String(initial.minutes) : '')
   const [keyText, setKeyText] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -24,11 +26,19 @@ export default function PracticePaperForm({ initial, onError, onSaved, onCancel 
   function resize(text: string) {
     setCount(text)
     const n = Number(text)
-    if (Number.isInteger(n) && n >= 1 && n <= MAX_PAPER_QUESTIONS) setD((x) => ({ ...x, answers: Array.from({ length: n }, (_, i) => x.answers[i] ?? -1) }))
+    if (Number.isInteger(n) && n >= 0 && n <= MAX_PAPER_QUESTIONS) setD((x) => ({ ...x, answers: Array.from({ length: n }, (_, i) => x.answers[i] ?? -1) }))
+  }
+  function resizeFills(text: string) {
+    setFillCount(text)
+    const n = Number(text)
+    if (Number.isInteger(n) && n >= 0 && n <= MAX_PAPER_QUESTIONS) setD((x) => ({ ...x, fills: Array.from({ length: n }, (_, i) => x.fills[i] ?? { answer: '' }) }))
   }
   async function save(e: React.FormEvent) {
     e.preventDefault()
     if (!d.pageKeys.length) return setError('เพิ่มไฟล์ข้อสอบก่อน')
+    const total = d.answers.length + d.fills.length
+    if (!total) return setError('ใส่จำนวนข้อปรนัยหรืออัตนัยอย่างน้อย 1 ข้อ')
+    if (total > MAX_PAPER_QUESTIONS) return setError(`รวมกันได้ไม่เกิน ${MAX_PAPER_QUESTIONS} ข้อ (ตอนนี้ ${total} ข้อ)`)
     if (missing) return setError(`ยังไม่ได้ใส่เฉลย ${missing} ข้อ: ข้อ ${d.answers.flatMap((a, i) => (a < 0 ? [i + 1] : [])).slice(0, 10).join(', ')}${missing > 10 ? ' …' : ''}`)
     setBusy('กำลังบันทึก…')
     setError(null)
@@ -62,8 +72,12 @@ export default function PracticePaperForm({ initial, onError, onSaved, onCancel 
         />
         <div className="flex flex-wrap items-end gap-3 text-sm font-semibold">
           <label>
-            จำนวนข้อ
-            <input type="number" required min={1} max={MAX_PAPER_QUESTIONS} className={`${input} block w-24`} value={count} onChange={(e) => resize(e.target.value)} />
+            ปรนัย (ข้อ)
+            <input type="number" required min={0} max={MAX_PAPER_QUESTIONS} className={`${input} block w-24`} value={count} onChange={(e) => resize(e.target.value)} />
+          </label>
+          <label>
+            อัตนัย (ข้อ)
+            <input type="number" required min={0} max={MAX_PAPER_QUESTIONS} className={`${input} block w-24`} value={fillCount} onChange={(e) => resizeFills(e.target.value)} />
           </label>
           <label>
             ตัวเลือกในข้อสอบ
@@ -87,10 +101,10 @@ export default function PracticePaperForm({ initial, onError, onSaved, onCancel 
             <input type="number" min={1} max={300} placeholder="ไม่จำกัด" className={`${input} block w-28`} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
           </label>
         </div>
-        <div className="flex flex-col gap-2">
+        {d.answers.length > 0 && <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <b className="text-sm">
-              เฉลย ใส่แล้ว {d.answers.length - missing}/{d.answers.length} ข้อ
+              เฉลยปรนัย ใส่แล้ว {d.answers.length - missing}/{d.answers.length} ข้อ
             </b>
             <input aria-label="วางเฉลยทั้งชุด" className={`${input} min-w-0 flex-1 text-sm`} placeholder={d.letters === 'th' ? 'วางเฉลยทั้งชุดได้ เช่น กขคงก หรือ 1.ก 2.ข' : 'วางเฉลยทั้งชุดได้ เช่น ABCDA หรือ 1.A 2.B'} value={keyText} onChange={(e) => setKeyText(e.target.value)} />
             <Button
@@ -110,7 +124,23 @@ export default function PracticePaperForm({ initial, onError, onSaved, onCancel 
           </div>
           {keyText.trim() && !fits && <p className="text-xs text-red-700">{parsed ? `มีตัวเลือกเกิน ${letters.at(-1)}` : 'อ่านไม่ออก ใส่ได้เฉพาะเลขข้อและตัวอักษรของตัวเลือก'}</p>}
           <AnswerKeyGrid answers={d.answers} letters={letters} onChange={(answers) => (setError(null), setD({ ...d, answers }))} />
-        </div>
+        </div>}
+        {d.fills.length > 0 && (
+          <fieldset className="flex flex-col gap-3" aria-label="เฉลยอัตนัย">
+            <div>
+              <b className="text-sm">เฉลยอัตนัย: ใส่คำตอบสุดท้ายของแต่ละข้อ</b>
+              <p className="text-xs text-stone-500">{FILL_NOTE}</p>
+            </div>
+            {d.fills.map((f, i) => (
+              <div key={i} className="rounded-xl border-2 border-line p-3">
+                <p className="mb-1 text-sm font-bold">
+                  ข้อ {d.answers.length + i + 1} {d.answers.length > 0 && <span className="font-normal text-stone-500">(อัตนัยข้อที่ {i + 1})</span>}
+                </p>
+                <FillEditor compact no={d.answers.length + i + 1} value={f} onChange={(v) => (setError(null), setD((x) => ({ ...x, fills: x.fills.map((y, j) => (j === i ? v : y)) })))} />
+              </div>
+            ))}
+          </fieldset>
+        )}
         {d.id && <p className="text-xs text-stone-500">ถ้าแก้เฉลย ระบบจะตรวจผลของนักเรียนที่ส่งแล้วให้ใหม่</p>}
         <ErrorBox message={error} />
         <div className="flex gap-2">

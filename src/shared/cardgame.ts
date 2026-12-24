@@ -39,6 +39,15 @@ export const cardQuestionSchema = z
   .refine((x) => x.answer < x.choices.length)
   .refine((x) => x.q.length > 0 || !!x.image, { message: 'ต้องมีโจทย์เป็นข้อความหรือรูป' })
   .refine((x) => !!x.image || x.choices.every((c) => c.length > 0), { message: 'กรอกตัวเลือกให้ครบ (หรือใส่รูปโจทย์ที่มีตัวเลือกในรูป)' })
+/** เฉลยข้อเติมคำตอบ: ต้องเป็นค่าที่ระบบอ่านออก */
+export const fillKeySchema = z
+  .object({
+    answer: z.string().trim().min(1).max(FILL_TEXT_MAX * 2).refine((a) => parseAnswer(a) !== null),
+    unit: z.string().trim().max(40).optional(),
+    tol: z.number().min(0).max(1e12).optional(),
+    plain: z.boolean().optional(),
+  })
+  .refine((x) => !x.plain || isPlain(parseAnswer(x.answer)!))
 /** ข้อเติมคำตอบ (อัตนัย): ใช้ในสนามลองทำเท่านั้น — เกมการ์ดข้ามข้อนี้ · ไม่มีตัวเลือก (choices ว่าง, answer = -1) */
 export const fillQuestionSchema = z
   .object({
@@ -47,15 +56,9 @@ export const fillQuestionSchema = z
     choices: z.array(z.string()).length(0),
     answer: z.literal(-1),
     seconds: z.number().int().min(0).max(600).optional(),
-    fill: z.object({
-      answer: z.string().trim().min(1).max(FILL_TEXT_MAX * 2).refine((a) => parseAnswer(a) !== null),
-      unit: z.string().trim().max(40).optional(),
-      tol: z.number().min(0).max(1e12).optional(),
-      plain: z.boolean().optional(),
-    }),
+    fill: fillKeySchema,
   })
   .refine((x) => x.q.length > 0 || !!x.image)
-  .refine((x) => !x.fill.plain || isPlain(parseAnswer(x.fill.answer)!))
 export const TIME_OPTIONS = [0, 10, 20, 30, 45, 60, 90, 120] as const
 /** เผื่อเวลาส่งคำตอบจากมือถือหลังหมดเวลา */
 export const TIME_GRACE_MS = 2000
