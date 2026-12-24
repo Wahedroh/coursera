@@ -1,0 +1,1 @@
+ALTER TABLE `card_quizzes` ADD `paper` text;

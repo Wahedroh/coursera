@@ -2,11 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
 import { EXAM_LETTERS, MAX_EXAM_QUESTIONS, answerKey, hasKey, type ExamQuestion, type ExamSet, type ExamSetSummary } from '../../shared/makeupExam'
+import { AnswerKeyGrid, ExamPageFiles } from '../components/ExamPages'
 import Icon from '../components/Icon'
 import VideoQuestionsEditor from '../components/VideoQuestionsEditor'
-import { resizeImage } from '../lib/image'
-import { pdfToImages } from '../lib/pdfPages'
-import { fileUrl, uploadImage } from '../lib/upload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
@@ -78,27 +76,6 @@ export default function TeacherExamSets() {
       setError(handle(e))
     }
   }
-  async function addPages(files: FileList | null) {
-    if (!files?.length || !draft) return
-    setError(null)
-    try {
-      const keys: string[] = []
-      for (const f of Array.from(files)) {
-        const blobs = f.type === 'application/pdf' ? (setBusy('กำลังแปลง PDF เป็นรูป…'), await pdfToImages(f)) : [await resizeImage(f, 1600, 0.85)]
-        for (const [i, b] of blobs.entries()) {
-          setBusy(`กำลังอัปโหลดหน้า ${keys.length + 1}${blobs.length > 1 ? `/${blobs.length}` : ''}…`)
-          keys.push(await uploadImage(b, 'exam'))
-          void i
-        }
-      }
-      setDraft((d) => (d ? { ...d, pageKeys: [...d.pageKeys, ...keys] } : d))
-    } catch (e) {
-      setError(handle(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
   return (
     <TeacherLayout>
       <div className="flex flex-wrap items-center gap-2">
@@ -158,23 +135,15 @@ export default function TeacherExamSets() {
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="rounded-xl border-2 border-line bg-white px-3 py-1.5 text-sm font-semibold cursor-pointer">
-                  <Icon n="import" /> เพิ่มหน้าข้อสอบ (PDF หรือรูป)
-                  <input type="file" accept="application/pdf,image/*" multiple className="sr-only" aria-label="ไฟล์ข้อสอบ" onChange={(e) => void addPages(e.target.files)} />
-                </label>
-                <span className="text-xs text-stone-500">{draft.pageKeys.length} หน้า · PDF แปลงเป็นรูปในเครื่องนี้ (นักเรียนเห็นพร้อมลายน้ำชื่อ)</span>
-              </div>
-              <div className="flex gap-2 overflow-x-auto">
-                {draft.pageKeys.map((k, i) => (
-                  <div key={k} className="relative shrink-0">
-                    <img src={fileUrl(k)} alt={`หน้า ${i + 1}`} className="h-32 rounded border border-line" />
-                    <button type="button" aria-label={`ลบหน้า ${i + 1}`} className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-red-600 text-xs text-white" onClick={() => setDraft({ ...draft, pageKeys: draft.pageKeys.filter((x) => x !== k) })}>
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <ExamPageFiles
+                pageKeys={draft.pageKeys}
+                kind="exam"
+                note="PDF แปลงเป็นรูปในเครื่องนี้ (นักเรียนเห็นพร้อมลายน้ำชื่อ)"
+                onAdd={(keys) => setDraft((d) => (d ? { ...d, pageKeys: [...d.pageKeys, ...keys] } : d))}
+                onRemove={(k) => setDraft((d) => (d ? { ...d, pageKeys: d.pageKeys.filter((x) => x !== k) } : d))}
+                onBusy={(m) => (setBusy(m), m && setError(null))}
+                onError={(e) => setError(handle(e))}
+              />
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <label>
                   จำนวนข้อ{' '}
@@ -206,19 +175,7 @@ export default function TeacherExamSets() {
               <p className="text-xs text-stone-500">
                 แตะตัวอักษรที่ถูก (แตะซ้ำเพื่อเอาออก) · <b className="text-amber-800">ข้อที่ไม่แตะ = 🎁 ให้คะแนนฟรี</b> ทุกคนได้ข้อนี้ · ใส่แล้ว {draft.answers.filter((a) => a >= 0).length}/{draft.answers.length} ข้อ
               </p>
-              <fieldset className="grid gap-1 sm:grid-cols-2 lg:grid-cols-4" aria-label="เฉลย">
-                {draft.answers.map((a, i) => (
-                  <div key={i} className="flex items-center gap-1 text-sm">
-                    <b className="w-7 text-right">{i + 1}</b>
-                    {EXAM_LETTERS.slice(0, draft.choiceCount).map((l, k) => (
-                      <button key={l} type="button" aria-label={`เฉลยข้อ ${i + 1} ${l}`} aria-pressed={a === k} onClick={() => setDraft({ ...draft, answers: draft.answers.map((x, j) => (j === i ? (x === k ? -1 : k) : x)) })} className={`h-7 w-7 rounded-full border-2 text-xs font-bold ${a === k ? 'border-board bg-board text-white' : 'border-line bg-white'}`}>
-                        {l}
-                      </button>
-                    ))}
-                    {a < 0 && <span className="text-xs font-bold text-amber-800">🎁 ฟรี</span>}
-                  </div>
-                ))}
-              </fieldset>
+              <AnswerKeyGrid free answers={draft.answers} letters={EXAM_LETTERS.slice(0, draft.choiceCount)} onChange={(answers) => setDraft({ ...draft, answers })} />
               </>)}
             </>
           )}

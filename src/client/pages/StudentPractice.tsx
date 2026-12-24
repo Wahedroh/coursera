@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiClientError } from '../api'
-import { PRACTICE_EXP, type PracticeSet } from '../../shared/practice'
+import { PRACTICE_EXP, readiness, type PracticeSet } from '../../shared/practice'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import Icon from '../components/Icon'
 
@@ -22,14 +22,14 @@ export default function StudentPractice() {
         setSets(s)
         const first = s.find((x) => x.unfinished) ?? s.find((x) => !x.tries) ?? s[0]
         setPicked(first?.id ?? null)
-        setMode(first?.unfinished?.mode ?? 'step')
+        setMode(first?.unfinished?.mode ?? (first?.paper ? 'exam' : 'step'))
       })
       .catch((e) => (e instanceof ApiClientError && e.status === 401 ? navigate('/', { replace: true }) : setError(e.message)))
   }, [navigate])
 
   function pick(s: PracticeSet) {
     setPicked(s.id)
-    setMode(s.unfinished?.mode ?? 'step')
+    setMode(s.unfinished?.mode ?? (s.paper ? 'exam' : 'step'))
   }
   async function start(s: PracticeSet) {
     if (s.unfinished && s.unfinished.answered > 0 && s.unfinished.mode !== mode && !window.confirm('มีรอบที่ทำค้างไว้ เริ่มแบบใหม่แล้วรอบนั้นจะหายไป — เริ่มใหม่เลยไหม?')) return
@@ -74,13 +74,23 @@ export default function StudentPractice() {
                   {s.unfinished ? <Chip tone="amber">ทำค้างอยู่</Chip> : !s.tries && <Chip tone="green">ชุดใหม่</Chip>}
                 </span>
                 <span className="block text-sm text-stone-500">
-                  {s.count} ข้อ
+                  {s.count} ข้อ{s.paper && ` · ข้อสอบ ${s.paper.pages} หน้า`}
                   {s.first && s.best && ` · ครั้งแรก ${s.first.correct}/${s.first.total} · ดีที่สุด ${s.best.correct}/${s.best.total} · ทำแล้ว ${s.tries} ครั้ง`}
                 </span>
+                {s.first && (
+                  <span className="block text-sm font-bold text-board">
+                    ความพร้อมสอบจริง {readiness(s.first).pct}% · {readiness(s.first).label}
+                  </span>
+                )}
               </button>
               {on && (
                 <>
-                  <div role="radiogroup" aria-label="แบบที่จะทำ" className="flex flex-col gap-2">
+                  {s.paper && (
+                    <p className="rounded-xl bg-board-soft px-3 py-2 text-sm">
+                      {s.examMinutes ? `จับเวลา ${s.examMinutes} นาที` : 'ไม่จับเวลา'} · ดูข้อสอบบนจอ แล้วกดตอบในกระดาษคำตอบ · ส่งแล้วเห็นคะแนน เฉลย และ % ความพร้อมทันที
+                    </p>
+                  )}
+                  {!s.paper && <div role="radiogroup" aria-label="แบบที่จะทำ" className="flex flex-col gap-2">
                     {(
                       [
                         ['step', 'edit', 'ฝึกทีละข้อ', 'ตอบแล้วรู้ทันทีว่าถูกหรือผิด'],
@@ -102,7 +112,7 @@ export default function StudentPractice() {
                         </span>
                       </button>
                     ))}
-                  </div>
+                  </div>}
                   <Button onClick={() => void start(s)} disabled={busy}>
                     {s.unfinished?.mode === mode ? `ทำต่อ (ตอบแล้ว ${s.unfinished.answered}/${s.count})` : s.tries ? 'ทำอีกครั้ง' : 'เริ่มทำ'}
                   </Button>

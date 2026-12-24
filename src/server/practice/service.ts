@@ -3,10 +3,16 @@ import {
   buildLayout,
   EXAM_GRACE_MS,
   examDurationMs,
+  PAPER_LETTERS,
+  paperQuestions,
   PRACTICE_EXP,
   questionKey,
+  readiness,
+  READY_LEVELS,
   resolveLayout,
   type LayoutItem,
+  type PaperInput,
+  type PracticePaper,
   type PracticeAnswer,
   type PracticeAttempt,
   type PracticeMode,
@@ -30,8 +36,8 @@ const setNotFound = () => apiError('practice_not_found', 'ไม่พบชุ�
 const attemptNotFound = () => apiError('attempt_not_found', 'ไม่พบรอบที่ทำนี้', 404)
 const quizChanged = () => apiError('quiz_changed', 'ครูเพิ่งแก้ชุดข้อสอบนี้ กรุณาเริ่มทำใหม่', 409)
 
-async function getQuiz(db: Db, id: string): Promise<{ id: string; title: string; questions: PracticeQuestion[] }> {
-  const [q] = await db.select({ id: cardQuizzes.id, title: cardQuizzes.title, questions: cardQuizzes.questions }).from(cardQuizzes).where(eq(cardQuizzes.id, id))
+async function getQuiz(db: Db, id: string): Promise<{ id: string; title: string; questions: PracticeQuestion[]; paper: PracticePaper | null }> {
+  const [q] = await db.select({ id: cardQuizzes.id, title: cardQuizzes.title, questions: cardQuizzes.questions, paper: cardQuizzes.paper }).from(cardQuizzes).where(eq(cardQuizzes.id, id))
   if (!q) throw setNotFound()
   return q
 }
@@ -55,7 +61,7 @@ async function assertOpen(db: Db, quizId: string, classId: string, t: number) {
 /** ชุดที่ครูเปิดให้ห้องของฉัน พร้อมผลของฉัน */
 export async function studentSets(db: Db, me: Me, t: number): Promise<PracticeSet[]> {
   const sets = await db
-    .select({ id: cardQuizzes.id, title: cardQuizzes.title, questions: cardQuizzes.questions })
+    .select({ id: cardQuizzes.id, title: cardQuizzes.title, questions: cardQuizzes.questions, paper: cardQuizzes.paper })
     .from(practiceOpens)
     .innerJoin(cardQuizzes, eq(practiceOpens.quizId, cardQuizzes.id))
     .where(and(eq(practiceOpens.classId, me.classId), lte(practiceOpens.opensAt, t)))
@@ -74,7 +80,8 @@ export async function studentSets(db: Db, me: Me, t: number): Promise<PracticeSe
       id: s.id,
       title: s.title,
       count: s.questions.length,
-      examMinutes: Math.ceil(examDurationMs(s.questions) / 60_000),
+      examMinutes: s.paper ? (s.paper.minutes ?? 0) : Math.ceil(examDurationMs(s.questions) / 60_000),
+      paper: s.paper ? { pages: s.paper.pageKeys.length } : null,
       tries: done.length,
       ...firstAndBest(done),
       unfinished: open ? { id: open.id, mode: open.mode as 'step' | 'exam', answered: open.answers.filter((x) => x !== null).length } : null,
@@ -89,9 +96,12 @@ async function insertAttempt(db: Db, quizId: string, studentId: string, mode: Pr
 }
 
 /** เริ่มทำ · มีรอบแบบเดียวกันค้างอยู่ = ทำต่อ · แบบอื่นที่ค้างอยู่ถูกทิ้ง */
-export async function startPractice(db: Db, quizId: string, me: Me, mode: 'step' | 'exam', t: number): Promise<{ id: string }> {
+export async function startPractice(db: Db, quizId: string, me: Me, want: 'step' | 'exam', t: number): Promise<{ id: string }> {
   await assertOpen(db, quizId, me.classId, t)
   const quiz = await getQuiz(db, quizId)
+  // ข้อสอบไฟล์มีแบบเดียว: ทำทั้งชุดแล้วส่ง (เลขข้อตรงกับกระดาษ จึงไม่สลับ)
+  const mode = quiz.paper ? 'exam' : want
+  const ms = quiz.paper ? (quiz.paper.minutes ?? 0) * 60_000 : examDurationMs(quiz.questions)
   const mine = and(eq(practiceAttempts.quizId, quizId), eq(practiceAttempts.studentId, me.studentId), ne(practiceAttempts.mode, 'redo'), isNull(practiceAttempts.finishedAt))
   for (const a of await db.select().from(practiceAttempts).where(mine)) {
     const intact = resolveLayout(a.layout, quiz.questions).every(Boolean)
@@ -99,7 +109,7 @@ export async function startPractice(db: Db, quizId: string, me: Me, mode: 'step'
     else if (intact && a.mode === mode && (a.endsAt === null || a.endsAt > t)) return { id: a.id }
   }
   await db.delete(practiceAttempts).where(mine)
-  return insertAttempt(db, quizId, me.studentId, mode, buildLayout(quiz.questions, mode === 'exam', secureRandom), mode === 'exam' ? t + examDurationMs(quiz.questions) : null, t)
+  return insertAttempt(db, quizId, me.studentId, mode, buildLayout(quiz.questions, mode === 'exam' && !quiz.paper, secureRandom), mode === 'exam' && ms ? t + ms : null, t)
 }
 
 /** ทำเฉพาะข้อที่ผิด (หรือไม่ได้ตอบ) ของรอบที่ส่งแล้ว · เก็บแค่รอบล่าสุด ไม่นับเป็นครั้งแรก/ดีที่สุด */
@@ -108,6 +118,7 @@ export async function redoPractice(db: Db, attemptId: string, me: Me, t: number)
   if (a.finishedAt === null) throw apiError('not_finished', 'ทำรอบนี้ให้จบก่อนนะ', 409)
   await assertOpen(db, a.quizId, me.classId, t)
   const quiz = await getQuiz(db, a.quizId)
+  if (quiz.paper) throw apiError('not_supported', 'ข้อสอบชุดนี้ทำใหม่ได้ทั้งชุด', 409)
   const now = resolveLayout(a.layout, quiz.questions)
   const wrong = now.flatMap((x, p) => (x && a.marks?.[p] !== true ? [x.i] : [])).sort((x, y) => x - y)
   if (!wrong.length) throw apiError('nothing_wrong', 'ไม่มีข้อที่ผิดแล้ว 🎉', 409)
@@ -134,17 +145,28 @@ export async function studentAttempt(db: Db, id: string, studentId: string, t: n
   const finished = a.finishedAt !== null
   if (!finished && now.some((x) => !x)) throw quizChanged()
   const complete = a.answers.every((x) => x !== null)
+  let history: PracticeAttempt['history'] = null
+  if (finished && a.mode !== 'redo') {
+    const done = await db
+      .select({ id: practiceAttempts.id, correct: practiceAttempts.correct, total: practiceAttempts.total })
+      .from(practiceAttempts)
+      .where(and(eq(practiceAttempts.quizId, a.quizId), eq(practiceAttempts.studentId, studentId), finishedFull))
+      .orderBy(asc(practiceAttempts.finishedAt))
+    history = { tryNo: done.findIndex((d) => d.id === id) + 1, first: { correct: done[0].correct, total: done[0].total } }
+  }
   return {
     id: a.id,
     quizId: a.quizId,
     title: quiz.title,
     mode: a.mode,
+    paper: quiz.paper,
+    history,
     questions: now.map((x, p) => (x ? { q: x.q.q, ...(x.q.image ? { image: x.q.image } : {}), choices: a.layout[p].c.map((c) => x.q.choices[c]), ...(x.q.fill ? { fill: { unit: x.q.fill.unit, plain: x.q.fill.plain } } : {}) } : null)),
     answers: a.answers,
     // แบบเหมือนสอบจริง: ไม่บอกถูก/ผิดจนกว่าจะส่ง
     marks: finished ? (a.marks ?? []) : a.answers.map((ans, p) => (a.mode === 'exam' || ans === null ? null : isRight(a.layout[p], now[p]!.q, ans))),
     // เฉลยเห็นได้เมื่อส่งแล้วและตอบครบทุกข้อ
-    solutions: finished && complete ? now.map((x, p) => (x ? (x.q.fill?.answer ?? a.layout[p].c.indexOf(x.q.answer)) : null)) : null,
+    solutions: finished && (complete || quiz.paper) ? now.map((x, p) => (x ? (x.q.fill?.answer ?? a.layout[p].c.indexOf(x.q.answer)) : null)) : null,
     finished,
     complete,
     correct: a.correct,
@@ -193,6 +215,8 @@ export async function finishPractice(db: Db, id: string, studentId: string, t: n
   const complete = a.answers.every((x) => x !== null)
   if (a.mode !== 'exam' && !complete) throw apiError('not_complete', 'ยังตอบไม่ครบทุกข้อ', 409)
   const quiz = await getQuiz(db, a.quizId)
+  // ข้อสอบไฟล์: ส่งแล้วเห็นเฉลยทันที จึงต้องตอบครบก่อน (ยกเว้นหมดเวลา)
+  if (quiz.paper && !complete && !(a.endsAt !== null && t >= a.endsAt - 2000)) throw apiError('not_complete', 'ยังตอบไม่ครบทุกข้อ', 409)
   const now = resolveLayout(a.layout, quiz.questions)
   if (now.some((x) => !x)) throw quizChanged()
   const marks = a.answers.map((ans, p) => (ans === null ? null : isRight(a.layout[p], now[p]!.q, ans)))
@@ -217,7 +241,7 @@ const finishedFull = and(isNotNull(practiceAttempts.finishedAt), ne(practiceAtte
 const activeClasses = and(eq(students.active, true), eq(classes.archived, false))
 
 export async function practiceSets(db: Db): Promise<TeacherPracticeSet[]> {
-  const quizzes = await db.select({ id: cardQuizzes.id, title: cardQuizzes.title, questions: cardQuizzes.questions }).from(cardQuizzes).orderBy(desc(cardQuizzes.updatedAt))
+  const quizzes = await db.select({ id: cardQuizzes.id, title: cardQuizzes.title, questions: cardQuizzes.questions, paper: cardQuizzes.paper }).from(cardQuizzes).orderBy(desc(cardQuizzes.updatedAt))
   const opens = await db
     .select({ quizId: practiceOpens.quizId, n: count() })
     .from(practiceOpens)
@@ -237,6 +261,7 @@ export async function practiceSets(db: Db): Promise<TeacherPracticeSet[]> {
     count: q.questions.length,
     openClasses: opens.find((o) => o.quizId === q.id)?.n ?? 0,
     tried: tried.find((o) => o.quizId === q.id)?.n ?? 0,
+    paper: !!q.paper,
   }))
 }
 
@@ -252,7 +277,7 @@ export async function practiceDetail(db: Db, quizId: string, classId: string | n
   const opens = await db.select({ classId: practiceOpens.classId, opensAt: practiceOpens.opensAt }).from(practiceOpens).where(eq(practiceOpens.quizId, quizId))
   // ครั้งแรกของแต่ละคน (SQLite: คอลัมน์อื่นมาจากแถวที่ finished_at น้อยสุด)
   const firsts = await db
-    .select({ classId: students.classId, layout: practiceAttempts.layout, marks: practiceAttempts.marks, answers: practiceAttempts.answers, at: sql<number>`min(${practiceAttempts.finishedAt})` })
+    .select({ classId: students.classId, layout: practiceAttempts.layout, marks: practiceAttempts.marks, answers: practiceAttempts.answers, correct: practiceAttempts.correct, total: practiceAttempts.total, at: sql<number>`min(${practiceAttempts.finishedAt})` })
     .from(practiceAttempts)
     .innerJoin(students, eq(students.id, practiceAttempts.studentId))
     .innerJoin(classes, eq(classes.id, students.classId))
@@ -260,7 +285,7 @@ export async function practiceDetail(db: Db, quizId: string, classId: string | n
     .groupBy(practiceAttempts.studentId)
   const sample = classId ? firsts.filter((f) => f.classId === classId) : firsts
   const keys = quiz.questions.map(questionKey)
-  const items: TeacherPracticeDetail['items'] = quiz.questions.map((q, index) => ({ index, q: q.q, ...(q.image ? { image: q.image } : {}), answered: 0, wrong: 0 }))
+  const items: TeacherPracticeDetail['items'] = quiz.questions.map((q, index) => ({ index, q: quiz.paper ? '' : q.q, ...(q.image ? { image: q.image } : {}), answered: 0, wrong: 0 }))
   /** ข้อเติมคำตอบ: คำตอบผิดที่ค่าเท่ากันนับรวมกัน */
   const wrongs = quiz.questions.map(() => new Map<string, { text: string; n: number }>())
   for (const f of sample)
@@ -271,19 +296,24 @@ export async function practiceDetail(db: Db, quizId: string, classId: string | n
       items[i].answered++
       if (m) return
       items[i].wrong++
-      const text = f.answers[p]
+      const ans = f.answers[p]
+      const text = quiz.paper && typeof ans === 'number' ? PAPER_LETTERS[quiz.paper.letters][ans] : ans
       if (typeof text !== 'string') return
       const k = answerKeyOf(text, quiz.questions[i].fill?.unit)
       const w = wrongs[i].get(k) ?? { text, n: 0 }
       wrongs[i].set(k, { ...w, n: w.n + 1 })
     })
   quiz.questions.forEach((q, i) => {
-    if (q.fill) items[i].fill = { answer: q.fill.answer, unit: q.fill.unit, common: [...wrongs[i].values()].sort((a, b) => b.n - a.n).slice(0, 3) }
+    const key = q.fill ?? (quiz.paper ? { answer: PAPER_LETTERS[quiz.paper.letters][q.answer], unit: undefined } : null)
+    if (key) items[i].fill = { answer: key.answer, unit: key.unit, common: [...wrongs[i].values()].sort((a, b) => b.n - a.n).slice(0, 3) }
   })
+  const ready = sample.map((f) => readiness(f))
   return {
     id: quiz.id,
     title: quiz.title,
     count: quiz.questions.length,
+    paper: !!quiz.paper,
+    ready: ready.length ? { avg: Math.round(ready.reduce((n, r) => n + r.pct, 0) / ready.length), levels: READY_LEVELS.map((_, l) => ready.filter((r) => r.level === l).length) } : null,
     classes: cls.map((c) => ({ id: c.id, name: c.name, students: c.students, tried: firsts.filter((f) => f.classId === c.id).length, opensAt: opens.find((o) => o.classId === c.id)?.opensAt ?? null })),
     items,
     sample: sample.length,
@@ -306,6 +336,48 @@ export async function classResults(db: Db, quizId: string, classId: string): Pro
     const mine = rows.filter((r) => r.studentId === s.id)
     return { id: s.id, name: `${s.firstName} ${s.lastName}`.trim(), tries: mine.length, ...firstAndBest(mine), lastAt: mine.at(-1)?.at ?? null }
   })
+}
+
+// ---------- ข้อสอบเป็นไฟล์ ----------
+const paperRow = (p: PaperInput) => ({ title: p.title, questions: paperQuestions(p.answers, p.choiceCount), paper: { pageKeys: p.pageKeys, letters: p.letters, choiceCount: p.choiceCount, ...(p.minutes ? { minutes: p.minutes } : {}) } })
+
+export async function createPaper(db: Db, input: PaperInput, t: number): Promise<string> {
+  const id = newId()
+  await db.insert(cardQuizzes).values({ id, ...paperRow(input), createdAt: t, updatedAt: t })
+  return id
+}
+
+export async function getPaper(db: Db, id: string): Promise<PaperInput & { id: string }> {
+  const q = await getQuiz(db, id)
+  if (!q.paper) throw setNotFound()
+  return { id, title: q.title, ...q.paper, answers: q.questions.map((x) => x.answer) }
+}
+
+/** แก้ข้อสอบไฟล์ (เช่น เฉลยพิมพ์ผิด) → ตรวจรอบที่ส่งแล้วให้ใหม่ · รอบที่ทำค้างอยู่ทำต่อได้ */
+export async function updatePaper(db: Db, id: string, input: PaperInput, t: number): Promise<{ regraded: number }> {
+  await getPaper(db, id)
+  const row = paperRow(input)
+  const layout = buildLayout(row.questions, false, secureRandom)
+  const rows = await db.select().from(practiceAttempts).where(eq(practiceAttempts.quizId, id))
+  await db.update(cardQuizzes).set({ ...row, updatedAt: t }).where(eq(cardQuizzes.id, id))
+  let regraded = 0
+  const updates = rows.map((a) => {
+    const answers = layout.map((_, i) => a.answers[i] ?? null)
+    const marks = answers.map((ans, i) => (ans === null ? null : isRight(layout[i], row.questions[i], ans)))
+    const correct = marks.filter((m) => m === true).length
+    const done = a.finishedAt !== null
+    if (done && (correct !== a.correct || layout.length !== a.total)) regraded++
+    return db
+      .update(practiceAttempts)
+      // รอบที่กำลังทำ: จำนวนข้อเท่าเดิมไม่แตะคำตอบ (นักเรียนอาจกำลังกดตอบอยู่)
+      .set({ layout, total: layout.length, ...(done || a.answers.length !== layout.length ? { answers } : {}), ...(done ? { marks, correct } : {}) })
+      .where(eq(practiceAttempts.id, a.id))
+  })
+  for (let i = 0; i < updates.length; i += 40) {
+    const [head, ...rest] = updates.slice(i, i + 40)
+    await db.batch([head, ...rest])
+  }
+  return { regraded }
 }
 
 /** เปิดให้ห้องลองทำ (opensAt = null → เปิดเลย) */

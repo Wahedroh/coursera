@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
-import type { TeacherPracticeDetail, TeacherPracticeSet, TeacherPracticeStudent } from '../../shared/practice'
+import PracticePaperForm, { blankPaper, type PaperDraft } from '../components/PracticePaperForm'
+import { READY_LEVELS, readiness, type PaperInput, type TeacherPracticeDetail, TeacherPracticeSet, TeacherPracticeStudent } from '../../shared/practice'
 import { FillText } from '../components/FillAnswer'
 import MathText from '../components/MathText'
-import { Card, ErrorBox, Loading } from '../ui'
+import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
@@ -25,6 +26,8 @@ export default function TeacherPractice() {
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [paper, setPaper] = useState<PaperDraft | null>(null)
+  const [note, setNote] = useState<string | null>(null)
   const quizId = params.get('quiz') || sets?.[0]?.id || ''
 
   const loadSets = useCallback(() => api<TeacherPracticeSet[]>('/api/teacher/practice').then(setSets).catch((e) => setError(handle(e))), [handle])
@@ -61,6 +64,35 @@ export default function TeacherPractice() {
     }
   }
 
+  const current = sets?.find((s) => s.id === quizId)
+  async function editPaper() {
+    try {
+      setNote(null)
+      setPaper(await api<PaperInput & { id: string }>(`/api/teacher/practice/papers/${quizId}`))
+    } catch (e) {
+      setError(handle(e))
+    }
+  }
+  async function removePaper() {
+    if (!window.confirm(`ลบข้อสอบ “${current?.title}”?`)) return
+    setError(null)
+    try {
+      await api(`/api/teacher/practice/papers/${quizId}`, { method: 'DELETE' })
+      setD(null)
+      setParams({}, { replace: true })
+      await loadSets()
+    } catch (e) {
+      setError(handle(e))
+    }
+  }
+  async function saved(id: string, regraded: number) {
+    setPaper(null)
+    setNote(regraded ? `บันทึกแล้ว · ตรวจผลใหม่ให้นักเรียน ${regraded} รอบ` : 'บันทึกแล้ว · เปิดให้ห้องที่ต้องการได้เลย')
+    setParams({ quiz: id }, { replace: true })
+    await loadSets()
+    if (id === quizId) await load()
+  }
+
   const ranked = d ? d.items.filter((i) => i.wrong > 0).sort((a, b) => b.wrong / b.answered - a.wrong / a.answered || b.wrong - a.wrong || a.index - b.index) : []
   const focus = ranked.filter((i) => i.answered >= FOCUS.answered && i.wrong / i.answered >= FOCUS.ratio).slice(0, 2)
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
@@ -72,28 +104,51 @@ export default function TeacherPractice() {
       </h1>
       <p className="text-sm text-stone-500 -mt-2">เปิดข้อสอบจำลองให้แต่ละห้องลองทำเองก่อนเรียน · ไม่เก็บคะแนน · รู้ก่อนสอนว่าเด็กติดตรงไหน</p>
       <ErrorBox message={error} />
+      {note && (
+        <p role="status" className="rounded-xl bg-board-soft px-3 py-2 text-sm font-semibold text-board">
+          {note}
+        </p>
+      )}
+      {!paper && (
+        <Button className="self-start" onClick={() => (setNote(null), setPaper(blankPaper()))}>
+          + อัปโหลดข้อสอบ (PDF/รูป)
+        </Button>
+      )}
+      {paper && <PracticePaperForm key={paper.id ?? 'new'} initial={paper} onError={handle} onSaved={(id, n) => void saved(id, n)} onCancel={() => setPaper(null)} />}
       {!sets && !error && <Loading />}
-      {sets?.length === 0 && (
+      {!paper && sets?.length === 0 && (
         <Card className="p-6 text-center">
-          <p className="font-bold">ยังไม่มีชุดคำถาม</p>
+          <p className="font-bold">ยังไม่มีข้อสอบ</p>
           <Link to="/teacher/card-game" className="font-bold text-board underline">
-            สร้างชุดคำถามที่หน้าเกมการ์ด
+            หรือพิมพ์คำถามเองที่หน้าเกมการ์ด
           </Link>
         </Card>
       )}
-      {sets && sets.length > 0 && (
+      {!paper && sets && sets.length > 0 && (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <select aria-label="ชุดข้อสอบ" className="min-w-0 max-w-full border-2 border-line rounded-xl px-3 py-2 bg-white font-semibold" value={quizId} onChange={(e) => (setOpenRow(null), setAll(false), setParams({ quiz: e.target.value }, { replace: true }))}>
               {sets.map((s) => (
                 <option key={s.id} value={s.id}>
+                  {s.paper ? '📄 ' : ''}
                   {s.title} ({s.count} ข้อ){s.openClasses ? ` · เปิด ${s.openClasses} ห้อง` : ''}
                 </option>
               ))}
             </select>
-            <Link to="/teacher/card-game" className="text-sm font-bold text-board underline">
-              แก้/เพิ่มชุดคำถาม
-            </Link>
+            {current?.paper ? (
+              <>
+                <button type="button" className="text-sm font-bold text-board underline" onClick={() => void editPaper()}>
+                  แก้ข้อสอบ/เฉลย
+                </button>
+                <button type="button" className="text-sm font-bold text-red-700 underline" onClick={() => void removePaper()}>
+                  ลบ
+                </button>
+              </>
+            ) : (
+              <Link to="/teacher/card-game" className="text-sm font-bold text-board underline">
+                แก้/เพิ่มชุดคำถาม
+              </Link>
+            )}
           </div>
           {!d || d.id !== quizId ? (
             !error && <Loading />
@@ -164,6 +219,18 @@ export default function TeacherPractice() {
                     ))}
                   </select>
                 </div>
+                {d.ready && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-line p-3" data-testid="practice-ready">
+                    <span>
+                      ความพร้อมสอบจริงเฉลี่ย <b className="text-xl">{d.ready.avg}%</b>
+                    </span>
+                    {READY_LEVELS.map((l, i) => (
+                      <Chip key={l.label} tone={l.tone}>
+                        {l.label} {d.ready!.levels[i]} คน
+                      </Chip>
+                    ))}
+                  </div>
+                )}
                 <p className="text-xs text-stone-500">นับจากการทำครั้งแรกของแต่ละคน ({d.sample} คน)</p>
                 {!d.sample && <p className="text-sm text-stone-500">ยังไม่มีใครทำชุดนี้จบ — เปิดให้ห้องแล้วกลับมาดูก่อนเข้าสอน</p>}
                 {d.sample > 0 && !ranked.length && <p className="text-sm font-semibold text-board">ยังไม่มีข้อที่มีคนผิด 🎉</p>}
@@ -250,6 +317,7 @@ function ClassRows({ quizId, classId, tried }: { quizId: string; classId: string
       <thead className="text-left text-xs text-stone-500">
         <tr>
           <th className="font-semibold">ชื่อ</th>
+          <th className="text-right font-semibold">ความพร้อม</th>
           <th className="text-right font-semibold">ครั้งแรก</th>
           <th className="text-right font-semibold">ดีที่สุด</th>
           <th className="text-right font-semibold">ทำ</th>
@@ -259,6 +327,7 @@ function ClassRows({ quizId, classId, tried }: { quizId: string; classId: string
         {rows.map((r) => (
           <tr key={r.id} className={`border-t border-stone-100 ${r.tries ? '' : 'text-stone-400'}`}>
             <td className="py-1">{r.name}</td>
+            <td className="text-right tabular-nums">{r.first ? <Chip tone={readiness(r.first).tone}>{readiness(r.first).pct}%</Chip> : '–'}</td>
             <td className="text-right tabular-nums">{r.first ? `${r.first.correct}/${r.first.total}` : '–'}</td>
             <td className="text-right tabular-nums">{r.best ? `${r.best.correct}/${r.best.total}` : '–'}</td>
             <td className="text-right tabular-nums">{r.tries ? `${r.tries} ครั้ง` : 'ยังไม่ลอง'}</td>

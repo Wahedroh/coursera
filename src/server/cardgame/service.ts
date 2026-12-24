@@ -11,11 +11,11 @@ const gameNotFound = () => apiError('game_not_found', 'ไม่พบเกม�
 
 // ---------- ชุดคำถาม ----------
 export async function listQuizzes(db: Db): Promise<CardQuizSummary[]> {
-  const rows = await db.select().from(cardQuizzes).orderBy(desc(cardQuizzes.updatedAt))
+  const rows = await db.select().from(cardQuizzes).where(isNull(cardQuizzes.paper)).orderBy(desc(cardQuizzes.updatedAt))
   return rows.map((r) => ({ id: r.id, title: r.title, count: r.questions.length, fill: r.questions.filter((q) => q.fill).length, updatedAt: r.updatedAt }))
 }
 export async function getQuiz(db: Db, id: string) {
-  const [q] = await db.select().from(cardQuizzes).where(eq(cardQuizzes.id, id))
+  const [q] = await db.select().from(cardQuizzes).where(and(eq(cardQuizzes.id, id), isNull(cardQuizzes.paper)))
   if (!q) throw quizNotFound()
   return q
 }
@@ -25,12 +25,13 @@ export async function createQuiz(db: Db, input: CardQuizInput, t: number): Promi
   return id
 }
 export async function updateQuiz(db: Db, id: string, input: CardQuizInput, t: number): Promise<void> {
-  const res = await db.update(cardQuizzes).set({ ...input, updatedAt: t }).where(eq(cardQuizzes.id, id)).returning({ id: cardQuizzes.id })
+  const res = await db.update(cardQuizzes).set({ ...input, updatedAt: t }).where(and(eq(cardQuizzes.id, id), isNull(cardQuizzes.paper))).returning({ id: cardQuizzes.id })
   if (!res.length) throw quizNotFound()
 }
 /** ลบชุดคำถาม — เกมที่เคยเล่นไปแล้วยังเก็บผลไว้ จึงลบได้เฉพาะชุดที่ยังไม่เคยเล่น */
 export async function deleteQuiz(db: Db, id: string): Promise<void> {
-  await getQuiz(db, id)
+  const [q] = await db.select({ id: cardQuizzes.id }).from(cardQuizzes).where(eq(cardQuizzes.id, id))
+  if (!q) throw quizNotFound()
   const [used] = await db.select({ id: cardGames.id }).from(cardGames).where(eq(cardGames.quizId, id)).limit(1)
   if (used) throw apiError('quiz_used', 'ชุดคำถามนี้เคยใช้เล่นแล้ว ลบไม่ได้ (แก้ไขได้)', 409)
   const [tried] = await db.select({ id: practiceAttempts.id }).from(practiceAttempts).where(eq(practiceAttempts.quizId, id)).limit(1)
