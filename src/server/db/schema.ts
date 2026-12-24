@@ -134,7 +134,7 @@ export const pointEvents = sqliteTable(
       .references(() => students.id),
     delta: integer('delta').notNull(),
     reason: text('reason').notNull(),
-    source: text('source', { enum: ['manual', 'assignment', 'attendance', 'live', 'video', 'quest', 'streak', 'wheel', 'exam'] }).notNull(),
+    source: text('source', { enum: ['manual', 'assignment', 'attendance', 'live', 'video', 'quest', 'streak', 'wheel', 'exam', 'practice'] }).notNull(),
     refId: text('ref_id'),
     createdAt: integer('created_at').notNull(),
   },
@@ -1034,4 +1034,48 @@ export const pollAnswers = sqliteTable(
     answeredAt: integer('answered_at').notNull(),
   },
   (t) => [uniqueIndex('poll_answers_once').on(t.pollId, t.studentId)],
+)
+
+/** สนามลองทำ: ชุดคำถามที่เปิดให้ห้องหนึ่งลองทำ (มีแถว = เปิด/ตั้งวันเปิดไว้ · ลบแถว = ปิด ผลที่ทำไปแล้วยังอยู่) */
+export const practiceOpens = sqliteTable(
+  'practice_opens',
+  {
+    id: text('id').primaryKey(),
+    quizId: text('quiz_id')
+      .notNull()
+      .references(() => cardQuizzes.id, { onDelete: 'cascade' }),
+    classId: text('class_id')
+      .notNull()
+      .references(() => classes.id),
+    opensAt: integer('opens_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('practice_opens_once').on(t.quizId, t.classId), index('practice_opens_class_idx').on(t.classId, t.opensAt)],
+)
+
+/** การลองทำ 1 ครั้งของนักเรียน 1 คน (ไม่เก็บคะแนน) */
+export const practiceAttempts = sqliteTable(
+  'practice_attempts',
+  {
+    id: text('id').primaryKey(),
+    quizId: text('quiz_id')
+      .notNull()
+      .references(() => cardQuizzes.id),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id),
+    mode: text('mode', { enum: ['step', 'exam', 'redo'] }).notNull(),
+    layout: text('layout', { mode: 'json' }).$type<{ i: number; k: string; c: number[] }[]>().notNull(),
+    /** คำตอบต่อข้อ (ตำแหน่งที่นักเรียนเห็น) · null = ยังไม่ตอบ */
+    answers: text('answers', { mode: 'json' }).$type<(number | null)[]>().notNull(),
+    /** ถูก/ผิดต่อข้อ (บันทึกตอนส่ง) · null = ไม่ได้ตอบ */
+    marks: text('marks', { mode: 'json' }).$type<(boolean | null)[]>(),
+    correct: integer('correct').notNull().default(0),
+    total: integer('total').notNull(),
+    startedAt: integer('started_at').notNull(),
+    /** หมดเวลา (แบบเหมือนสอบจริง) */
+    endsAt: integer('ends_at'),
+    finishedAt: integer('finished_at'),
+  },
+  (t) => [index('practice_attempts_quiz_idx').on(t.quizId, t.studentId), index('practice_attempts_student_idx').on(t.studentId)],
 )

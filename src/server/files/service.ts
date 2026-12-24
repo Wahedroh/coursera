@@ -39,5 +39,11 @@ export async function canRead(db: Db, session: SessionInfo, key: string): Promis
   const exam = await db.get<{ ok: number }>(sql`
     SELECT 1 AS ok FROM makeup_exams m JOIN exam_sets e ON e.id = m.exam_set_id, json_each(e.questions) j
     WHERE m.student_id = ${session.studentId} AND m.status = 'in_progress' AND (j.value ->> 'image') = ${key}`)
-  return !!exam
+  if (exam) return true
+  if (!key.startsWith('quiz/')) return false
+  // สนามลองทำ: รูปโจทย์ของชุดที่นักเรียนคนนี้กดเริ่มทำแล้ว
+  const practice = await db.get<{ ok: number }>(sql`
+    SELECT 1 AS ok FROM practice_attempts a JOIN card_quizzes q ON q.id = a.quiz_id, json_each(q.questions) j
+    WHERE a.student_id = ${session.studentId} AND (j.value ->> 'image') = ${key} LIMIT 1`)
+  return !!practice
 }

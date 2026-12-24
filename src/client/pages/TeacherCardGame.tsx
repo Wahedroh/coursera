@@ -161,6 +161,9 @@ export default function TeacherCardGame() {
       <Card className="p-4 flex flex-col gap-2">
         <div className="flex justify-between items-center">
           <h2 className="font-bold"><Icon n="books" /> ชุดคำถาม</h2>
+          <Link to="/teacher/practice" className="ml-auto mr-2 text-sm font-bold text-board underline">
+            เปิดให้ลองทำเอง
+          </Link>
           <button type="button" className="rounded-xl border-2 border-line bg-white px-3 py-1.5 text-sm font-bold" onClick={() => setEditing({ id: null, title: '', questions: [{ q: '', choices: ['', '', '', ''], answer: 0 }] })}>
             + สร้างชุดคำถาม
           </button>
