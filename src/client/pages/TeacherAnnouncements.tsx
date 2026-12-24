@@ -9,6 +9,7 @@ import CopyButton from '../components/CopyDialog'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
+import LongText from '../components/LongText'
 
 type School = { schoolId: string; schoolName: string; classes: { id: string; name: string; grade: number | null }[] }
 const input = 'w-full border-2 border-line rounded-xl px-3 py-2 bg-white'
@@ -92,7 +93,7 @@ export default function TeacherAnnouncements() {
                     {a.pinned && <><Icon n="pin" />{' '}</>}
                     {a.title}
                   </div>
-                  {a.body && <p className="text-sm text-stone-600 whitespace-pre-line">{a.body}</p>}
+                  {a.body && <LongText text={a.body} className="text-sm text-stone-600" />}
                   <div className="mt-1 flex flex-wrap gap-1 items-center text-xs text-stone-500">
                     {a.published ? (
                       <Chip tone={a.readCount === a.total ? 'green' : 'amber'}>
