@@ -9,8 +9,9 @@ export const ANSWER_GRACE_MS = 5_000
 export const EXAM_LETTERS = ['A', 'B', 'C', 'D', 'E'] as const
 
 // ---------- คุมสอบด้วยกล้อง ----------
-/** ภาพคุมสอบลบอัตโนมัติหลังครูให้คะแนนกี่วัน */
-export const PROCTOR_RETENTION_DAYS = 30
+/** ภาพคุมสอบลบอัตโนมัติหลังนักเรียนส่งข้อสอบกี่วัน (ไม่ว่าครูให้คะแนนแล้วหรือยัง) */
+export const PROCTOR_RETENTION_DAYS = 7
+export const proctorDeleteAt = (submittedAt: number) => submittedAt + PROCTOR_RETENTION_DAYS * 86400_000
 /** ภาพต่อการสอบไม่เกิน (กันพื้นที่เต็ม) */
 export const MAX_PROCTOR_PHOTOS = 240
 /** สแกนโต๊ะก่อนเริ่มกี่ภาพ */

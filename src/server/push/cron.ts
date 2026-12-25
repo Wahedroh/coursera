@@ -34,7 +34,7 @@ export async function runCron(env: Pick<Env, 'DB' | 'BUCKET'>, t: number, send?:
   // สอบย้อนหลัง: หมดเวลาส่งให้ · หมดสิทธิ์ได้ 0 · เตือนก่อนหมดสิทธิ์
   const makeups = await sweepMakeups(getDb(env), t)
   const makeupReminders = await remindMakeupDeadlines(getDb(env), t)
-  // ภาพคุมสอบ: ลบเองหลังให้คะแนน 30 วัน
+  // ภาพคุมสอบ: ลบเองหลังสอบ 7 วัน
   const proctorPurged = await purgeProctorPhotos(getDb(env), env.BUCKET, t)
   // แชทห้อง: ลบข้อความเก่ากว่า 30 วัน
   const chatPurged = await purgeChat(getDb(env), t)
