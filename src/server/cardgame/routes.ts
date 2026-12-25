@@ -3,9 +3,9 @@ import { requireStudent, requireTeacher } from '../auth/middleware'
 import { getDb, now } from '../db/client'
 import type { AppEnv, SessionInfo } from '../env'
 import { parseBody } from '../http'
-import { appealDecisionSchema, appealSchema, cardQuizInputSchema, deviceAnswerSchema, endGameSchema, scanBatchSchema, startGameSchema } from '../../shared/cardgame'
+import { appealDecisionSchema, appealSchema, cardQuizInputSchema, deviceAnswerSchema, endGameSchema, lobbyCardsSchema, scanBatchSchema, startGameSchema } from '../../shared/cardgame'
 import { z } from 'zod'
-import { activeGameFor, answerOnDevice, appealLeave, beginGame, decideAppeal, classCards, createQuiz, deleteGame, deleteQuiz, endGame, gameResult, gameState, getQuiz, goTo, leaveGame, listQuizzes, markReady, recentGames, recordScans, reveal, startGame, studentGameView, updateQuiz } from './service'
+import { activeGameFor, answerOnDevice, appealLeave, beginGame, decideAppeal, classCards, createQuiz, deleteGame, deleteQuiz, endGame, gameResult, gameState, getQuiz, goTo, leaveGame, listQuizzes, markReady, recentGames, recordLobbyCards, recordScans, reveal, startGame, studentGameView, updateQuiz } from './service'
 
 export const teacherCardRoutes = new Hono<AppEnv>()
 teacherCardRoutes.use('*', requireTeacher)
@@ -29,6 +29,10 @@ teacherCardRoutes.post('/card-games', async (c) => {
   return c.json({ id: await startGame(getDb(c.env), quizId, classId, now()) })
 })
 teacherCardRoutes.get('/card-games/:id', async (c) => c.json(await gameState(getDb(c.env), c.req.param('id'))))
+teacherCardRoutes.post('/card-games/:id/lobby-cards', async (c) => {
+  const { zipgradeIds } = await parseBody(c, lobbyCardsSchema)
+  return c.json(await recordLobbyCards(getDb(c.env), c.req.param('id'), zipgradeIds, now()))
+})
 teacherCardRoutes.post('/card-games/:id/scans', async (c) => {
   const { qIndex, scans } = await parseBody(c, scanBatchSchema)
   return c.json(await recordScans(getDb(c.env), c.req.param('id'), qIndex, scans, now()))

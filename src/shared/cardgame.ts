@@ -73,6 +73,8 @@ export type CardQuizInput = z.infer<typeof cardQuizInputSchema>
 export type CardQuestion = { q: string; image?: string; choices: string[]; answer: number; seconds?: number; fill?: FillKey }
 
 export const startGameSchema = z.object({ quizId: z.string(), classId: z.string() })
+/** ห้องรอ: การ์ดที่ครูสแกน */
+export const lobbyCardsSchema = z.object({ zipgradeIds: z.array(z.string().min(1).max(40)).min(1).max(200) })
 export const scanBatchSchema = z.object({
   qIndex: z.number().int().min(0),
   scans: z.array(z.object({ zipgradeId: z.string().min(1).max(40), answer: z.number().int().min(0).max(3) })).max(200),
@@ -95,7 +97,7 @@ export type CardGameState = {
   revealed: boolean
   ended: boolean
   /** นักเรียนที่อ่านกฎแล้ว พร้อมเล่นในเครื่องตัวเอง (พร้อมตัวละคร) */
-  ready: { id: string; avatar: Record<string, unknown> | null }[]
+  ready: { id: string; via: 'card' | 'device'; avatar: Record<string, unknown> | null }[]
   /** เลขที่ = ลำดับในห้อง (เริ่ม 1) */
   roster: { id: string; no: number; zipgradeId: string; name: string }[]
   /** คำตอบของข้อปัจจุบัน */
