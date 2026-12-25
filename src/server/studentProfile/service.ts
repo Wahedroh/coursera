@@ -46,7 +46,6 @@ export async function studentProfile(db: Db, studentId: string, t: number): Prom
     pets: av.pets,
     petStage: ps.companion?.stage ?? 1,
     petBond: ps.companion?.bond ?? 0,
-    bossWins: ps.bossWins,
     items: av.items,
     exp,
     level,

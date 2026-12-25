@@ -3,7 +3,6 @@ import { shownPet } from '../../shared/avatar'
 import { TEST_ZIPGRADE_IDS } from '../../shared/eggItems'
 import { BOND_STAGES, DUPLICATE_BOND, stageOf, type Stage } from '../../shared/evolution'
 import type { PetState } from '../../shared/pets'
-import { BOSS_BOND_REWARD } from '../../shared/boss'
 import { newId, type Db } from '../db/client'
 import { bossClaims, eggs, petSpans, petStages, studentAvatars, students } from '../db/schema'
 import { termWindow } from '../terms/service'
@@ -47,6 +46,9 @@ export async function syncCompanion(db: Db, studentId: string, t: number, pets?:
   const start = any ? t : Math.min((await termWindow(db)).start, t)
   await db.insert(petSpans).values({ id: newId(), studentId, characterId: current, fromAt: start, toAt: null }).onConflictDoNothing()
 }
+
+/** บอสประจำสัปดาห์เลิกใช้แล้ว — ความผูกพันที่เคยได้ (ครั้งละ 20) ยังนับอยู่ ร่างของสัตว์จะได้ไม่ถอย */
+const BOSS_BOND_REWARD = 20
 
 /** ความผูกพันของสัตว์แต่ละตัว = EXP บวกในช่วงที่เป็นคู่หู + รางวัลล้มบอสตอนเป็นคู่หู + ตัวซ้ำ */
 async function bonds(db: Db, studentId: string, count: Map<string, number>): Promise<Map<string, number>> {
@@ -92,14 +94,12 @@ export async function petState(db: Db, studentId: string, t: number): Promise<Pe
       .onConflictDoUpdate({ target: [petStages.studentId, petStages.characterId], set: { maxStage: r.maxStage, updatedAt: t } })
   }
   const current = await companionOf(db, studentId, order)
-  const [{ wins }] = await db.select({ wins: sql<number>`count(*)` }).from(bossClaims).where(eq(bossClaims.studentId, studentId))
   const b = current ? (bond.get(current) ?? 0) : 0
   return {
     companion: current
       ? { characterId: current, bond: b, stage: stages[current], nextAt: stages[current] === 3 ? null : BOND_STAGES[stages[current]], seenStage: (saved.get(current)?.seenStage ?? 1) as Stage }
       : null,
     stages,
-    bossWins: wins,
     isTest: TEST_ZIPGRADE_IDS.includes(st.zipgradeId),
   }
 }

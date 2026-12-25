@@ -1,6 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { TeacherBossCard } from '../components/BossCard'
 import { api, fullName } from '../api'
 import type { StudentAdminRow } from '../../server/roster/service'
 import type { Gradebook } from '../../shared/assignments'
@@ -118,7 +117,6 @@ export default function TeacherClass() {
             </Link>
           </div>
           {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
-          <TeacherBossCard classId={data.class.id} />
           <AddStudentForm
             classId={data.class.id}
             onAdded={(name) => {

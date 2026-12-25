@@ -1,6 +1,8 @@
-import { avatarBounds, avatarPixels, type AvatarConfig } from '../../shared/avatar'
+import type { AvatarConfig } from '../../shared/avatar'
 import { characterById, RARITY_LABEL, type Rarity } from '../../shared/characters'
 import { characterRows, STAGE_LABEL, type Stage } from '../../shared/evolution'
+import { avatarSticker, rowsSticker, STICKER_PAD, type StickerSpec } from '../../shared/sticker'
+import { stickerCanvas } from './stickerArt'
 
 /** ข้อมูลบนการ์ดโชว์ — ห้ามมีชื่อจริง ห้อง รหัส หรือโรงเรียน (นักเรียนเป็นผู้เยาว์ · การ์ดแชร์ลงโซเชียล) */
 export type ShowcaseData = {
@@ -9,7 +11,6 @@ export type ShowcaseData = {
   pet: { characterId: string; stage: Stage } | null
   level: number
   badges: { icon: string; title: string }[]
-  bossWins: number
   collected: number
 }
 
@@ -24,17 +25,11 @@ const BG: Record<Rarity, [string, string]> = {
 }
 const FONT = "'Noto Sans Thai', system-ui, sans-serif"
 
-function drawRows(g: CanvasRenderingContext2D, rows: readonly string[], pal: Record<string, string>, cx: number, bottom: number, px: number) {
-  const w = rows[0].length * px
-  const x0 = Math.round(cx - w / 2)
-  const y0 = bottom - rows.length * px
-  rows.forEach((row, y) =>
-    [...row].forEach((ch, x) => {
-      if (ch === '.' || !pal[ch]) return
-      g.fillStyle = pal[ch]
-      g.fillRect(x0 + x * px, y0 + y * px, px, px)
-    }),
-  )
+/** วางสติกเกอร์ให้เท้าอยู่ที่ floor · px = ขนาดต่อช่อง */
+function drawSticker(g: CanvasRenderingContext2D, spec: StickerSpec, cx: number, floor: number, px: number) {
+  const w = (spec.box.w + 2 * STICKER_PAD) * px
+  const h = (spec.box.h + 2 * STICKER_PAD) * px
+  g.drawImage(stickerCanvas(spec, 4), cx - w / 2, floor - h + STICKER_PAD * px, w, h)
 }
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -80,20 +75,9 @@ export async function drawShowcase(d: ShowcaseData): Promise<Blob> {
   g.beginPath()
   g.ellipse(SHOWCASE_W / 2, floor + 10, 380, 50, 0, 0, Math.PI * 2)
   g.fill()
-  const px = avatarPixels(d.avatar)
-  const b = avatarBounds(px)
-  const s = 30
-  const ax = (pet ? 330 : SHOWCASE_W / 2) - (b.w * s) / 2
-  const ay = floor - b.h * s
-  for (const [x, y, c] of px) {
-    g.fillStyle = c
-    g.fillRect(ax + (x - b.x) * s, ay + (y - b.y) * s, s, s)
-  }
-  if (pet && d.pet) {
-    const rows = characterRows(pet, d.pet.stage)
-    // ขนาดช่องคงที่ → ร่างที่โตกว่าดูตัวใหญ่กว่าจริง (ร่างแรก ~260px · ร่างสมบูรณ์ ~430px)
-    drawRows(g, rows, pet.palette, 790, floor, 26)
-  }
+  drawSticker(g, avatarSticker(d.avatar), pet ? 330 : SHOWCASE_W / 2, floor, 30)
+  // ขนาดช่องคงที่ → ร่างที่โตกว่าดูตัวใหญ่กว่าจริง (ร่างแรก ~260px · ร่างสมบูรณ์ ~430px)
+  if (pet && d.pet) drawSticker(g, rowsSticker(characterRows(pet, d.pet.stage), pet.palette), 790, floor, 26)
 
   // กล่องข้อมูล
   g.fillStyle = 'rgba(255,255,255,0.92)'
@@ -108,7 +92,7 @@ export async function drawShowcase(d: ShowcaseData): Promise<Blob> {
   }
   g.font = `700 40px ${FONT}`
   g.fillStyle = '#1f2937'
-  g.fillText(`🐾 สะสม ${d.collected} ตัว   ⚔️ ล้มบอส ${d.bossWins} ครั้ง`, SHOWCASE_W / 2, 1390)
+  g.fillText(`🐾 สะสม ${d.collected} ตัว`, SHOWCASE_W / 2, 1390)
   const icons = d.badges.slice(0, 8).map((x) => x.icon)
   if (icons.length) {
     g.font = `400 72px ${FONT}`

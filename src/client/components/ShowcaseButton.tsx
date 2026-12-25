@@ -37,7 +37,6 @@ export default function ShowcaseButton({ config, nickname, pets }: { config: Ava
           pet: id ? { characterId: id, stage: pet.stages[id] ?? 1 } : null,
           level: exp.level,
           badges: badges.filter((b) => b.earned).map((b) => ({ icon: b.icon, title: b.title })),
-          bossWins: pet.bossWins,
           collected: pets.length,
         }),
       )

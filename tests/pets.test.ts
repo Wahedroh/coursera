@@ -104,11 +104,21 @@ it('duplicates add 50 bond per extra copy', async () => {
   expect((await petState(db(), s, T + 10)).companion?.bond).toBe(100)
 })
 
+it('บอสเลิกใช้แล้ว แต่ความผูกพันที่เคยได้จากบอสยังนับ (ครั้งละ 20)', async () => {
+  const { bossClaims } = await import('../src/server/db/schema')
+  const { classId } = await seedClass(db())
+  const s = (await seedStudent(db(), classId)).id
+  await egg(s, 'owl-green', T)
+  await exp(s, 90, T + 1)
+  for (const w of [1, 2]) await db().insert(bossClaims).values({ id: newId(), studentId: s, classId, weekStart: w, characterId: 'owl-green', claimedAt: T + 2 })
+  expect((await petState(db(), s, T + 10)).companion).toMatchObject({ bond: 130, stage: 2 })
+})
+
 it('student without pets has no companion', async () => {
   const s = await student()
   await exp(s, 300, T + 1)
   const st = await petState(db(), s, T + 10)
-  expect(st).toMatchObject({ companion: null, stages: {}, bossWins: 0, isTest: false })
+  expect(st).toMatchObject({ companion: null, stages: {}, isTest: false })
 })
 
 it('routes: GET pet and POST seen', async () => {
@@ -124,13 +134,13 @@ it('routes: GET pet and POST seen', async () => {
   expect((await postJson('/api/student/pet/seen', { characterId: 'cat-gray' }, { cookie: c })).status).toBe(404)
 })
 
-it('teacher profile shows companion stage, bond and boss wins', async () => {
+it('teacher profile shows companion stage and bond', async () => {
   const { studentProfile } = await import('../src/server/studentProfile/service')
   const s = await student()
   await egg(s, 'owl-green', T)
   await exp(s, 400, T + 1)
   const p = await studentProfile(db(), s, T + 10)
-  expect(p).toMatchObject({ pet: 'owl-green', petStage: 3, petBond: 400, bossWins: 0 })
+  expect(p).toMatchObject({ pet: 'owl-green', petStage: 3, petBond: 400 })
 })
 
 it('concurrent syncs never create two open spans (bond not doubled)', async () => {

@@ -1,19 +1,18 @@
 import { expect, test } from '@playwright/test'
 
-test('นักเรียนเห็นบอสประจำสัปดาห์ + คู่หู และสร้างการ์ดแชร์ได้ · ครูเห็นบอสในหน้าห้อง', async ({ page: s, browser }) => {
+test('คู่หูและการ์ดแชร์ตัวละครใช้ได้ · ไม่มีบอสประจำห้องแล้วทั้งฝั่งนักเรียนและครู', async ({ page: s, browser }) => {
   await s.goto('/')
   await s.getByLabel('รหัสนักเรียน (ZipGrade ID)').fill('3')
   await s.getByRole('button', { name: 'ถัดไป' }).click()
   for (const d of '1357') await s.getByRole('button', { name: d, exact: true }).click()
   await expect(s.getByRole('heading', { name: /สวัสดี/ })).toBeVisible()
 
-  const boss = s.getByTestId('boss-card')
-  await expect(boss).toBeVisible()
-  await expect(boss.getByRole('progressbar', { name: 'เลือดบอส' })).toBeVisible()
-  await expect(boss).toContainText(/บอสประจำสัปดาห์ของห้อง/)
   const pet = s.getByTestId('pet-card')
   await expect(pet).toBeVisible()
   await expect(pet).toContainText(/คู่หู/)
+  await expect(pet.getByRole('img').first().locator('img')).toBeVisible()
+  // บอสประจำห้องเลิกใช้แล้ว
+  await expect(s.getByText('บอส')).toHaveCount(0)
   // หน้าต่างฉลองวิวัฒนาการ (ถ้ามี) ปิดได้
   const celebrate = s.getByRole('dialog', { name: 'วิวัฒนาการ' })
   if (await celebrate.isVisible()) {
@@ -34,7 +33,6 @@ test('นักเรียนเห็นบอสประจำสัปด�
   await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
   await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
   await t.getByRole('link', { name: 'โรงเรียนทดสอบ ชั้น 1', exact: true }).click()
-  const tb = t.getByTestId('boss-card')
-  await expect(tb).toBeVisible()
-  await expect(tb).toContainText(/ยังไม่ได้ช่วย \d+ คน/)
+  await expect(t.getByRole('link', { name: 'ตารางทวงงาน' })).toBeVisible()
+  await expect(t.getByText('บอส')).toHaveCount(0)
 })

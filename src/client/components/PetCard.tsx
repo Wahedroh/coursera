@@ -56,7 +56,7 @@ export default function PetCard({ state, onChanged }: { state: PetState | null; 
             💗 ความผูกพัน {c.bond}
             {c.nextAt === null ? ' · ร่างสมบูรณ์แล้ว!' : ` · อีก ${Math.max(0, c.nextAt - c.bond)} จะวิวัฒนาการ`}
           </p>
-          <p className="text-[11px] text-stone-400">ได้จากมาเรียน ส่งงาน ดูคลิป และล้มบอส ตอนที่ตัวนี้เป็นคู่หู</p>
+          <p className="text-[11px] text-stone-400">ได้จากมาเรียน ส่งงาน และดูคลิป ตอนที่ตัวนี้เป็นคู่หู</p>
           {state.isTest && (
             <div className="mt-2 flex flex-wrap gap-1 text-xs">
               {([1, 2, 3] as const).map((s) => (

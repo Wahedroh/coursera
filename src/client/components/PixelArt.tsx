@@ -1,20 +1,36 @@
-import { avatarBounds, avatarPixels, DEFAULT_AVATAR, HAND_ITEMS, OFFHAND_ITEMS, type AvatarConfig, type HandItem, type OffhandItem } from '../../shared/avatar'
-import { eggItemById, itemKey } from '../../shared/eggItems'
+import { useEffect, useState } from 'react'
+import { DEFAULT_AVATAR, HAND_ITEMS, OFFHAND_ITEMS, type AvatarConfig, type HandItem, type OffhandItem } from '../../shared/avatar'
 import { characterById } from '../../shared/characters'
+import { eggItemById, itemKey } from '../../shared/eggItems'
 import { characterRows, STAGE_LABEL, type Stage } from '../../shared/evolution'
-import { bossById } from '../../shared/boss'
+import { avatarSticker, itemSticker, rowsSticker, STICKER_PAD, type StickerSpec } from '../../shared/sticker'
+import { cachedSticker, loadSticker, stickerScale } from '../lib/stickerArt'
 
 const EGG = ['...kkkk...', '..kwwwwk..', '.kwwbwwwk.', '.kwwwwbwk.', 'kwbwwwwwwk', 'kwwwwbwwwk', 'kwwbwwwwwk', 'kwwwwwwbwk', '.kwwwwwwk.', '..kkkkkk..']
 const EGG_PAL: Record<string, string> = { k: '#8a5b00', w: '#FFF8E7', b: '#7EC8E3' }
 
-function Pixels({ rows, pal, size, label }: { rows: readonly string[]; pal: Record<string, string>; size: number; label: string }) {
-  const w = rows[0].length
+/** สติกเกอร์นูน · กรอบเท่าตัวละคร (size px ต่อช่อง) ส่วนขอบขาวกับเงาล้นออกนอกกรอบเล็กน้อย */
+function Sticker({ id, spec, size, label }: { id: string; spec: StickerSpec; size: number; label: string }) {
+  const m = stickerScale(size)
+  const key = `${m}|${id}`
+  // เปลี่ยนชุดระหว่างแต่งตัว: ค้างภาพเดิมไว้จนภาพใหม่เสร็จ (ไม่กะพริบ)
+  const [src, setSrc] = useState(() => cachedSticker(key))
+  useEffect(() => {
+    let on = true
+    loadSticker(key, () => spec, m)
+      .then((u) => on && setSrc(u))
+      .catch(() => {})
+    return () => {
+      on = false
+    }
+    // spec สร้างจาก id เดียวกันเสมอ จึงดูแค่ key
+  }, [key, m])
+  const { w, h } = spec.box
+  const pad = STICKER_PAD * size
   return (
-    <svg width={w * size} height={rows.length * size} viewBox={`0 0 ${w} ${rows.length}`} shapeRendering="crispEdges" role="img" aria-label={label}>
-      {rows.flatMap((row, y) =>
-        [...row].map((ch, x) => (ch !== '.' && pal[ch] ? <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} fill={pal[ch]} /> : null)),
-      )}
-    </svg>
+    <span role="img" aria-label={label} data-ready={src ? '' : undefined} className="relative inline-block shrink-0 align-bottom" style={{ width: w * size, height: h * size }}>
+      {src && <img src={src} alt="" aria-hidden draggable={false} className="pointer-events-none absolute max-w-none" style={{ left: -pad, top: -pad, width: w * size + 2 * pad, height: h * size + 2 * pad }} />}
+    </span>
   )
 }
 
@@ -22,24 +38,17 @@ function Pixels({ rows, pal, size, label }: { rows: readonly string[]; pal: Reco
 export function CharacterArt({ id, size = 5, stage = 1 }: { id: string; size?: number; stage?: Stage }) {
   const c = characterById(id)
   if (!c) return null
-  return <Pixels rows={characterRows(c, stage)} pal={c.palette} size={size} label={stage === 1 ? c.name : `${c.name} ${STAGE_LABEL[stage]}`} />
+  return <Sticker id={`c:${id}:${stage}`} spec={rowsSticker(characterRows(c, stage), c.palette)} size={size} label={stage === 1 ? c.name : `${c.name} ${STAGE_LABEL[stage]}`} />
 }
 
 export function EggArt({ size = 6 }: { size?: number }) {
-  return <Pixels rows={EGG} pal={EGG_PAL} size={size} label="ไข่" />
+  return <Sticker id="egg" spec={rowsSticker(EGG, EGG_PAL)} size={size} label="ไข่" />
 }
 
-/** ตัวละครแต่งเองของนักเรียน · กรอบขยายเองเมื่อมีชุดพิเศษ/อุปกรณ์ล้นออกนอกตัว */
+/** ตัวละครแต่งเองของนักเรียน · กรอบขยายเองเมื่อมีชุดพิเศษ/อุปกรณ์ล้นออกนอกตัว · ชุดพิเศษขอบทอง */
 export function AvatarArt({ config, size = 6, label = 'ตัวละครของฉัน' }: { config: AvatarConfig; size?: number; label?: string }) {
-  const px = avatarPixels(config)
-  const b = avatarBounds(px)
-  return (
-    <svg width={b.w * size} height={b.h * size} viewBox={`${b.x} ${b.y} ${b.w} ${b.h}`} shapeRendering="crispEdges" role="img" aria-label={label}>
-      {px.map(([x, y, c]) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} fill={c} />
-      ))}
-    </svg>
-  )
+  const { pet: _, ...look } = config
+  return <Sticker id={`a:${JSON.stringify(look)}`} spec={avatarSticker(config)} size={size} label={label} />
 }
 
 /** ภาพของแถมจากไข่: อุปกรณ์ (เฉพาะตัวของ) · ชุดพิเศษ (ใส่บนตัวละครเริ่มต้น) · ตัวละครลึกลับ */
@@ -49,33 +58,6 @@ export function ItemArt({ id, size = 4 }: { id: string; size?: number }) {
   const key = itemKey(id)
   if (it.kind === 'secret') return <CharacterArt id={key} size={size} />
   if (it.kind === 'outfit') return <AvatarArt config={{ ...DEFAULT_AVATAR, job: key as AvatarConfig['job'] }} size={Math.max(2, size - 2)} label={it.name} />
-  const px = it.kind === 'hand' ? HAND_ITEMS[key as HandItem].px : OFFHAND_ITEMS[key as OffhandItem].px
-  const xs = px.map((p) => p[0])
-  const ys = px.map((p) => p[1])
-  const x0 = Math.min(...xs)
-  const y0 = Math.min(...ys)
-  const w = Math.max(...xs) - x0 + 1
-  const h = Math.max(...ys) - y0 + 1
-  const s = Math.max(2, Math.floor((size * 10) / Math.max(w, h)))
-  return (
-    <svg width={w * s} height={h * s} viewBox={`${x0} ${y0} ${w} ${h}`} shapeRendering="crispEdges" role="img" aria-label={it.name}>
-      {px.map(([x, y, c]) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} fill={c} />
-      ))}
-    </svg>
-  )
-}
-
-/** บอสประจำสัปดาห์ · ล้มแล้วเป็นสีเทา */
-export function BossArt({ id, size = 6, defeated = false }: { id: string; size?: number; defeated?: boolean }) {
-  const b = bossById(id)
-  if (!b) return null
-  const pal = defeated ? Object.fromEntries(Object.entries(b.palette).map(([k, v]) => [k, grey(v)])) : b.palette
-  return <Pixels rows={b.rows} pal={pal} size={size} label={b.name} />
-}
-function grey(hex: string): string {
-  const n = parseInt(hex.slice(1), 16)
-  const g = Math.round(((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) * 0.8 + 40)
-  const h = Math.min(255, g).toString(16).padStart(2, '0')
-  return `#${h}${h}${h}`
+  const spec = itemSticker(it.kind === 'hand' ? HAND_ITEMS[key as HandItem].px : OFFHAND_ITEMS[key as OffhandItem].px, key === 'book')
+  return <Sticker id={`i:${id}`} spec={spec} size={Math.max(2, Math.floor((size * 10) / Math.max(spec.box.w, spec.box.h)))} label={it.name} />
 }

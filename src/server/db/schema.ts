@@ -873,7 +873,7 @@ export const petStages = sqliteTable(
   (t) => [uniqueIndex('pet_stages_student_character_unique').on(t.studentId, t.characterId)],
 )
 
-/** รับรางวัลล้มบอสประจำสัปดาห์ (คนละครั้งต่อสัปดาห์) · character = คู่หูตอนรับ (ได้ความผูกพันเพิ่ม) */
+/** (เลิกใช้แล้ว · เก็บไว้เพราะความผูกพันที่เคยได้ยังนับ) รับรางวัลล้มบอสประจำสัปดาห์ (คนละครั้งต่อสัปดาห์) · character = คู่หูตอนรับ (ได้ความผูกพันเพิ่ม) */
 export const bossClaims = sqliteTable(
   'boss_claims',
   {
