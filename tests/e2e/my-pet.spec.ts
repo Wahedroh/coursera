@@ -21,6 +21,20 @@ test('คู่หูและการ์ดแชร์ตัวละคร�
   }
 
   await s.goto('/me/avatar')
+  // ตัวละครหมุนดูรอบตัวได้: กดปุ่ม และลากด้วยนิ้ว/เมาส์
+  const spin = s.getByTestId('avatar-preview').getByRole('img', { name: 'ตัวละครของฉัน' })
+  const shot = () => spin.evaluate((el) => (el as HTMLCanvasElement).toDataURL())
+  const start = await shot()
+  await s.getByRole('button', { name: 'หมุนตัวละครไปทางขวา' }).click()
+  await expect.poll(shot).not.toBe(start)
+  await s.waitForTimeout(500)
+  const turned = await shot()
+  const box = (await spin.boundingBox())!
+  await s.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await s.mouse.down()
+  await s.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 4 })
+  await s.mouse.up()
+  expect(await shot()).not.toBe(turned)
   await s.getByRole('button', { name: /แชร์การ์ดตัวละคร/ }).click()
   const card = s.getByRole('dialog', { name: 'การ์ดโชว์ตัวละคร' })
   await expect(card.getByRole('img', { name: 'การ์ดโชว์ตัวละคร' })).toBeVisible()

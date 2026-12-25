@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiClientError } from '../api'
-import { AvatarArt, CharacterArt } from '../components/PixelArt'
+import { SpinAvatar, CharacterArt } from '../components/PixelArt'
 import { characterById } from '../../shared/characters'
 import { DEFAULT_AVATAR, OUTFIT_COLORS, OUTFIT_COLOR_NAMES, HAIR_COLORS, HAIR_LABEL, HAIR_STYLES, HAND_IDS, HAND_ITEMS, HEADWEAR, HEADWEAR_COLORS, HEADWEAR_LABEL, isSpecialJob, JOB_IDS, JOBS, OFFHAND_IDS, OFFHAND_ITEMS, SKINS, SPECIAL_JOBS, shownPet, type AvatarConfig } from '../../shared/avatar'
 import { Button, Card, ErrorBox, Loading } from '../ui'
@@ -108,15 +108,14 @@ export default function StudentAvatar() {
       </header>
       <section className="p-5 flex flex-col gap-5">
         <Card className="p-4 flex flex-col gap-5 bg-[#FDFBF3]">
-          <div className="bg-[#E8DFC4] border-4 border-[#D2C9AE] flex flex-col items-center justify-center py-6 gap-5" data-testid="avatar-preview">
-            <div className="flex items-end gap-1">
-              <AvatarArt config={cfg} size={14} />
+          <div className="bg-[#E8DFC4] border-4 border-[#D2C9AE] flex flex-col items-center justify-center py-6 gap-2" data-testid="avatar-preview">
+            <SpinAvatar config={cfg} size={14}>
               {shownPet(cfg, pets) && (
                 <span className="mb-1">
                   <CharacterArt id={shownPet(cfg, pets)!} size={7} stage={stages[shownPet(cfg, pets)!] ?? 1} />
                 </span>
               )}
-            </div>
+            </SpinAvatar>
             <span className="font-bold text-lg min-h-7">{nickname.trim()}</span>
           </div>
           <ShowcaseButton config={cfg} nickname={nickname} pets={pets} />
