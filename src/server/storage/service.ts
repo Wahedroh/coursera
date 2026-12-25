@@ -183,7 +183,7 @@ export const STORAGE_GROUPS = [
   { id: 'quiz', label: 'รูปโจทย์ (เกมการ์ด/คำถามท้ายคลิป)' },
   { id: 'pay', label: 'QR รับเงินค่าเอกสาร' },
   { id: 'exam', label: 'ข้อสอบย้อนหลัง (PDF/รูป)' },
-  { id: 'proctor', label: 'ภาพคุมสอบ (ลบเองหลังให้คะแนน 30 วัน)' },
+  { id: 'proctor', label: 'ภาพคุมสอบ (ลบเองหลังสอบ 7 วัน)' },
   { id: 'face', label: 'รูปหน้านักเรียน' },
   { id: 'other', label: 'อื่น ๆ' },
 ] as const

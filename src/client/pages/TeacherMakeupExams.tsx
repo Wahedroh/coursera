@@ -4,7 +4,7 @@ import { api } from '../api'
 import { epochToLocal, localToEpoch } from '../lib/format'
 import { downloadA4Pdf } from '../lib/pdf'
 import { fileUrl } from '../lib/upload'
-import { EXAM_LETTERS, leftText, MAKEUP_STATUS_LABEL, PROCTOR_KIND_LABEL, PROCTOR_RETENTION_DAYS, type ExamSetSummary, type MakeupStatus, type TeacherMakeupDetail, type TeacherMakeupRow, type TeacherMakeups } from '../../shared/makeupExam'
+import { EXAM_LETTERS, leftText, MAKEUP_STATUS_LABEL, PROCTOR_KIND_LABEL, PROCTOR_RETENTION_DAYS, proctorDeleteAt, type ExamSetSummary, type MakeupStatus, type TeacherMakeupDetail, type TeacherMakeupRow, type TeacherMakeups } from '../../shared/makeupExam'
 import Icon from '../components/Icon'
 import ZipgradeSheet from '../components/ZipgradeSheet'
 import { useFileViewer } from '../components/FileViewer'
@@ -351,7 +351,7 @@ function ApproveForm({
           <label className="flex items-start gap-2 sm:col-span-2">
             <input type="checkbox" className="mt-1" checked={proctor} onChange={(e) => setProctor(e.target.checked)} aria-label="คุมสอบด้วยกล้อง" />
             <span>
-              📷 คุมสอบด้วยกล้อง <span className="text-xs text-stone-500">— กล้องหลังสแกนโต๊ะก่อนเริ่ม · กล้องหน้าถ่ายสุ่มระหว่างสอบ · สุ่มสแกนซ้ำ 1 ครั้ง · ลบภาพเองหลังให้คะแนน {PROCTOR_RETENTION_DAYS} วัน</span>
+              📷 คุมสอบด้วยกล้อง <span className="text-xs text-stone-500">— กล้องหลังสแกนโต๊ะก่อนเริ่ม · กล้องหน้าถ่ายสุ่มระหว่างสอบ · สุ่มสแกนซ้ำ 1 ครั้ง · ลบภาพเองหลังสอบ {PROCTOR_RETENTION_DAYS} วัน</span>
             </span>
           </label>
         </>
@@ -573,14 +573,23 @@ function ProctorPhotos({ d }: { d: TeacherMakeupDetail }) {
   const returns = d.events.filter((e) => e.kind === 'return' || e.kind === 'camera-off').map((e) => e.at)
   const flagged = new Set(returns.map((t) => d.photos.find((p) => p.at >= t)?.key).filter(Boolean))
   const time = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const day = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const deleteAt = d.submittedAt ? proctorDeleteAt(d.submittedAt) : null
+  const deleted = !d.photos.length && deleteAt !== null && Date.now() >= deleteAt
   return (
     <Card className="p-3 flex flex-col gap-2 lg:col-span-2">
       <div className="flex flex-wrap items-baseline gap-2">
         <b className="mr-auto">📷 ภาพคุมสอบ ({d.photos.length})</b>
         {d.consentAt && <span className="text-xs text-board" data-testid="pdpa-consent">🔒 นักเรียนยินยอม PDPA เมื่อ {time.format(d.consentAt)}</span>}
-        <span className="text-xs text-stone-500">เฉพาะครูดูได้ · ลบอัตโนมัติ {PROCTOR_RETENTION_DAYS} วันหลังให้คะแนน · กรอบแดง = ภาพแรกหลังออกจากหน้าจอ/กล้องปิด</span>
+        <span className="text-xs text-stone-500">เฉพาะครูดูได้ · ลบอัตโนมัติ {PROCTOR_RETENTION_DAYS} วันหลังสอบ · กรอบแดง = ภาพแรกหลังออกจากหน้าจอ/กล้องปิด</span>
       </div>
-      {!d.photos.length && <p className="text-sm text-red-700">ไม่มีภาพจากกล้อง</p>}
+      {d.photos.length > 0 && deleteAt && (
+        <p className={`text-sm ${d.status === 'submitted' ? 'rounded-lg bg-amber-50 px-3 py-2 font-semibold text-amber-900' : 'text-stone-600'}`} data-testid="proctor-delete-at">
+          ภาพชุดนี้จะถูกลบ {day.format(deleteAt)} น.{d.status === 'submitted' && ' — ดูภาพก่อนถึงเวลานี้ ลบแล้วกู้คืนไม่ได้'}
+        </p>
+      )}
+      {deleted && <p className="text-sm text-stone-600">ภาพถูกลบอัตโนมัติแล้ว (ครบ {PROCTOR_RETENTION_DAYS} วันหลังสอบ)</p>}
+      {!d.photos.length && !deleted && <p className="text-sm text-red-700">ไม่มีภาพจากกล้อง</p>}
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8" data-testid="proctor-photos">
         {d.photos.map((p) => (
           <button key={p.key} type="button" onClick={() => setBig(p.key)} className={`flex flex-col overflow-hidden rounded-lg border-2 text-left text-[11px] ${flagged.has(p.key) ? 'border-red-500' : p.kind === 'face' ? 'border-line' : 'border-amber-400'}`}>

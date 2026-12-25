@@ -809,7 +809,7 @@ export const makeupEvents = sqliteTable(
   (t) => [index('makeup_events_exam_idx').on(t.examId)],
 )
 
-/** ภาพคุมสอบ (เฉพาะครูดู) · ลบอัตโนมัติ 30 วันหลังครูให้คะแนน */
+/** ภาพคุมสอบ (เฉพาะครูดู) · ลบอัตโนมัติ 7 วันหลังสอบ */
 export const makeupPhotos = sqliteTable(
   'makeup_photos',
   {

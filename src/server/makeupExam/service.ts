@@ -561,12 +561,12 @@ export async function saveProctorPhoto(db: Db, bucket: R2Bucket, id: string, stu
   return { key }
 }
 
-/** ลบภาพคุมสอบของการสอบที่ครูให้คะแนนแล้ว (หรือปิดไปแล้ว) เกิน 30 วัน */
+/** ลบภาพคุมสอบของการสอบที่ส่งไปแล้วเกิน PROCTOR_RETENTION_DAYS วัน (ให้คะแนนแล้วหรือยังก็ลบ) · ไม่แตะคนที่กำลังสอบ */
 export async function purgeProctorPhotos(db: Db, bucket: R2Bucket, t: number): Promise<number> {
   const before = t - PROCTOR_RETENTION_DAYS * 86400_000
   const rows = await db.all<{ id: string; key: string }>(sql`
     SELECT p.id, p.key FROM makeup_photos p JOIN makeup_exams m ON m.id = p.exam_id
-    WHERE m.status IN ('graded', 'expired', 'rejected') AND m.updated_at < ${before} LIMIT 500`)
+    WHERE m.status != 'in_progress' AND COALESCE(m.submitted_at, p.at) < ${before} LIMIT 500`)
   if (!rows.length) return 0
   await removeFiles(db, bucket, rows.map((r) => r.key))
   for (let i = 0; i < rows.length; i += 50) await db.delete(makeupPhotos).where(inArray(makeupPhotos.id, rows.slice(i, i + 50).map((r) => r.id)))

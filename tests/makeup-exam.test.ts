@@ -253,6 +253,8 @@ it('คุมสอบด้วยกล้อง: สแกนโต๊ะ/ภ�
   const open = (c: string) => SELF.fetch(`http://x/api/files/${key}`, { headers: { cookie: c } })
   expect((await open(teacher)).status).toBe(200)
   expect((await open(sc)).status).toBe(404)
+  // กำลังสอบอยู่: ไม่ลบเด็ดขาด
+  expect(await purgeProctorPhotos(db(), env.BUCKET, Date.now() + 30 * 86400_000)).toBe(0)
   await req('POST', `/api/student/makeups/${id}/submit`, {}, dev(sc))
   expect((await photo(id, 'face', sc)).status).toBe(409)
   const detail = await json(await getJson(`/api/teacher/makeup-exams/${id}`, teacher))
@@ -261,10 +263,10 @@ it('คุมสอบด้วยกล้อง: สแกนโต๊ะ/ภ�
   expect(detail.photos.map((p: { kind: string }) => p.kind)).toEqual(['room', 'face'])
   expect(detail.events.map((e: { kind: string }) => e.kind)).toContain('camera-off')
 
-  // ให้คะแนนแล้ว: ยังไม่ครบ 30 วันไม่ลบ · ครบแล้วลบทั้งแถวและไฟล์
-  await putJson(`/api/teacher/makeup-exams/${id}/grade`, { score: 15, note: '' }, teacher)
-  expect(await purgeProctorPhotos(db(), env.BUCKET, Date.now())).toBe(0)
-  expect(await purgeProctorPhotos(db(), env.BUCKET, Date.now() + 31 * 86400_000)).toBe(2)
+  // นับ 7 วันจากเวลาส่ง ไม่ใช่เวลาให้คะแนน · ยังไม่ครบไม่ลบ · ครบแล้วลบทั้งแถวและไฟล์ แม้ครูยังไม่ให้คะแนน
+  const DAY = 86400_000
+  expect(await purgeProctorPhotos(db(), env.BUCKET, detail.submittedAt + 7 * DAY - 60_000)).toBe(0)
+  expect(await purgeProctorPhotos(db(), env.BUCKET, detail.submittedAt + 7 * DAY + 60_000)).toBe(2)
   expect((await json(await getJson(`/api/teacher/makeup-exams/${id}`, teacher))).photos).toEqual([])
   expect(await env.BUCKET.get(key)).toBeNull()
 })
