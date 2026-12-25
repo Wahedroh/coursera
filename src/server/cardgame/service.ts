@@ -3,6 +3,7 @@ import { todayBangkok } from '../../shared/attendance'
 import { CARD_EXP, DEVICE_GAME_WINDOW_MS, START_COUNTDOWN_MS, TIME_GRACE_MS, type CardGameResult, type CardGameState, type CardQuizInput, type CardQuizSummary, type StudentActiveGame, type StudentCardGame } from '../../shared/cardgame'
 import { newId, type Db } from '../db/client'
 import { attendanceDays, cardAnswers, cardGameLeaves, cardGameReady, cardGames, cardQuizzes, classes, pointEvents, practiceAttempts, practiceOpens, scoreItems, scores, studentAvatars, students } from '../db/schema'
+import { HTTPException } from 'hono/http-exception'
 import { apiError } from '../http'
 import { openDay, setStatuses } from '../attendance/service'
 
@@ -56,6 +57,22 @@ export async function classCards(db: Db, classId: string) {
   return { class: cls, students: await roster(db, classId) }
 }
 
+/** เริ่มเกมใหม่ = เกมที่ครูลืมกดจบของห้องนี้จบเอง (ป้าย "ครูเริ่มเกมแล้ว" จะได้ไม่ค้าง)
+ *  เหมือนครูกด "จบเกม" โดยไม่ติ๊กคะแนนเก็บ/เช็กชื่อ: นักเรียนได้ EXP ของข้อที่ตอบแล้ว
+ *  เฉพาะเกมที่ยังขึ้นป้ายอยู่ (3 ชม.) — เกมค้างเก่ากว่านั้นไม่แตะ ไม่แจก EXP ย้อนหลัง */
+async function endLeftovers(db: Db, classId: string, t: number): Promise<void> {
+  const open = await db
+    .select({ id: cardGames.id })
+    .from(cardGames)
+    .where(and(eq(cardGames.classId, classId), isNull(cardGames.endedAt), gt(cardGames.createdAt, t - DEVICE_GAME_WINDOW_MS)))
+  for (const g of open) {
+    await endGame(db, g.id, { saveScore: false, attendance: false }, t).catch((e: unknown) => {
+      // ครูกดจบ (409) หรือลบ (404) จากอีกจอพอดี = ไม่ค้างแล้ว ไม่เป็นไร
+      if (!(e instanceof HTTPException && (e.status === 409 || e.status === 404))) throw e
+    })
+  }
+}
+
 export async function startGame(db: Db, quizId: string, classId: string, t: number): Promise<string> {
   const quiz = await getQuiz(db, quizId)
   const [cls] = await db.select({ id: classes.id }).from(classes).where(eq(classes.id, classId))
@@ -63,6 +80,7 @@ export async function startGame(db: Db, quizId: string, classId: string, t: numb
   // การ์ดตอบได้แค่ A–D → ข้ามข้อเติมคำตอบ (ใช้ในสนามลองทำ)
   const questions = quiz.questions.filter((q) => !q.fill)
   if (!questions.length) throw apiError('no_card_questions', 'ชุดนี้มีแต่ข้อเติมคำตอบ เล่นเกมการ์ดไม่ได้ (ใช้ในสนามลองทำได้)', 409)
+  await endLeftovers(db, classId, t)
   const id = newId()
   // เริ่มที่ห้องรอ (questionStartedAt = null) · ครูกด "เริ่มเกม" → นับถอยหลัง (กด "เริ่มเลย" ข้ามได้)
   await db.insert(cardGames).values({ id, quizId, classId, questions, questionStartedAt: null, createdAt: t })

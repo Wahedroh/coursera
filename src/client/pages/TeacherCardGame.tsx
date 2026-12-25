@@ -2,14 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api'
 import VideoQuestionsEditor from '../components/VideoQuestionsEditor'
-import { LETTERS, MAX_CARD_QUESTIONS, TIME_OPTIONS, type CardQuestion, type CardQuizSummary } from '../../shared/cardgame'
+import { DEVICE_GAME_WINDOW_MS, LETTERS, MAX_CARD_QUESTIONS, TIME_OPTIONS, type CardQuestion, type CardQuizSummary } from '../../shared/cardgame'
 import { Button, Card, ErrorBox } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
 
 type School = { schoolId: string; schoolName: string; classes: { id: string; name: string }[] }
-type Game = { id: string; className: string; quizTitle: string; createdAt: number; endedAt: number | null; n: number }
+type Game = { id: string; classId: string; className: string; quizTitle: string; createdAt: number; endedAt: number | null; n: number }
 const input = 'w-full border-2 border-line rounded-xl px-3 py-2 bg-white'
 
 /** เกมตอบคำถามด้วยการ์ด QR: ชุดคำถาม · เริ่มเกม · พิมพ์การ์ด · เกมล่าสุด */
@@ -44,6 +44,9 @@ export default function TeacherCardGame() {
       })
       .catch((e) => setError(handle(e)))
   }, [handle])
+
+  /** เกมที่ยังไม่กดจบของห้องที่เลือก (ช่วงที่นักเรียนยังเห็นป้าย) → เซิร์ฟเวอร์จบให้เองเมื่อเริ่มเกมใหม่ */
+  const leftover = games.find((g) => g.classId === classId && !g.endedAt && g.createdAt > Date.now() - DEVICE_GAME_WINDOW_MS)
 
   async function start() {
     setBusy(true)
@@ -146,6 +149,14 @@ export default function TeacherCardGame() {
           <Button type="button" onClick={() => void start()} disabled={busy || !quizId || !classId || (!!chosen && chosen.fill === chosen.count)}>
             เริ่มเกม
           </Button>
+          {leftover && (
+            <p className="text-sm text-amber-800" data-testid="leftover-game">
+              ห้องนี้มีเกม “{leftover.quizTitle}” ที่ยังไม่ได้กดจบ · เริ่มเกมใหม่แล้วเกมเก่าจะจบเอง นักเรียนได้ EXP ข้อที่ตอบแล้ว แต่ไม่บันทึกคะแนนเก็บและเช็กชื่อ ถ้าอยากบันทึก{' '}
+              <Link to={`/teacher/card-games/${leftover.id}`} className="font-bold underline">
+                เปิดเกมเก่าไปกดจบก่อน
+              </Link>
+            </p>
+          )}
           {!!chosen?.fill && (
             <p className="text-sm text-amber-800" data-testid="fill-skip">
               {chosen.fill === chosen.count ? 'ชุดนี้มีแต่ข้อเติมคำตอบ เล่นเกมการ์ดไม่ได้ ใช้ในสนามลองทำได้' : `ชุดนี้มีข้อเติมคำตอบ ${chosen.fill} ข้อ เกมจะข้ามให้ เล่น ${chosen.count - chosen.fill} ข้อ`}
