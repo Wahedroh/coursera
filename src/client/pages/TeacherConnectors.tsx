@@ -66,9 +66,9 @@ export default function TeacherConnectors() {
       <Card className="p-4 flex flex-col gap-2">
         <h2 className="font-bold">Claude เห็นอะไรบ้าง</h2>
         <ul className="text-sm flex flex-col gap-1">
-          <li className="text-board">✓ ห้องเรียน ตารางสอน คาบ วันสอบ กิจกรรม สิ่งที่ต้องทำ</li>
-          <li className="text-board">✓ งานที่สั่ง และจำนวนคน ส่งแล้ว / ยังไม่ส่ง / ตรวจแล้ว · จำนวนคนขาดเรียน</li>
-          <li className="text-board">✓ จำนวนคำขอสอบย้อนหลัง ใบลา รายงานแชท และการแจ้งเตือน</li>
+          <li className="text-ok">✓ ห้องเรียน ตารางสอน คาบ วันสอบ กิจกรรม สิ่งที่ต้องทำ</li>
+          <li className="text-ok">✓ งานที่สั่ง และจำนวนคน ส่งแล้ว / ยังไม่ส่ง / ตรวจแล้ว · จำนวนคนขาดเรียน</li>
+          <li className="text-ok">✓ จำนวนคำขอสอบย้อนหลัง ใบลา รายงานแชท และการแจ้งเตือน</li>
           <li className="text-red-700">✗ ชื่อนักเรียน ชื่อเล่น รหัส คะแนนรายคน ข้อความแชท รูปภาพ</li>
           <li className="text-red-700">✗ แก้ไข ลบ หรือสั่งงานใด ๆ (อ่านอย่างเดียว)</li>
         </ul>

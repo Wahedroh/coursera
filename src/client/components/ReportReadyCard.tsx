@@ -15,7 +15,7 @@ export default function ReportReadyCard() {
   if (!s?.available) return null
   return (
     <Link to="/me/report" className="block" data-testid="report-ready">
-      <Card className="p-4 flex items-center gap-3 bg-board-soft border-green-200">
+      <Card className="p-4 flex items-center gap-3 bg-board-soft border-board/25">
         <span className="text-2xl" aria-hidden>
           <Icon n="doc" />
         </span>

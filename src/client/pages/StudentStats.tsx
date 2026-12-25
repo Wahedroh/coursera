@@ -149,7 +149,7 @@ function ChangePin() {
             PIN ใหม่อีกครั้ง
             <input className={pinInput} inputMode="numeric" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(digits(e.target.value))} />
           </label>
-          {msg && <p className={`text-sm ${msg.ok ? 'text-board font-semibold' : 'text-red-700'}`}>{msg.text}</p>}
+          {msg && <p className={`text-sm ${msg.ok ? 'text-ok font-semibold' : 'text-red-700'}`}>{msg.text}</p>}
           <Button type="submit" disabled={busy || cur.length !== 4 || next.length !== 4 || again.length !== 4}>
             เปลี่ยน PIN
           </Button>

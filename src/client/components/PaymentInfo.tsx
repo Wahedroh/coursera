@@ -142,7 +142,7 @@ export function TeacherPaymentSettings({ onError }: { onError: (e: unknown) => v
               <Button type="submit" disabled={busy}>
                 บันทึกช่องทางโอนจ่าย
               </Button>
-              {saved && <span className="text-sm font-semibold text-board">✓ บันทึกแล้ว</span>}
+              {saved && <span className="text-sm font-semibold text-ok">✓ บันทึกแล้ว</span>}
             </div>
             <p className="text-xs text-stone-500">นักเรียนเห็นเฉพาะเมื่อมียอดค้าง · ใช้ร่วมกันทุกห้อง · ระบบไม่ได้ตัดยอดเอง ครูบันทึกการจ่ายเหมือนเดิม</p>
           </form>

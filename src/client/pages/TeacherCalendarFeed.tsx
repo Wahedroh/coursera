@@ -71,9 +71,9 @@ export default function TeacherCalendarFeed() {
           ให้แอปปฏิทินบน Mac, iPhone, iPad (หรือ Google Calendar) แสดงงานของครู แล้วใช้วิดเจ็ตปฏิทินของเครื่องดูคาบถัดไปได้ทันที
         </p>
         <ul className="text-sm flex flex-col gap-1">
-          <li className="text-board">✓ คาบสอนแต่ละโรงเรียน วันงดสอน สอนชดเชย นัดหมาย</li>
-          <li className="text-board">✓ วันสอบ กิจกรรม วันหยุด กำหนดส่งงาน สิ่งที่ต้องทำ</li>
-          <li className="text-board">✓ สอบย้อนหลัง (บอกเป็นจำนวนคน)</li>
+          <li className="text-ok">✓ คาบสอนแต่ละโรงเรียน วันงดสอน สอนชดเชย นัดหมาย</li>
+          <li className="text-ok">✓ วันสอบ กิจกรรม วันหยุด กำหนดส่งงาน สิ่งที่ต้องทำ</li>
+          <li className="text-ok">✓ สอบย้อนหลัง (บอกเป็นจำนวนคน)</li>
           <li className="text-red-700">✗ ชื่อนักเรียน คะแนน ข้อความแชท</li>
         </ul>
         <p className="text-xs text-stone-500">ย้อนหลัง 14 วัน ถึงอีก 60 วัน · แอปปฏิทินดึงข้อมูลใหม่เองประมาณทุก 1 ชั่วโมง</p>

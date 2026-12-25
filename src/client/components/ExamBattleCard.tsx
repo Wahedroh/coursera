@@ -68,7 +68,7 @@ export default function ExamBattleCard({ b }: { b: ExamBattle }) {
               <div className="ml-9 mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-stone-500">
                 <span>ผ่าน {BATTLE_PASS_PCT}%: {r.passPct}%</span>
                 <span>{r.n} คน</span>
-                {r.deltaPct !== null && <span className={r.deltaPct >= 0 ? 'text-board font-semibold' : 'text-red-700'}>{r.deltaPct >= 0 ? '▲' : '▼'} {Math.abs(r.deltaPct)} จากครั้งก่อน</span>}
+                {r.deltaPct !== null && <span className={r.deltaPct >= 0 ? 'text-ok font-semibold' : 'text-red-700'}>{r.deltaPct >= 0 ? '▲' : '▼'} {Math.abs(r.deltaPct)} จากครั้งก่อน</span>}
               </div>
             </li>
           ))}
@@ -91,7 +91,7 @@ function People({ b }: { b: ExamBattle }) {
   if (!b.top.length) return <p className="text-sm text-stone-500">ยังไม่มีคะแนน</p>
   return (
     <div className="flex flex-col gap-2" data-testid="battle-people">
-      <div className="flex items-end justify-center gap-2 rounded-2xl bg-gradient-to-b from-board to-[#2c7a5c] px-2 pt-3 text-white">
+      <div className="flex items-end justify-center gap-2 rounded-2xl bg-gradient-to-b from-board to-board-2 px-2 pt-3 text-white">
         {podium.map(([p, k]) =>
           p ? (
             <div key={k} className={`flex w-1/3 flex-col items-center gap-0.5 ${p.mine ? 'drop-shadow-[0_0_6px_#f2b544]' : ''}`}>

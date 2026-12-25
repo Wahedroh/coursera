@@ -124,7 +124,7 @@ export default function TeacherGrade() {
 
   return (
     <TeacherLayout>
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       <div className="flex flex-wrap justify-between gap-2 items-start">
         <div>
           <Link to={`/teacher/classes/${d.assignment.classId}/gradebook`} className="text-sm text-stone-500">

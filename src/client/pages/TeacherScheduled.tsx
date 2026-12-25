@@ -51,7 +51,7 @@ export default function TeacherScheduled() {
       <h1 className="text-2xl font-extrabold">รอเผยแพร่</h1>
       <p className="text-sm text-stone-500 -mt-2">งาน · คลิป · เอกสาร · ประกาศ ที่ตั้งเวลาไว้หรือเก็บเป็นร่าง · นักเรียนยังไม่เห็นจนกว่าจะถึงเวลา</p>
       <ErrorBox message={error} />
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       {!items && !error && <Loading />}
       {items?.length === 0 && (
         <Card className="p-6 text-center text-sm text-stone-500">

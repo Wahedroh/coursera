@@ -99,7 +99,7 @@ const ReportSheet = forwardRef<HTMLDivElement, { card: ReportCard }>(
               width: `${100 / scale}%`,
             }}
           >
-            <header className="flex justify-between items-center border-b-2 border-board pb-2 gap-3">
+            <header className="flex justify-between items-center border-b-2 border-[#1f5e46] pb-2 gap-3">
               <div>
                 <h1 className="text-lg font-extrabold">ใบสรุปผลการเรียน</h1>
                 <p>

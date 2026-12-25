@@ -170,7 +170,7 @@ export default function TeacherNotifications() {
                   <input type="time" aria-label="ห้ามรบกวนถึง" className={input} value={s.quiet.to} onChange={(e) => e.target.value && void save({ ...s, quiet: { ...s.quiet, to: e.target.value } })} />
                 </span>,
               )}
-              {saved && <p className="text-xs text-board font-semibold pt-1">บันทึกแล้ว ✓</p>}
+              {saved && <p className="text-xs text-ok font-semibold pt-1">บันทึกแล้ว ✓</p>}
               <p className="text-xs text-stone-500 pt-2">
                 ก่อนเข้าคาบ/ลืมเช็กชื่อ/ยืนยันการสอน ใช้ <Link to="/teacher/timetable" className="underline text-board">ตารางสอน</Link> · ระบบตรวจทุก 5 นาที
               </p>

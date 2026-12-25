@@ -47,7 +47,7 @@ export default function FillAnswer({ label, value, unit, plain, disabled, mark, 
   const text = closeParens(value)
   const got = parseAnswer(text)
   const warn = !got ? FILL_ERROR.unreadable : plain && !isPlain(got) ? FILL_ERROR.not_plain : null
-  const tone = mark === null ? 'border-board bg-white' : mark ? 'border-board bg-board-soft' : 'border-red-400 bg-red-50'
+  const tone = mark === null ? 'border-ok bg-white' : mark ? 'border-ok bg-ok-soft' : 'border-red-400 bg-red-50'
   return (
     <div className="flex flex-col gap-2">
       <div className={`flex items-center gap-2 rounded-2xl border-3 px-4 py-2 ${tone}`}>
@@ -73,7 +73,7 @@ export default function FillAnswer({ label, value, unit, plain, disabled, mark, 
             <MathText text={prettyUnit(unit)} />
           </b>
         )}
-        {mark !== null && <b className={`shrink-0 ${mark ? 'text-board' : 'text-red-700'}`}>{mark ? '✓ ถูก' : '✗ ผิด'}</b>}
+        {mark !== null && <b className={`shrink-0 ${mark ? 'text-ok' : 'text-red-700'}`}>{mark ? '✓ ถูก' : '✗ ผิด'}</b>}
       </div>
       {!disabled && (
         <>

@@ -22,7 +22,7 @@ export default function StudentPracticeCard() {
         {fresh > 0 && <span className="ml-2 rounded-full bg-board-soft px-2.5 py-0.5 text-xs font-bold text-board">ใหม่ {fresh} ชุด</span>}
       </b>
       <p className="text-sm text-stone-600">ครูเปิดให้ลอง {sets.length} ชุด · ยังไม่เรียนก็ลองได้ ไม่เก็บคะแนน</p>
-      <Link to="/me/practice" className="rounded-2xl bg-board px-4 py-3 text-center font-bold text-white shadow-[0_3px_0_#123b2c]">
+      <Link to="/me/practice" className="rounded-2xl bg-board px-4 py-3 text-center font-bold text-white shadow-[0_3px_0_var(--board-deep)]">
         {doing ? 'ทำต่อ' : 'ลองทำข้อสอบ'}
       </Link>
     </section>

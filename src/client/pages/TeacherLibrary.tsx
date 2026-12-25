@@ -45,7 +45,7 @@ export default function TeacherLibrary() {
       <h1 className="text-2xl font-extrabold"><Icon n="books" /> คลังของครู</h1>
       <p className="text-sm text-stone-500 -mt-2">ของที่เคยสร้างทุกเทอม · เลือกแล้วคัดลอกไปห้องอื่นหรือเทอมใหม่ (ได้แต่ตัวงาน ไม่รวมงานที่ส่ง/คะแนน)</p>
       <ErrorBox message={error} />
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       <div role="tablist" className="flex gap-1 rounded-xl bg-stone-100 p-1 self-start flex-wrap">
         {COPY_TYPES.map((k) => (
           <button key={k} role="tab" aria-selected={type === k} type="button" onClick={() => setType(k)} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${type === k ? 'bg-white shadow-sm text-board' : 'text-stone-500'}`}>

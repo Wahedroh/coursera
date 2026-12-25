@@ -169,7 +169,7 @@ export function GameResults({ result, state }: { result: CardGameResult; state: 
     .slice(0, 3)
   return (
     <div className="flex flex-col gap-5" data-testid="game-results">
-      <div className="rounded-3xl bg-gradient-to-b from-board to-[#2c7a5c] text-white p-6 flex items-end justify-center gap-6">
+      <div className="rounded-3xl bg-gradient-to-b from-board to-board-2 text-white p-6 flex items-end justify-center gap-6">
         {podium.map((p, k) =>
           p ? (
             <div key={p.id} className="flex flex-col items-center gap-1">

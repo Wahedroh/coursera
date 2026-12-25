@@ -24,7 +24,7 @@ function versions(slots: Slot[]): { from: string | null; to: string | null; coun
   return out.filter((v, i) => v.count > 0 || i === out.length - 1)
 }
 
-const TONES = ['bg-board-soft border-green-200', 'bg-amber-50 border-amber-200', 'bg-blue-50 border-blue-200', 'bg-violet-50 border-violet-200', 'bg-rose-50 border-rose-200', 'bg-teal-50 border-teal-200', 'bg-orange-50 border-orange-200']
+const TONES = ['bg-ok-soft border-green-200', 'bg-amber-50 border-amber-200', 'bg-blue-50 border-blue-200', 'bg-violet-50 border-violet-200', 'bg-rose-50 border-rose-200', 'bg-teal-50 border-teal-200', 'bg-orange-50 border-orange-200']
 
 /** ตารางสอนของครู: คาบประจำสัปดาห์ (ใช้กับปุ่ม “คาบนี้” การตั้งเวลาเผยแพร่ และกำหนดส่งตอนคัดลอก) */
 export default function TeacherTimetable() {
@@ -113,7 +113,7 @@ export default function TeacherTimetable() {
         </label>
       </div>
       <ErrorBox message={error} />
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       {!slots && !error && <Loading />}
       {slots && (
         <Card className="p-3 flex flex-wrap items-center gap-2 text-sm">

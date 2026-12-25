@@ -6,9 +6,44 @@
   --color-ink: #1e2a26;
   --color-line: #e6e0d2;
   --color-board: #1f5e46;
+  --color-board-2: #2c7a5c;
   --color-board-soft: #e3f1ea;
+  /* ถูก/ผ่าน/บันทึกแล้ว: เขียวเสมอ ไม่เปลี่ยนตามสีธีม */
+  --color-ok: #1f5e46;
+  --color-ok-soft: #e3f1ea;
   --color-amber: #f2b544;
 }
+
+/* ---------- สีธีม (เลือกเองได้ · จำในเครื่อง) ---------- ค่าเริ่มต้น = เขียว · รายชื่อสีอยู่ที่ theme.ts */
+:root {
+  --board-hi: rgb(52 140 106);
+  --board-lo: rgb(25 82 61);
+  --board-deep: #123b2c;
+  --board-side: rgb(22 74 55);
+  --board-glow: rgb(86 196 160);
+  --board-text: #8fdcb6;
+  --sky-1: #cfe7dc;
+  --sky-2: #eaf4ee;
+  --night-1: #0d1a15;
+  --night-2: #0b1411;
+}
+:root[data-color] {
+  --board-hi: color-mix(in srgb, var(--color-board-2) 92%, white);
+  --board-lo: color-mix(in srgb, var(--color-board) 88%, black);
+  --board-deep: color-mix(in srgb, var(--color-board) 62%, black);
+  --board-side: color-mix(in srgb, var(--color-board) 80%, black);
+  --board-glow: color-mix(in srgb, var(--color-board-2) 60%, white);
+  --board-text: color-mix(in srgb, var(--color-board-2) 42%, white);
+  --sky-1: color-mix(in srgb, var(--color-board-2) 24%, white);
+  --sky-2: color-mix(in srgb, var(--color-board-2) 9%, white);
+  --night-1: color-mix(in srgb, var(--color-board) 20%, #07090b);
+  --night-2: color-mix(in srgb, var(--color-board) 12%, #07090b);
+}
+:root[data-color='teal'] { --color-board: #155e75; --color-board-2: #1d7891; --color-board-soft: #e0f2f7; }
+:root[data-color='blue'] { --color-board: #1e4b8f; --color-board-2: #2f66b8; --color-board-soft: #e4edfb; }
+:root[data-color='purple'] { --color-board: #553c9a; --color-board-2: #7352c4; --color-board-soft: #eee9fb; }
+:root[data-color='pink'] { --color-board: #9d2b63; --color-board-2: #c2417f; --color-board-soft: #fce8f1; }
+:root[data-color='orange'] { --color-board: #9a3f12; --color-board-2: #b9541e; --color-board-soft: #fdebdf; }
 
 body {
   @apply bg-paper text-ink font-sans;
@@ -82,7 +117,7 @@ body {
   --glass-blur: blur(22px) saturate(180%);
 }
 :root[data-theme^='glass'] body {
-  background: #d7ebe2;
+  background: var(--sky-1);
 }
 :root[data-theme^='glass'] body::before {
   content: '';
@@ -91,11 +126,11 @@ body {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(60vmax 45vmax at 0% 0%, rgb(31 94 70 / 0.75), transparent 60%),
+    radial-gradient(60vmax 45vmax at 0% 0%, color-mix(in srgb, var(--color-board) 75%, transparent), transparent 60%),
     radial-gradient(50vmax 40vmax at 100% 10%, rgb(110 196 255 / 0.65), transparent 60%),
     radial-gradient(55vmax 45vmax at 85% 100%, rgb(242 181 68 / 0.7), transparent 60%),
-    radial-gradient(45vmax 40vmax at 10% 95%, rgb(86 196 160 / 0.7), transparent 60%),
-    linear-gradient(160deg, #cfe7dc, #eaf4ee 50%, #f6ecd6);
+    radial-gradient(45vmax 40vmax at 10% 95%, color-mix(in srgb, var(--board-glow) 70%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--sky-1), var(--sky-2) 50%, #f6ecd6);
 }
 #root {
   isolation: isolate;
@@ -146,18 +181,21 @@ body {
   background-color: rgb(255 255 255 / 0.38);
 }
 :root[data-theme^='glass'] .bg-board-soft {
+  background-color: color-mix(in srgb, var(--color-board) 12%, transparent);
+}
+:root[data-theme^='glass'] .bg-ok-soft {
   background-color: rgb(31 94 70 / 0.12);
 }
 
 /* สีเขียวหลัก: กระจกสีเขียวมีแสงสะท้อน */
 :root[data-theme^='glass'] .bg-board {
-  background: linear-gradient(180deg, rgb(52 140 106 / 0.92), rgb(25 82 61 / 0.92));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--board-hi) 92%, transparent), color-mix(in srgb, var(--board-lo) 92%, transparent));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 6px 18px rgb(18 52 40 / 0.22);
 }
 /* แถบเมนูครู (ข้าง/มือถือ): กระจกเขียวเข้ม */
 :root[data-theme^='glass'] aside.bg-board,
 :root[data-theme^='glass'] [role='dialog'].bg-board {
-  background: rgb(22 74 55 / 0.62);
+  background: color-mix(in srgb, var(--board-side) 84%, transparent);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.25);
@@ -166,12 +204,16 @@ body {
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
-/* หัวหน้าแรกนักเรียน: เขียวโปร่ง */
+/* หัวหน้าแรกนักเรียน: สีธีมโปร่ง (ทึบพอให้ตัวหนังสือขาวอ่านออกทุกสี) */
 :root[data-theme^='glass'] header.from-board {
-  background: linear-gradient(180deg, rgb(31 94 70 / 0.78), rgb(44 122 92 / 0.62));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-board) 90%, transparent), color-mix(in srgb, var(--color-board-2) 84%, transparent));
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.35), 0 8px 28px rgb(18 52 40 / 0.18);
+}
+/* ปุ่มบนพื้นสีธีม (ตัวหนังสือขาว): กระจกบาง ๆ ไม่ให้ขาวจนกลืนตัวหนังสือ */
+:root[data-theme^='glass'] :is(header.from-board, aside.bg-board, [role='dialog'].bg-board) [class*='bg-white/'] {
+  background-color: rgb(255 255 255 / 0.17);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -200,19 +242,20 @@ body {
   --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -1px 0 rgb(255 255 255 / 0.04), 0 10px 30px rgb(0 0 0 / 0.45);
   --color-ink: #e9f1ec;
   --color-line: rgb(255 255 255 / 0.14);
-  --color-board-soft: rgb(127 208 168 / 0.16);
+  --color-board-soft: color-mix(in srgb, var(--board-text) 16%, transparent);
+  --color-ok-soft: rgb(127 208 168 / 0.16);
 }
 :root[data-theme='glass-dark'] body {
-  background: #0b1411;
+  background: var(--night-2);
   color: #e9f1ec;
 }
 :root[data-theme='glass-dark'] body::before {
   background:
-    radial-gradient(60vmax 45vmax at 0% 0%, rgb(31 94 70 / 0.85), transparent 60%),
+    radial-gradient(60vmax 45vmax at 0% 0%, color-mix(in srgb, var(--color-board) 85%, transparent), transparent 60%),
     radial-gradient(50vmax 40vmax at 100% 10%, rgb(30 90 160 / 0.55), transparent 60%),
     radial-gradient(55vmax 45vmax at 85% 100%, rgb(160 100 20 / 0.5), transparent 60%),
-    radial-gradient(45vmax 40vmax at 10% 95%, rgb(20 120 100 / 0.55), transparent 60%),
-    linear-gradient(160deg, #0d1a15, #0b1411 50%, #15120b);
+    radial-gradient(45vmax 40vmax at 10% 95%, color-mix(in srgb, var(--color-board-2) 55%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--night-1), var(--night-2) 50%, #15120b);
 }
 :root[data-theme='glass-dark'] .fixed.bg-white,
 :root[data-theme='glass-dark'] .sticky.bg-white,
@@ -238,21 +281,24 @@ body {
   background-color: rgb(255 255 255 / 0.16);
 }
 :root[data-theme='glass-dark'] .bg-board {
-  background: linear-gradient(180deg, rgb(46 128 96 / 0.9), rgb(22 70 52 / 0.9));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--board-hi) 90%, transparent), color-mix(in srgb, var(--board-side) 90%, transparent));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 6px 18px rgb(0 0 0 / 0.4);
 }
 :root[data-theme='glass-dark'] aside.bg-board,
 :root[data-theme='glass-dark'] [role='dialog'].bg-board {
-  background: rgb(10 30 22 / 0.6);
+  background: color-mix(in srgb, var(--board-deep) 60%, transparent);
 }
 :root[data-theme='glass-dark'] header.from-board {
-  background: linear-gradient(180deg, rgb(20 64 48 / 0.8), rgb(28 84 64 / 0.6));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--board-side) 85%, transparent), color-mix(in srgb, var(--color-board) 70%, transparent));
 }
 /* ตัวหนังสือ */
 :root[data-theme='glass-dark'] .text-ink, :root[data-theme='glass-dark'] .text-stone-900, :root[data-theme='glass-dark'] .text-stone-800, :root[data-theme='glass-dark'] .text-stone-700 { color: #e9f1ec; }
 :root[data-theme='glass-dark'] .text-stone-600, :root[data-theme='glass-dark'] .text-stone-500 { color: rgb(233 241 236 / 0.68); }
 :root[data-theme='glass-dark'] .text-stone-400, :root[data-theme='glass-dark'] .text-stone-300 { color: rgb(233 241 236 / 0.5); }
-:root[data-theme='glass-dark'] .text-board { color: #8fdcb6; }
+:root[data-theme='glass-dark'] .text-board { color: var(--board-text); }
+:root[data-theme='glass-dark'] .text-ok { color: #8fdcb6; }
+:root[data-theme='glass-dark'] .bg-ok-soft { background-color: var(--color-ok-soft); }
+:root[data-theme='glass-dark'] .bg-board-soft { background-color: var(--color-board-soft); }
 :root[data-theme='glass-dark'] .border-stone-100, :root[data-theme='glass-dark'] .border-stone-200, :root[data-theme='glass-dark'] .border-stone-300 { border-color: var(--glass-edge); }
 
 :root[data-theme='glass-dark'] .text-red-600, :root[data-theme='glass-dark'] .text-red-700, :root[data-theme='glass-dark'] .text-red-800, :root[data-theme='glass-dark'] .text-red-900 { color: #fca5a5; }

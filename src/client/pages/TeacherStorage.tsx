@@ -58,14 +58,14 @@ export default function TeacherStorage() {
   const { usage: u, candidates, breakdown } = data
   const parts = breakdown.filter((p) => p.bytes > 0)
   const pct = Math.min(100, (u.bytes / u.freeBytes) * 100)
-  const tone = pct >= 90 ? 'bg-red-500' : pct >= 75 ? 'bg-amber-400' : 'bg-board'
+  const tone = pct >= 90 ? 'bg-red-500' : pct >= 75 ? 'bg-amber-400' : 'bg-ok'
   const total = candidates.reduce((n, c) => n + c.bytes, 0)
 
   return (
     <TeacherLayout>
       <h1 className="text-2xl font-extrabold">พื้นที่เก็บไฟล์</h1>
       <ErrorBox message={error} />
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       <Card className="p-4 flex flex-col gap-2">
         <div className="flex justify-between text-sm">
           <b>
@@ -181,7 +181,7 @@ const hhmm = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: 
 
 function QuotaBar({ label, used, limit, hint }: { label: string; used: number; limit: number; hint?: string }) {
   const pct = Math.min(100, (used / limit) * 100)
-  const tone = pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-board'
+  const tone = pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-ok'
   return (
     <li className="text-sm" data-testid={`quota-${label}`}>
       <div className="flex justify-between gap-2">
@@ -263,7 +263,7 @@ function Backups() {
       {failed && <p className="text-sm text-red-700">โหลดรายการไฟล์สำรองไม่สำเร็จ</p>}
       {list && list.length === 0 && <p className="text-sm text-amber-700">ยังไม่มีไฟล์สำรอง — ไฟล์แรกจะถูกสร้างในวันอาทิตย์ที่จะถึง</p>}
       {latest && (
-        <p className={`text-sm font-semibold ${stale ? 'text-red-700' : 'text-board'}`}>
+        <p className={`text-sm font-semibold ${stale ? 'text-red-700' : 'text-ok'}`}>
           ล่าสุด: {when.format(latest.uploadedAt)} {stale && '— เกิน 9 วันแล้ว ควรแจ้งผู้ดูแลระบบตรวจ GitHub Actions'}
         </p>
       )}

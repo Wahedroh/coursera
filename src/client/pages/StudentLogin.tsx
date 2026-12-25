@@ -152,7 +152,7 @@ export default function StudentLogin() {
 
       {step.name === 'confirm' && (
         <div className="flex flex-col gap-4">
-          <Card className="p-4 bg-board-soft border-green-200">
+          <Card className="p-4 bg-ok-soft border-green-200">
             <p className="text-sm text-stone-500">นี่คือคุณใช่ไหม?</p>
             <p className="text-lg font-extrabold">{fullName(step.student)}</p>
             <p className="text-sm text-board">

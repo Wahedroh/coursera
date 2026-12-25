@@ -67,7 +67,7 @@ export default function TeacherStudent() {
         ← {p.student.className}
       </Link>
       <Card className="p-4 flex flex-wrap items-end gap-4">
-        <div className="flex items-end gap-1 rounded-2xl bg-gradient-to-b from-board to-[#2c7a5c] px-4 pt-3 pb-2" data-testid="profile-avatar">
+        <div className="flex items-end gap-1 rounded-2xl bg-gradient-to-b from-board to-board-2 px-4 pt-3 pb-2" data-testid="profile-avatar">
           <AvatarArt config={p.avatar} size={6} label={`ตัวละครของ ${p.student.name}`} />
           {p.pet && (
             <span data-testid="profile-pet" title={characterById(p.pet)?.name}>

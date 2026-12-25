@@ -69,7 +69,7 @@ export default function AppSetupCard() {
   const btn = 'rounded-xl px-3 py-2 text-sm font-bold'
   return (
     <div data-testid="app-setup">
-      <Card className="p-4 flex flex-col gap-2 bg-board-soft border-green-200">
+      <Card className="p-4 flex flex-col gap-2 bg-board-soft border-board/25">
         <div className="flex justify-between items-start gap-2">
           <b><Icon n="phone" /> ใช้เป็นแอปในมือถือ</b>
           <button

@@ -117,7 +117,7 @@ export default function TeacherAssignmentForm() {
     <TeacherLayout>
       <h1 className="text-2xl font-extrabold">{id ? 'แก้ไขงาน' : 'สร้างงาน'}</h1>
       {done && (
-        <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold" >
+        <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold" >
           {done} ·{' '}
           <Link to="/teacher" className="underline font-normal">
             กลับหน้าแรก

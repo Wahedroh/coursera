@@ -35,8 +35,8 @@ function useBadges() {
   return b
 }
 
-const side = ({ isActive }: { isActive: boolean }) => `relative rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap ${isActive ? 'bg-white/15 text-white' : 'text-green-100'}`
-const sideIcon = ({ isActive }: { isActive: boolean }) => `relative flex h-10 items-center justify-center rounded-xl text-lg ${isActive ? 'bg-white/15 text-white' : 'text-green-100'}`
+const side = ({ isActive }: { isActive: boolean }) => `relative rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap ${isActive ? 'bg-white/15 text-white' : 'text-white/85'}`
+const sideIcon = ({ isActive }: { isActive: boolean }) => `relative flex h-10 items-center justify-center rounded-xl text-lg ${isActive ? 'bg-white/15 text-white' : 'text-white/85'}`
 
 /** ซ่อนแถบด้านข้าง (จอใหญ่): เหลือแต่ไอคอน · จำค่าไว้ในเครื่อง · ⌘\ / Ctrl+\ สลับ */
 const COLLAPSE_KEY = 'teacherSidebar.collapsed'
@@ -111,7 +111,7 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
   const links = (mobile: boolean) =>
     GROUPS.map((g) => (
       <section key={g.title} aria-label={g.title} className={mobile ? 'mt-2 first:mt-0' : 'mt-3 first:mt-0 flex flex-col gap-0.5'}>
-        <p aria-hidden="true" className="px-3 pb-1 text-[11px] font-bold tracking-wide text-green-200/70">{g.title}</p>
+        <p aria-hidden="true" className="px-3 pb-1 text-[11px] font-bold tracking-wide text-white/70">{g.title}</p>
         <div className={mobile ? 'grid grid-cols-2 gap-1' : 'flex flex-col gap-0.5'}>
           {g.items.map((n) => {
             const count = n.badge ? badges[n.badge] : 0
@@ -129,7 +129,7 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
     <div className="min-h-screen md:flex">
       <aside
         data-collapsed={collapsed ? 'true' : 'false'}
-        className={`no-print bg-board text-green-50 md:min-h-screen py-3 md:py-6 flex md:flex-col items-center md:items-stretch gap-2 md:transition-[width] md:duration-200 ${collapsed ? 'px-4 md:w-[4.25rem] md:px-2' : 'px-4 md:w-56'}`}
+        className={`no-print bg-board text-white/95 md:min-h-screen py-3 md:py-6 flex md:flex-col items-center md:items-stretch gap-2 md:transition-[width] md:duration-200 ${collapsed ? 'px-4 md:w-[4.25rem] md:px-2' : 'px-4 md:w-56'}`}
       >
         <div className={`flex items-center gap-2 mr-auto md:mr-0 md:mb-4 ${collapsed ? 'md:flex-col' : ''}`}>
           <Link to="/teacher" className={`font-extrabold text-white text-lg whitespace-nowrap ${collapsed ? '' : 'md:px-2'}`} title="หน้าแรก">
@@ -146,7 +146,7 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
             aria-label={collapsed ? 'แสดงแถบด้านข้าง' : 'ซ่อนแถบด้านข้าง'}
             aria-expanded={!collapsed}
             title={`${collapsed ? 'แสดง' : 'ซ่อน'}แถบด้านข้าง (⌘\\)`}
-            className={`hidden md:inline-flex h-9 w-9 items-center justify-center rounded-lg text-green-100 hover:bg-white/10 ${collapsed ? '' : 'ml-auto'}`}
+            className={`hidden md:inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/85 hover:bg-white/10 ${collapsed ? '' : 'ml-auto'}`}
           >
             <SidebarGlyph />
           </button>
@@ -156,26 +156,26 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
         <nav aria-label="เมนูหลัก" className="hidden md:flex md:flex-col">
           {collapsed ? rail() : links(false)}
         </nav>
-        {!collapsed && <ThemeToggle className="hidden md:flex md:mt-auto text-green-50" />}
-        <button type="button" onClick={logout} title="ออกจากระบบ" aria-label="ออกจากระบบ" className={`hidden md:block text-xs text-green-100/80 py-2 whitespace-nowrap ${collapsed ? 'md:mt-auto text-center text-base' : 'px-3 text-left'}`}>
+        {!collapsed && <ThemeToggle className="hidden md:flex md:mt-auto text-white/95" />}
+        <button type="button" onClick={logout} title="ออกจากระบบ" aria-label="ออกจากระบบ" className={`hidden md:block text-xs text-white/80 py-2 whitespace-nowrap ${collapsed ? 'md:mt-auto text-center text-base' : 'px-3 text-left'}`}>
           <Icon n="logout" /> {!collapsed && 'ออกจากระบบ'}
         </button>
-        {!collapsed && <IconCredit className="hidden md:block px-3 text-green-100/60" />}
+        {!collapsed && <IconCredit className="hidden md:block px-3 text-white/65" />}
       </aside>
       <main className="flex-1 p-4 pb-28 md:p-7 flex flex-col gap-4 min-w-0">{children}</main>
       <BottomBar unread={badges.unread} leaves={badges.leaves + badges.makeups} onMenu={() => setMenu(true)} />
       {menu && (
         <div className="no-print md:hidden fixed inset-0 z-40 bg-black/40" onClick={() => setMenu(false)}>
-          <div role="dialog" aria-label="เมนูทั้งหมด" className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl bg-board p-4 pb-8 text-green-50" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-label="เมนูทั้งหมด" className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl bg-board p-4 pb-8 text-white/95" onClick={(e) => e.stopPropagation()}>
             <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-white/30" />
             <nav aria-label="เมนูครู (มือถือ)" className="flex flex-col gap-1" onClick={() => setMenu(false)}>
               {links(true)}
             </nav>
-            <ThemeToggle className="mt-3 text-green-50" />
-            <button type="button" onClick={logout} className="mt-1 text-sm text-green-100/80 px-3 py-2">
+            <ThemeToggle className="mt-3 text-white/95" />
+            <button type="button" onClick={logout} className="mt-1 text-sm text-white/80 px-3 py-2">
               <Icon n="logout" /> ออกจากระบบ
             </button>
-            <IconCredit className="px-3 text-green-100/60" />
+            <IconCredit className="px-3 text-white/65" />
           </div>
         </div>
       )}

@@ -31,8 +31,8 @@ export default function StudentCheckin() {
   if (!result) return <Loading />
   return (
     <main className="min-h-screen max-w-md mx-auto p-6 flex flex-col gap-4 justify-center">
-      <Card className={`p-6 text-center ${result.ok ? 'bg-board-soft border-green-200' : 'bg-red-50 border-red-200'}`}>
-        <p className={`text-2xl font-extrabold ${result.ok ? 'text-board' : 'text-red-700'}`}>{result.ok ? 'เช็กชื่อแล้ว ✓' : 'เช็กชื่อไม่สำเร็จ'}</p>
+      <Card className={`p-6 text-center ${result.ok ? 'bg-ok-soft border-green-200' : 'bg-red-50 border-red-200'}`}>
+        <p className={`text-2xl font-extrabold ${result.ok ? 'text-ok' : 'text-red-700'}`}>{result.ok ? 'เช็กชื่อแล้ว ✓' : 'เช็กชื่อไม่สำเร็จ'}</p>
         <p className="text-sm mt-2">{result.text}</p>
         {result.exp && <p className="text-sm text-board mt-1">+{EXP_RULES.attendance} EXP</p>}
       </Card>

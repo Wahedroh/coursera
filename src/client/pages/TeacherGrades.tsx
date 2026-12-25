@@ -83,7 +83,7 @@ export default function TeacherGrades() {
         </button>
       </div>
       <ErrorBox message={error} />
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
 
       <Card className="p-4 flex flex-col gap-3">
         <div className="flex flex-wrap justify-between items-center gap-2">
