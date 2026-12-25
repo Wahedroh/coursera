@@ -14,6 +14,12 @@ body {
   @apply bg-paper text-ink font-sans;
 }
 
+/* ข้อความยาว (เช่น ชื่อชุดคำถามในช่องเลือก) ห้ามดันหน้าให้กว้างเกินจอมือถือ */
+@layer base {
+  .grid > * { min-width: 0; }
+  select { max-width: 100%; }
+}
+
 /* ตัวละครกระโดดเบา ๆ ระหว่างรอเฉลยชื่อ (สุ่มชื่อ) */
 @keyframes hop {
   0%, 100% { transform: translateY(0) rotate(0); }
