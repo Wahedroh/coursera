@@ -118,22 +118,21 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
             <Icon n="edit" /> แต่งตัว
           </Link>
         )}
-        {/* เวทีตัวละคร: ตัวใหญ่ มีเงาใต้เท้าและประกาย */}
+        {/* เวทีตัวละคร: ตัวใหญ่ มีประกาย (เงาอยู่ในภาพตัวละคร) */}
         <Link to="/me/avatar" tabIndex={-1} aria-hidden className="relative flex h-56 items-end justify-center" data-testid="avatar-stage">
-          <span className="absolute bottom-1 left-1/2 h-6 w-40 -translate-x-1/2 rounded-[50%] bg-black/25" />
           <span className="absolute left-[22%] top-6 text-amber-200 animate-pulse">✦</span>
           <span className="absolute right-[24%] top-16 text-amber-200 animate-pulse [animation-delay:600ms]">✧</span>
           <span className="absolute left-[30%] top-32 text-amber-100/70">·</span>
           {avatar ? (
             <span className="relative flex items-end gap-1">
-              <span className="relative drop-shadow-[0_4px_0_rgba(0,0,0,0.15)] animate-hop-slow">
+              <span className="relative animate-hop-slow">
                 <AvatarArt config={avatar.config} size={11} label="ตัวละครของฉัน" />
               </span>
               {/* สัตว์วิเศษคู่ใจยืนข้าง ๆ (กระโดดสลับจังหวะกับตัวละคร) */}
               {(() => {
                 const p = shownPet(avatar.config, avatar.pets ?? [])
                 return p ? (
-                  <span className="relative mb-1 drop-shadow-[0_3px_0_rgba(0,0,0,0.15)] animate-hop-slow [animation-delay:1.2s]" data-testid="home-pet">
+                  <span className="relative mb-1 animate-hop-slow [animation-delay:1.2s]" data-testid="home-pet">
                     <CharacterArt id={p} size={6} stage={pet?.stages[p] ?? 1} />
                   </span>
                 ) : null

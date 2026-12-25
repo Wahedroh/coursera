@@ -1,8 +1,8 @@
 import type { AvatarConfig } from '../../shared/avatar'
 import { characterById, RARITY_LABEL, type Rarity } from '../../shared/characters'
 import { characterRows, STAGE_LABEL, type Stage } from '../../shared/evolution'
-import { avatarSticker, rowsSticker, STICKER_PAD, type StickerSpec } from '../../shared/sticker'
-import { stickerCanvas } from './stickerArt'
+import { avatarModel, bake, rowsModel } from '../../shared/voxel'
+import { drawVoxels, FIT } from './voxelArt'
 
 /** ข้อมูลบนการ์ดโชว์ — ห้ามมีชื่อจริง ห้อง รหัส หรือโรงเรียน (นักเรียนเป็นผู้เยาว์ · การ์ดแชร์ลงโซเชียล) */
 export type ShowcaseData = {
@@ -24,13 +24,6 @@ const BG: Record<Rarity, [string, string]> = {
   legendary: ['#8a5a00', '#ffd76a'],
 }
 const FONT = "'Noto Sans Thai', system-ui, sans-serif"
-
-/** วางสติกเกอร์ให้เท้าอยู่ที่ floor · px = ขนาดต่อช่อง */
-function drawSticker(g: CanvasRenderingContext2D, spec: StickerSpec, cx: number, floor: number, px: number) {
-  const w = (spec.box.w + 2 * STICKER_PAD) * px
-  const h = (spec.box.h + 2 * STICKER_PAD) * px
-  g.drawImage(stickerCanvas(spec, 4), cx - w / 2, floor - h + STICKER_PAD * px, w, h)
-}
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   g.beginPath()
@@ -75,9 +68,9 @@ export async function drawShowcase(d: ShowcaseData): Promise<Blob> {
   g.beginPath()
   g.ellipse(SHOWCASE_W / 2, floor + 10, 380, 50, 0, 0, Math.PI * 2)
   g.fill()
-  drawSticker(g, avatarSticker(d.avatar), pet ? 330 : SHOWCASE_W / 2, floor, 30)
+  drawVoxels(g, bake(avatarModel(d.avatar)), pet ? 330 : SHOWCASE_W / 2, floor, 30 * FIT)
   // ขนาดช่องคงที่ → ร่างที่โตกว่าดูตัวใหญ่กว่าจริง (ร่างแรก ~260px · ร่างสมบูรณ์ ~430px)
-  if (pet && d.pet) drawSticker(g, rowsSticker(characterRows(pet, d.pet.stage), pet.palette), 790, floor, 26)
+  if (pet && d.pet) drawVoxels(g, bake(rowsModel(characterRows(pet, d.pet.stage), pet.palette)), 790, floor, 26 * FIT)
 
   // กล่องข้อมูล
   g.fillStyle = 'rgba(255,255,255,0.92)'
