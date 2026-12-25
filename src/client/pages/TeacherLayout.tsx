@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import Icon, { type IconName } from '../components/Icon'
@@ -183,30 +183,38 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
   )
 }
 
-/** แถบเมนูล่างบนมือถือ (แคปซูล): หน้าแรก · ห้องเรียน · แจ้งเตือน · เมนู */
+/** แถบเมนูล่างบนมือถือ (แคปซูลเข้มลอย ไอคอนล้วน): หน้าแรก · ห้องเรียน · ปฏิทิน · แจ้งเตือน · เมนู (รูปโลโก้)
+ *  สีคงที่ทุกธีม · ไม่ใช้คลาส bg-white/… เพราะธีมกระจกเขียนทับ */
 function BottomBar({ unread, leaves, onMenu }: { unread: number; leaves: number; onMenu: () => void }) {
   const { pathname } = useLocation()
-  const tab = (on: boolean) => `relative flex h-12 flex-col items-center justify-center rounded-3xl text-[11px] font-semibold transition-all ${on ? 'w-24 bg-board text-white' : 'w-16 text-stone-600'}`
-  const inClass = pathname.startsWith('/teacher/classes') || pathname.startsWith('/teacher/menu')
+  const tab = (on: boolean) => `relative flex h-full flex-1 items-center justify-center rounded-full text-white outline-none transition active:scale-95 focus-visible:ring-2 focus-visible:ring-white ${on ? 'bg-[#46484b]' : ''}`
+  // แท็บที่เปิดอยู่ = ไอคอนเติมสีเหลือง · แท็บอื่น = เส้นขาว
+  const icon = (n: IconName, on: boolean) => (
+    <span className="text-[1.6rem] leading-none" style={{ '--ao': on ? 1 : 0 } as CSSProperties}>
+      <Icon n={n} />
+    </span>
+  )
+  const count = (n: number, tone: string) =>
+    n > 0 ? <span aria-hidden="true" className={`absolute left-1/2 top-0.5 ml-1 min-w-5 rounded-full px-1.5 text-center text-xs font-extrabold leading-5 ${tone}`}>{n > 9 ? '9+' : n}</span> : null
+  const tabs: { to: string; label: string; icon: IconName; on: boolean }[] = [
+    { to: '/teacher', label: 'หน้าแรก', icon: 'home', on: pathname === '/teacher' },
+    { to: '/teacher/menu/gradebook', label: 'ห้องเรียน', icon: 'books', on: pathname.startsWith('/teacher/classes') || pathname.startsWith('/teacher/menu') },
+    { to: '/teacher/calendar/board', label: 'ปฏิทินใหญ่ทั้งเดือน', icon: 'calendar', on: pathname === '/teacher/calendar' || pathname === '/teacher/calendar/board' },
+    { to: '/teacher/notifications', label: unread ? `แจ้งเตือน ${unread} รายการใหม่` : 'แจ้งเตือน', icon: 'bell', on: pathname === '/teacher/notifications' },
+  ]
   return (
-    <nav aria-label="แถบเมนูล่าง" className="no-print md:hidden fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-[1.75rem] bg-white p-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.15)]">
-      <Link to="/teacher" className={tab(pathname === '/teacher')}>
-        <Icon n="home" className="text-xl" />
-        หน้าแรก
-      </Link>
-      <Link to="/teacher/menu/gradebook" className={tab(inClass)}>
-        <Icon n="books" className="text-xl" />
-        ห้องเรียน
-      </Link>
-      <Link to="/teacher/notifications" aria-label={unread ? `แจ้งเตือน ${unread} รายการใหม่` : 'แจ้งเตือน'} className={tab(pathname === '/teacher/notifications')}>
-        <Icon n="bell" className="text-xl" />
-        แจ้งเตือน
-        {unread > 0 && <span className="absolute right-2 top-0.5 rounded-full bg-red-500 px-1.5 text-[10px] font-extrabold text-white">{unread}</span>}
-      </Link>
+    <nav aria-label="แถบเมนูล่าง" className="no-print md:hidden fixed inset-x-3 bottom-5 z-30 mx-auto flex h-14 max-w-md items-center rounded-full border border-white/15 bg-[#242526] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
+      {tabs.map((t) => (
+        <Link key={t.to} to={t.to} aria-label={t.label} aria-current={t.on ? 'page' : undefined} className={tab(t.on)}>
+          {icon(t.icon, t.on)}
+          {t.icon === 'bell' && count(unread, 'bg-red-600 text-white')}
+        </Link>
+      ))}
       <button type="button" onClick={onMenu} className={tab(false)} aria-label={leaves ? `เมนูทั้งหมด (ใบลารอ ${leaves})` : 'เมนูทั้งหมด'}>
-        <Icon n="settings" className="text-xl" />
-        เมนู
-        {leaves > 0 && <span className="absolute right-3 top-0.5 rounded-full bg-amber-400 px-1.5 text-[10px] font-extrabold text-amber-950">{leaves}</span>}
+        <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#fff] p-0.5">
+          <img src="/logo.png" alt="" className="max-h-full max-w-full" />
+        </span>
+        {count(leaves, 'bg-amber-400 text-amber-950')}
       </button>
     </nav>
   )
