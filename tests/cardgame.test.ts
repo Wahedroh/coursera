@@ -1,7 +1,10 @@
 import { env } from 'cloudflare:test'
+import { like } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { startGame } from '../src/server/cardgame/service'
 import { getDb } from '../src/server/db/client'
-import { answerFromAngle, cardPayload, parseCard } from '../src/shared/cardgame'
+import { attendanceDays, pointEvents, scoreItems } from '../src/server/db/schema'
+import { answerFromAngle, cardPayload, DEVICE_GAME_WINDOW_MS, parseCard } from '../src/shared/cardgame'
 import { todayBangkok } from '../src/shared/attendance'
 import { del, getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass, seedStudent, studentCookie, TINY_JPEG, uploadFile } from './helpers'
 
@@ -217,6 +220,37 @@ describe('ตั้งเวลารายข้อ', () => {
 })
 
 describe('ตอบในเครื่องตัวเอง (iPad/มือถือ)', () => {
+  it('เริ่มเกมใหม่: เกมที่ลืมกดจบของห้องเดียวกันจบเอง · ได้ EXP ข้อที่ตอบแล้ว ไม่บันทึกคะแนนเก็บ/เช็กชื่อ · ไม่แตะห้องอื่นและเกมค้างเก่ากว่า 3 ชม.', async () => {
+    const { teacher, classId, st, quizId } = await setup()
+    const fa = await studentCookie(st[0].id)
+    const other = (await seedClass(db(), { name: 'ห้องอื่น' })).classId
+    const start = async (c: string) => (await json(await postJson('/api/teacher/card-games', { quizId, classId: c }, { cookie: teacher }))).id as string
+    const ended = async (id: string) => (await json(await getJson(`/api/teacher/card-games/${id}`, teacher))).ended as boolean
+
+    const ancient = await startGame(db(), quizId, classId, Date.now() - DEVICE_GAME_WINDOW_MS - 60_000)
+    const elsewhere = await start(other)
+    const old = await start(classId)
+    await postJson(`/api/teacher/card-games/${old}/goto`, { index: 0 }, { cookie: teacher })
+    await postJson(`/api/teacher/card-games/${old}/scans`, { qIndex: 0, scans: [{ zipgradeId: '34101', answer: 0 }] }, { cookie: teacher })
+
+    const fresh = await start(classId)
+    expect(await ended(old)).toBe(true)
+    expect(await ended(fresh)).toBe(false)
+    expect(await ended(elsewhere)).toBe(false)
+    expect(await ended(ancient)).toBe(false)
+    expect(await json(await getJson('/api/student/card-games/active', fa))).toMatchObject({ id: fresh })
+
+    const ev = await db().select().from(pointEvents).where(like(pointEvents.refId, 'card:%'))
+    expect(ev.map((e) => e.refId)).toEqual([`card:${old}:${st[0].id}`])
+    expect(ev[0].delta).toBeGreaterThan(0)
+    expect(await db().select().from(scoreItems)).toHaveLength(0)
+    expect(await db().select().from(attendanceDays)).toHaveLength(0)
+
+    // จบเกมใหม่แล้ว ไม่มีป้ายของเกมเก่าโผล่กลับมา
+    await postJson(`/api/teacher/card-games/${fresh}/end`, { saveScore: false, attendance: false }, { cookie: teacher })
+    expect(await json(await getJson('/api/student/card-games/active', fa))).toBeNull()
+  })
+
   it('เห็นเกมของห้องตัวเอง · ไม่เห็นเฉลยก่อนครูกด · เปลี่ยนคำตอบได้ · การ์ดไม่ทับคำตอบในเครื่อง · รวมผลกับการ์ด', async () => {
     const { teacher, classId, st, quizId } = await setup()
     const [fa, phum] = [await studentCookie(st[0].id), await studentCookie(st[1].id)]

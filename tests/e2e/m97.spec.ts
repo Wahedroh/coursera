@@ -240,8 +240,6 @@ test('เกมการ์ด: ครูใส่รูปโจทย์ (ต�
   await page.getByRole('button', { name: 'เริ่มเลย ▶' }).click()
   await expect(page.getByRole('img', { name: 'รูปโจทย์ข้อ 1' })).toBeVisible()
   await expect(page.getByText('ตัวเลือก C (ในรูป)')).toBeVisible()
-  // จบเกมของข้อนี้ ไม่ให้ป้าย "ครูเริ่มเกมแล้ว" ค้างไปถึงข้ออื่น
-  expect((await page.request.post(`/api/teacher/card-games/${new URL(page.url()).pathname.split('/').pop()}/end`, { data: { saveScore: false, attendance: false } })).ok()).toBe(true)
 })
 
 test('เกมการ์ด: ตั้งเวลาข้อละ 10 วินาที → จอนับถอยหลัง → หมดเวลาแล้วเฉลยเอง', async ({ page }) => {
@@ -266,8 +264,6 @@ test('เกมการ์ด: ตั้งเวลาข้อละ 10 ว�
   await page.getByRole('button', { name: 'เริ่มเลย ▶' }).click()
   await expect(page.getByTestId('countdown')).toHaveAccessibleName(/เหลือ \d+ วินาที/)
   await expect(page.getByTestId('game-reveal')).toBeVisible({ timeout: 20_000 })
-  // จบเกมของข้อนี้ ไม่ให้ป้าย "ครูเริ่มเกมแล้ว" ค้างไปถึงข้ออื่น
-  expect((await page.request.post(`/api/teacher/card-games/${new URL(page.url()).pathname.split('/').pop()}/end`, { data: { saveScore: false, attendance: false } })).ok()).toBe(true)
 })
 
 test('วิเคราะห์รายคน + ใบสรุปผล: ครูเขียนโน้ต → เปิดให้พิมพ์ → นักเรียนดาวน์โหลด PDF', async ({ browser }) => {
@@ -428,6 +424,9 @@ test('เกมการ์ด: นักเรียนที่เปิดแ
       data: { title: 'ตอบในเครื่อง', questions: [{ q: 'ขนาดของ 3i + 4j', choices: ['5', '7', '12', '25'], answer: 0 }, { q: 'หน่วยของแรง', choices: ['จูล', 'นิวตัน'], answer: 1 }] },
     })
   ).json()
+  // เกม "จับเวลา 10 วิ" จากข้อก่อนหน้ายังไม่ได้กดจบ → หน้าเริ่มเกมบอกครู · เริ่มเกมใหม่แล้วเกมเก่าจบเอง
+  await t.goto(`/teacher/card-game?class=${classId}`)
+  await expect(t.getByTestId('leftover-game')).toContainText('จับเวลา 10 วิ')
   // นักเรียนเปิดหน้าแรกไว้ก่อนครูเริ่มเกม → กด "รีเฟรช" แล้วแบนเนอร์ขึ้นทันที (ไม่ต้องรอรอบเช็กอัตโนมัติ)
   const s = await studentPage(browser)
   const refresh = s.getByRole('button', { name: 'รีเฟรช' })
@@ -478,7 +477,7 @@ test('เกมการ์ด: นักเรียนที่เปิดแ
   await t.request.post(`/api/teacher/card-games/${gameId}/end`, { data: { saveScore: false, attendance: false } })
   await expect(s.getByTestId('device-summary')).toContainText('ถูก 1 / 2 ข้อ', { timeout: 10_000 })
   await expect(s.getByTestId('device-summary')).toContainText('+4 EXP')
-  // รอให้หน้าแรกถามเซิร์ฟเวอร์เสร็จก่อน แล้วค่อยเช็กว่าไม่มีป้ายเกม
+  // ไม่มีป้ายเกมค้าง (ทั้งเกมนี้และเกมเก่าที่จบเอง) · รอให้หน้าแรกถามเซิร์ฟเวอร์เสร็จก่อนค่อยเช็ก
   const asked = s.waitForResponse((r) => r.url().endsWith('/api/student/card-games/active'))
   await s.getByRole('link', { name: 'กลับหน้าแรก' }).click()
   await expect(s.getByRole('heading', { name: /สวัสดี/ })).toBeVisible()
