@@ -66,20 +66,23 @@ function MenuDropdown({ id, hint, items, align = 'right' }: { id: string; hint?:
         เมนูห้องเรียน {open ? '▴' : '▾'}
       </button>
       {open && (
-        <div id={id} role="menu" aria-label="เมนูห้องเรียน" className={`absolute inset-x-0 top-full z-30 mt-2 rounded-2xl ${align === 'left' ? 'sm:right-auto' : 'sm:left-auto'} sm:w-[30rem] border-2 border-line bg-white p-3 shadow-xl`}>
-          {hint && <p className="mb-2 text-xs text-stone-500">{hint}</p>}
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-            {items.map((m) => (
-              <Link
-                key={m.label}
-                role="menuitem"
-                to={m.to}
-                onClick={() => setOpen(false)}
-                className={`rounded-xl px-3 py-2 text-sm font-bold ${m.primary ? 'bg-board text-white' : 'bg-stone-50 hover:bg-board-soft'}`}
-              >
-                {m.label}
-              </Link>
-            ))}
+        // เผื่อที่ว่างใต้แผงบนมือถือ: หน้าสั้น ๆ ก็เลื่อนรายการล่างสุดให้พ้นแถบเมนูล่างได้
+        <div className={`pointer-events-none absolute inset-x-0 top-full z-30 pt-2 pb-28 md:pb-0 ${align === 'left' ? 'sm:right-auto' : 'sm:left-auto'} sm:w-[30rem]`}>
+          <div id={id} role="menu" aria-label="เมนูห้องเรียน" className="pointer-events-auto rounded-2xl border-2 border-line bg-white p-3 shadow-xl">
+            {hint && <p className="mb-2 text-xs text-stone-500">{hint}</p>}
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {items.map((m) => (
+                <Link
+                  key={m.label}
+                  role="menuitem"
+                  to={m.to}
+                  onClick={() => setOpen(false)}
+                  className={`rounded-xl px-3 py-2 text-sm font-bold ${m.primary ? 'bg-board text-white' : 'bg-stone-50 hover:bg-board-soft'}`}
+                >
+                  {m.label}
+                </Link>
+              ))}
+            </div>
           </div>
         </div>
       )}

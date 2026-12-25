@@ -108,7 +108,7 @@ export default function StudentAvatar() {
       </header>
       <section className="p-5 flex flex-col gap-5">
         <Card className="p-4 flex flex-col gap-5 bg-[#FDFBF3]">
-          <div className="bg-[#E8DFC4] border-4 border-[#D2C9AE] flex flex-col items-center justify-center py-6 gap-2" data-testid="avatar-preview">
+          <div className="bg-[#E8DFC4] border-4 border-[#D2C9AE] flex flex-col items-center justify-center py-6 gap-5" data-testid="avatar-preview">
             <div className="flex items-end gap-1">
               <AvatarArt config={cfg} size={14} />
               {shownPet(cfg, pets) && (
