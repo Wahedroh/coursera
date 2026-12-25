@@ -32,12 +32,13 @@ export function drawVoxels(g: CanvasRenderingContext2D, art: VoxelArt, cx: numbe
     g.globalAlpha = q.alpha
     g.fillStyle = q.color
     g.fill()
-    if (!q.block) continue
-    // ทับขอบด้วยสีเดียวกัน กันรอยโหว่ระหว่างบล็อก
+    // ลายโปร่งแสง (แก้ม เลนส์แว่น) ไม่ทับขอบ จะได้ไม่เข้มเป็นเส้น
+    if (q.alpha < 1) continue
+    // ทับขอบด้วยสีเดียวกัน กันรอยโหว่ระหว่างบล็อก และรอยต่อกลางตา/ปาก
     g.strokeStyle = q.color
     g.lineWidth = 0.7
     g.stroke()
-    if (seam) {
+    if (seam && q.block) {
       g.globalAlpha = seam
       g.strokeStyle = '#1E1642'
       g.lineWidth = Math.max(0.5, s * 0.05)

@@ -223,7 +223,7 @@ export function avatarModel(c: AvatarConfig): Model {
     for (const run of runs(row)) {
       const base = common(run.map((q) => q[1]))
       const spike = run.length < 2 && c.hair === 'spiky' && run[0][1] === hair
-      const [z0, z1] = spike ? [-2, 1] : run.length < 4 ? [-1, 0] : around(Math.min(run.length, (base === hair && hairShown) || c.job === 'ninja' ? 6 : 10))
+      const [z0, z1] = spike ? [-2, 1] : run.length < 4 ? [-1, 0] : around(Math.min(run.length, (base === hair && hairShown) || (job.hidesHair && c.headwear === 'none') ? 6 : 10))
       for (const [x, col] of run) b.slab(x, y, z0, z1, col, base)
     }
   }
