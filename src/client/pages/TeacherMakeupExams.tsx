@@ -535,7 +535,7 @@ export function TeacherMakeupExamDetail() {
                         </span>
                       )
                     return (
-                      <span key={i} className={`rounded-lg px-1.5 py-0.5 ${a === k ? 'bg-board-soft text-board' : 'bg-red-50 text-red-700'}`}>
+                      <span key={i} className={`rounded-lg px-1.5 py-0.5 ${a === k ? 'bg-ok-soft text-ok' : 'bg-red-50 text-red-700'}`}>
                         {i + 1}. {a < 0 ? '–' : EXAM_LETTERS[a]}
                         {a !== k && <span className="text-xs"> ({EXAM_LETTERS[k]})</span>}
                       </span>

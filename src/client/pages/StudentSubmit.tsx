@@ -114,7 +114,7 @@ export default function StudentSubmit() {
       )}
 
       {graded && a.submission && (
-        <Card className="p-4 bg-board-soft border-green-200 flex flex-col gap-2">
+        <Card className="p-4 bg-ok-soft border-green-200 flex flex-col gap-2">
           <p className="text-sm text-board font-semibold">ครูตรวจแล้ว{a.submission.onPaper && <> · <Icon n="doc" /> ส่งเป็นกระดาษ</>}</p>
           <p className="text-3xl font-extrabold text-board">
             {a.submission.score}/{a.maxScore}
@@ -139,7 +139,7 @@ export default function StudentSubmit() {
         </Card>
       )}
       {(a.status === 'submitted' || a.status === 'late') && (
-        <Card className="p-3 bg-board-soft border-green-200">
+        <Card className="p-3 bg-ok-soft border-green-200">
           <p className="text-sm font-semibold text-board">
             {a.status === 'late' ? 'ส่งแล้ว (สาย) รอครูตรวจ' : 'ส่งแล้ว รอครูตรวจ'}
             {a.submission?.onPaper && <> · <Icon n="doc" /> ครูบันทึกว่าส่งเป็นกระดาษ</>}

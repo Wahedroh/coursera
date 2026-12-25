@@ -240,6 +240,8 @@ test('เกมการ์ด: ครูใส่รูปโจทย์ (ต�
   await page.getByRole('button', { name: 'เริ่มเลย ▶' }).click()
   await expect(page.getByRole('img', { name: 'รูปโจทย์ข้อ 1' })).toBeVisible()
   await expect(page.getByText('ตัวเลือก C (ในรูป)')).toBeVisible()
+  // จบเกมของข้อนี้ ไม่ให้ป้าย "ครูเริ่มเกมแล้ว" ค้างไปถึงข้ออื่น
+  expect((await page.request.post(`/api/teacher/card-games/${new URL(page.url()).pathname.split('/').pop()}/end`, { data: { saveScore: false, attendance: false } })).ok()).toBe(true)
 })
 
 test('เกมการ์ด: ตั้งเวลาข้อละ 10 วินาที → จอนับถอยหลัง → หมดเวลาแล้วเฉลยเอง', async ({ page }) => {
@@ -264,6 +266,8 @@ test('เกมการ์ด: ตั้งเวลาข้อละ 10 ว�
   await page.getByRole('button', { name: 'เริ่มเลย ▶' }).click()
   await expect(page.getByTestId('countdown')).toHaveAccessibleName(/เหลือ \d+ วินาที/)
   await expect(page.getByTestId('game-reveal')).toBeVisible({ timeout: 20_000 })
+  // จบเกมของข้อนี้ ไม่ให้ป้าย "ครูเริ่มเกมแล้ว" ค้างไปถึงข้ออื่น
+  expect((await page.request.post(`/api/teacher/card-games/${new URL(page.url()).pathname.split('/').pop()}/end`, { data: { saveScore: false, attendance: false } })).ok()).toBe(true)
 })
 
 test('วิเคราะห์รายคน + ใบสรุปผล: ครูเขียนโน้ต → เปิดให้พิมพ์ → นักเรียนดาวน์โหลด PDF', async ({ browser }) => {
@@ -474,7 +478,10 @@ test('เกมการ์ด: นักเรียนที่เปิดแ
   await t.request.post(`/api/teacher/card-games/${gameId}/end`, { data: { saveScore: false, attendance: false } })
   await expect(s.getByTestId('device-summary')).toContainText('ถูก 1 / 2 ข้อ', { timeout: 10_000 })
   await expect(s.getByTestId('device-summary')).toContainText('+4 EXP')
+  // รอให้หน้าแรกถามเซิร์ฟเวอร์เสร็จก่อน แล้วค่อยเช็กว่าไม่มีป้ายเกม
+  const asked = s.waitForResponse((r) => r.url().endsWith('/api/student/card-games/active'))
   await s.getByRole('link', { name: 'กลับหน้าแรก' }).click()
   await expect(s.getByRole('heading', { name: /สวัสดี/ })).toBeVisible()
+  expect(await (await asked).json()).toBeNull()
   await expect(s.getByTestId('card-game-banner')).toHaveCount(0)
 })

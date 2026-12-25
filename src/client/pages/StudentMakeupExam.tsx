@@ -314,7 +314,7 @@ export default function StudentMakeupExam() {
             <h2 className="text-lg font-extrabold">ตรวจคำตอบก่อนส่ง</h2>
             <div className="grid grid-cols-5 gap-1.5 text-sm" aria-label="สรุปคำตอบ">
               {answers.map((a, i) => (
-                <button key={i} type="button" onClick={() => setPhase({ k: 'exam', p })} className={`rounded-lg px-1.5 py-1 font-bold ${a < 0 ? 'bg-red-100 text-red-700' : 'bg-board-soft text-board'}`}>
+                <button key={i} type="button" onClick={() => setPhase({ k: 'exam', p })} className={`rounded-lg px-1.5 py-1 font-bold ${a < 0 ? 'bg-red-100 text-red-700' : 'bg-ok-soft text-ok'}`}>
                   {i + 1}. {a < 0 ? '–' : EXAM_LETTERS[a]}
                 </button>
               ))}

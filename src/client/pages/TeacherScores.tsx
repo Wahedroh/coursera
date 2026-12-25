@@ -131,7 +131,7 @@ export default function TeacherScores() {
       </div>
       <ErrorBox message={error} />
       {copied && (
-        <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">
+        <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">
           {copied}
         </Card>
       )}

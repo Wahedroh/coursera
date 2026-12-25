@@ -111,7 +111,7 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
 
   return (
     <main className="min-h-screen max-w-md mx-auto pb-32">
-      <header className="relative overflow-hidden bg-gradient-to-b from-board to-[#2c7a5c] text-white px-5 pt-5 pb-5 rounded-b-3xl">
+      <header className="relative overflow-hidden bg-gradient-to-b from-board to-board-2 text-white px-5 pt-5 pb-5 rounded-b-3xl">
         <NotificationBell />
         {avatar && (
           <Link to="/me/avatar" aria-label="แต่งตัวละคร" className="absolute top-4 right-4 z-10 rounded-full bg-amber-400 text-amber-950 px-3 py-1 text-xs font-extrabold shadow">

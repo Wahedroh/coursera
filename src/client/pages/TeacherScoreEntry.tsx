@@ -261,7 +261,7 @@ export default function TeacherScoreEntry() {
           onError={(e) => setError(handle(e))}
         />
       </div>
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       {editing && (
         <Card className="p-4">
           <form onSubmit={saveDetails} className="grid gap-3 sm:grid-cols-3 items-end [&>*]:min-w-0">
@@ -371,7 +371,7 @@ export default function TeacherScoreEntry() {
                       className={`w-16 rounded-lg border-2 px-2 py-1 text-right disabled:bg-stone-100 ${r.state === 'invalid' ? 'border-red-500 bg-red-50' : 'border-line'}`}
                     />
                     <span className="w-4 text-xs" aria-hidden>
-                      {r.state === 'saving' ? '…' : r.state === 'saved' ? <span className="text-board">✓</span> : r.state === 'error' ? <span className="text-red-600">!</span> : ''}
+                      {r.state === 'saving' ? '…' : r.state === 'saved' ? <span className="text-ok">✓</span> : r.state === 'error' ? <span className="text-red-600">!</span> : ''}
                     </span>
                   </div>
                   {r.state === 'invalid' && <span className="block text-xs text-red-600">0–{it.maxScore} ทศนิยมไม่เกิน 2 ตำแหน่ง</span>}

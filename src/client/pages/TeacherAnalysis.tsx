@@ -184,7 +184,7 @@ function Detail({
         <ExamChart exams={s.exams} />
         {sec("warning", "ประเด็นที่พบ", s.issues, "border-red-600 bg-red-50/60")}
         {sec("target", "ครูควรเน้น", s.focus, "border-amber-500 bg-amber-50/70")}
-        {sec("check", "จุดแข็ง", s.strengths, "border-green-700 bg-board-soft/60")}
+        {sec("check", "จุดแข็ง", s.strengths, "border-green-700 bg-ok-soft/60")}
         <p className="text-xs text-stone-500">
           ทบทวนคลิป {s.videos.watched}/{s.videos.total} · เกมการ์ดตอบถูก{" "}
           {pct(s.cardsPct)}

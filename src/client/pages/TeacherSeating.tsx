@@ -174,7 +174,7 @@ export default function TeacherSeating() {
           )}
         </div>
       </div>
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       <ErrorBox message={error} />
       {arrange && <p className="text-sm text-stone-500">แตะที่นั่งหนึ่ง แล้วแตะอีกที่นั่งเพื่อสลับ</p>}
       {!layout && !error && <Loading />}

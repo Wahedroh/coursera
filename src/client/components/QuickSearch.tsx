@@ -82,7 +82,7 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`no-print rounded-xl bg-white/10 py-1.5 text-sm text-green-50 flex items-center gap-2 md:mb-2 ${compact ? 'px-3 md:justify-center md:px-0' : 'px-3'}`}
+        className={`no-print rounded-xl bg-white/10 py-1.5 text-sm text-white/95 flex items-center gap-2 md:mb-2 ${compact ? 'px-3 md:justify-center md:px-0' : 'px-3'}`}
         aria-label="ค้นหาด่วน (⌘K)"
         title="ค้นหาด่วน (⌘K)"
       >

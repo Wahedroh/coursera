@@ -232,7 +232,7 @@ export default function StudentProgress() {
           {p.history.map((h, i) => (
             <div key={i} className="flex justify-between px-2 py-1.5 text-sm border-b border-stone-100 last:border-0">
               <span>{h.reason}</span>
-              <b className={h.delta > 0 ? 'text-board' : 'text-red-600'}>
+              <b className={h.delta > 0 ? 'text-ok' : 'text-red-600'}>
                 {h.delta > 0 ? '+' : ''}
                 {h.delta}
               </b>

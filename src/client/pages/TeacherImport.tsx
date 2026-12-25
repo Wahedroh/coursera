@@ -128,7 +128,7 @@ export default function TeacherImport() {
       {busy && <p className="text-sm text-stone-500">กำลังประมวลผล…</p>}
 
       {result && (
-        <Card className="p-4 bg-board-soft border-green-200">
+        <Card className="p-4 bg-ok-soft border-green-200">
           <p className="font-bold text-board">
             นำเข้าสำเร็จ: เพิ่ม {result.created} คน · อัปเดต {result.updated} คน · ปิดใช้งาน {result.deactivated} คน
           </p>

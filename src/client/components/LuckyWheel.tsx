@@ -54,8 +54,8 @@ export default function LuckyWheel({ onClose, onDone }: { onClose: () => void; o
                 )
               })}
             </g>
-            <circle r="26" fill="#fff" stroke="#1f5e46" strokeWidth="5" />
-            <text y="6" fontSize="14" fontWeight="800" textAnchor="middle" fill="#1f5e46">
+            <circle r="26" fill="#fff" stroke="var(--color-board)" strokeWidth="5" />
+            <text y="6" fontSize="14" fontWeight="800" textAnchor="middle" fill="var(--color-board)">
               EXP
             </text>
             <polygon points="-14,-148 14,-148 0,-118" fill="#1e2a26" />

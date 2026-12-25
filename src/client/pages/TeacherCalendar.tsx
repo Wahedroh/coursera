@@ -129,7 +129,7 @@ export default function TeacherCalendar() {
           ))}
         </select>
       </div>
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       <ErrorBox message={error} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start">
         <Card className="p-4">

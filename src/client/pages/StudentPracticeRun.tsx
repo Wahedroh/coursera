@@ -214,7 +214,7 @@ function Run({ id }: { id: string }) {
           <p className="mb-2 font-bold">ผลรายข้อ</p>
           <ul className="grid grid-cols-6 gap-2">
             {a.marks.map((m, i) => (
-              <li key={i} aria-label={`ข้อ ${i + 1} ${m === null ? 'ไม่ได้ตอบ' : m ? 'ถูก' : 'ผิด'}`} className={`rounded-xl py-2 text-center text-sm font-bold ${m === null ? 'bg-stone-100 text-stone-500' : m ? 'bg-board-soft text-board' : 'bg-red-100 text-red-700'}`}>
+              <li key={i} aria-label={`ข้อ ${i + 1} ${m === null ? 'ไม่ได้ตอบ' : m ? 'ถูก' : 'ผิด'}`} className={`rounded-xl py-2 text-center text-sm font-bold ${m === null ? 'bg-stone-100 text-stone-500' : m ? 'bg-ok-soft text-ok' : 'bg-red-100 text-red-700'}`}>
                 {i + 1}
                 {m === null ? '–' : m ? '✓' : '✗'}
               </li>
@@ -336,21 +336,21 @@ function Run({ id }: { id: string }) {
       <div className="flex flex-col gap-2 empty:hidden">
         {q.choices.map((c, i) => {
           const mine = picked === i
-          const tone = !mine ? 'border-line bg-white' : mark === false ? 'border-red-400 bg-red-50' : 'border-board bg-board-soft'
+          const tone = !mine ? 'border-line bg-white' : mark === false ? 'border-red-400 bg-red-50' : mark && !exam ? 'border-ok bg-ok-soft' : 'border-board bg-board-soft'
           return (
             <button key={i} type="button" disabled={busy || timeUp || (!exam && picked !== null)} onClick={() => void answer(i)} aria-pressed={mine} aria-label={`ตอบ ${PRACTICE_LETTERS[i]}`} className={`flex items-center gap-3 rounded-2xl border-2 px-3 py-3 text-left ${tone}`}>
-              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-extrabold ${!mine ? 'bg-stone-100' : mark === false ? 'bg-red-600 text-white' : 'bg-board text-white'}`}>{PRACTICE_LETTERS[i]}</span>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-extrabold ${!mine ? 'bg-stone-100' : mark === false ? 'bg-red-600 text-white' : mark && !exam ? 'bg-ok text-white' : 'bg-board text-white'}`}>{PRACTICE_LETTERS[i]}</span>
               <span className="min-w-0 flex-1">
                 <MathText text={choiceText(c, i)} />
               </span>
-              {mine && !exam && mark !== null && <b className={mark ? 'text-board' : 'text-red-700'}>{mark ? '✓ ถูก' : '✗ ผิด'}</b>}
+              {mine && !exam && mark !== null && <b className={mark ? 'text-ok' : 'text-red-700'}>{mark ? '✓ ถูก' : '✗ ผิด'}</b>}
             </button>
           )
         })}
       </div>
       <ErrorBox message={error} />
       {!exam && picked !== null && (
-        <p role="status" className={`rounded-2xl border-2 p-3 text-center font-bold ${mark ? 'border-board bg-board-soft text-board' : 'border-red-200 bg-red-50 text-red-700'}`}>
+        <p role="status" className={`rounded-2xl border-2 p-3 text-center font-bold ${mark ? 'border-ok bg-ok-soft text-ok' : 'border-red-200 bg-red-50 text-red-700'}`}>
           {mark ? 'ถูกต้อง 🎉' : 'ยังไม่ถูก ไม่เป็นไร เดี๋ยวได้ลองข้อนี้อีก'}
         </p>
       )}

@@ -13,7 +13,7 @@ import Icon from '../components/Icon'
 const CLOSED = { cls: 'bg-stone-300 text-stone-700', text: () => '✕', label: 'ไม่ส่ง (ปิดรับ)' }
 const CELL: Record<GradebookCell['status'], { cls: string; text: (c: GradebookCell) => string; label: string }> = {
   missing: { cls: 'bg-red-50 text-red-700', text: () => '–', label: 'ยังไม่ส่ง' },
-  submitted: { cls: 'bg-board-soft text-board', text: () => '✓', label: 'ส่งแล้ว รอตรวจ' },
+  submitted: { cls: 'bg-ok-soft text-ok', text: () => '✓', label: 'ส่งแล้ว รอตรวจ' },
   late: { cls: 'bg-amber-100 text-amber-800', text: () => '!', label: 'ส่งสาย' },
   graded: { cls: 'bg-board text-white', text: (c) => String(c.score ?? ''), label: 'ตรวจแล้ว' },
   returned: { cls: 'bg-violet-100 text-violet-700', text: () => '↺', label: 'ส่งกลับแก้' },
@@ -107,7 +107,7 @@ export default function TeacherGradebook() {
         ← หน้าห้อง
       </Link>
       <ErrorBox message={error} />
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       {!gb && !error && <Loading />}
       {gb && (
         <>
@@ -288,7 +288,7 @@ function ShareForm({ gb, assignmentId, onClose }: { gb: Gradebook; assignmentId:
         <Button type="button" onClick={copy}>
           <Icon n="clipboard" /> คัดลอกข้อความ
         </Button>
-        {copied === true && <span className="text-sm font-semibold text-board">คัดลอกแล้ว ✓ วางในกลุ่มแชตได้เลย</span>}
+        {copied === true && <span className="text-sm font-semibold text-ok">คัดลอกแล้ว ✓ วางในกลุ่มแชตได้เลย</span>}
         {copied === false && <span className="text-sm text-red-600">คัดลอกไม่ได้ — กดค้างในกล่องข้อความแล้วเลือก "คัดลอก" แทน</span>}
       </div>
     </Card>

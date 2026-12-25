@@ -42,7 +42,7 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
   if (!now.hasSlots)
     return (
       <Link to="/teacher/timetable" className="block">
-        <Card className="p-3 text-sm bg-board-soft border-green-200">
+        <Card className="p-3 text-sm bg-board-soft border-board/25">
           <Icon n="calendar" /> <b>ตั้งตารางสอน</b> แล้วหน้านี้จะขึ้นห้องที่กำลังสอนพร้อมปุ่มลัด (เช็กชื่อ · สุ่มชื่อ · สั่งงาน) · แตะเพื่อเริ่ม
         </Card>
       </Link>
@@ -81,7 +81,7 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
   return (
     <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
       {c && info ? (
-        <div className="rounded-2xl bg-gradient-to-br from-board to-[#2c7a5c] text-white p-4" data-testid="now-card">
+        <div className="rounded-2xl bg-gradient-to-br from-board to-board-2 text-white p-4" data-testid="now-card">
           <span className="inline-block rounded-full bg-amber-400 text-amber-950 px-2.5 py-0.5 text-xs font-extrabold">● กำลังสอน</span>
           <h2 className="text-2xl font-extrabold mt-1">{info.name}</h2>
           <p className="text-sm opacity-85">

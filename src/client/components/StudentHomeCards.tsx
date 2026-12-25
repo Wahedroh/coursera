@@ -81,7 +81,7 @@ function Attendance({ a }: { a: Data['attendance'] }) {
         <Icon n="check" /> มาเรียน {a.days - a.absent}/{a.days} ครั้ง ({a.pct}%)
       </b>
       <div className="relative h-2.5 rounded-full bg-stone-200 overflow-hidden" role="img" aria-label={`เวลาเรียน ${a.pct}% เกณฑ์ ${a.min}%`}>
-        <span className={`block h-full ${bad ? 'bg-red-600' : 'bg-board'}`} style={{ width: `${pct}%` }} />
+        <span className={`block h-full ${bad ? 'bg-red-600' : 'bg-ok'}`} style={{ width: `${pct}%` }} />
         <span className="absolute -top-1 -bottom-1 w-0.5 bg-red-700" style={{ left: `${a.min}%` }} />
       </div>
       <p className={`text-xs ${bad ? 'text-red-700 font-semibold' : 'text-stone-500'}`}>
@@ -166,7 +166,7 @@ function Upcoming({ items, now }: { items: UpcomingItem[]; now: number }) {
   const heroIn = daysBetween(today, hero.date)
   return (
     <>
-      <Link to={linkOf(hero)} className="flex items-center gap-4 rounded-3xl bg-gradient-to-br from-[#1f6e52] to-board p-4 text-white shadow-lg shadow-board/30" data-testid="next-up">
+      <Link to={linkOf(hero)} className="flex items-center gap-4 rounded-3xl bg-gradient-to-br from-board-2 to-board p-4 text-white shadow-lg shadow-board/30" data-testid="next-up">
         <CalendarTile date={hero.date} />
         <span className="min-w-0">
           <span className="block text-sm opacity-85">

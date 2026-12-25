@@ -158,7 +158,7 @@ export function PaperResult({ a }: { a: PracticeAttempt }) {
                 <td className="py-1.5 font-bold tabular-nums">{i + 1}</td>
                 <td className={m ? '' : 'font-bold text-red-700'}>{text(a.answers[i], i)}</td>
                 <td className="font-bold text-board">{text(a.solutions?.[i], i)}</td>
-                <td className={m ? 'text-board' : 'text-red-700'}>{m === null ? 'ไม่ตอบ' : m ? '✓ ถูก' : '✗ ผิด'}</td>
+                <td className={m ? 'text-ok' : 'text-red-700'}>{m === null ? 'ไม่ตอบ' : m ? '✓ ถูก' : '✗ ผิด'}</td>
               </tr>
             ))}
           </tbody>

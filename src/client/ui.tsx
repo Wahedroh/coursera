@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 type Variant = 'primary' | 'ghost' | 'danger'
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-board text-white shadow-[0_3px_0_#123b2c] disabled:opacity-60',
+  primary: 'bg-board text-white shadow-[0_3px_0_var(--board-deep)] disabled:opacity-60',
   ghost: 'bg-white text-ink border-2 border-line',
   danger: 'bg-white text-red-700 border-2 border-red-200',
 }
@@ -27,7 +27,7 @@ export function Card({ children, className = '', 'data-testid': testId }: { chil
 export function Chip({ children, tone = 'gray' }: { children: ReactNode; tone?: 'gray' | 'green' | 'amber' | 'red' | 'blue' | 'purple' }) {
   const tones = {
     gray: 'bg-stone-100 text-stone-600',
-    green: 'bg-board-soft text-board',
+    green: 'bg-ok-soft text-ok',
     amber: 'bg-amber-100 text-amber-800',
     red: 'bg-red-100 text-red-700',
     blue: 'bg-blue-100 text-blue-700',

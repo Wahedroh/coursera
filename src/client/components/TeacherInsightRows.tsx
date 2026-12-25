@@ -23,7 +23,7 @@ export default function TeacherInsightRows() {
   if (d.leavesPending) rows.push({ icon: 'doc', label: 'ใบลารออนุมัติ', value: `${d.leavesPending} ใบ`, to: '/teacher/leaves', tone: 'amber' })
   if (d.fees.students) rows.push({ icon: 'receipt', label: `ค่าเอกสารค้าง ${d.fees.students} คน`, value: baht(d.fees.baht), to: '/teacher/menu/fees', tone: 'green' })
   if (!rows.length) return null
-  const color = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-board' }
+  const color = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-ok' }
   return (
     <section aria-label="ข้อสังเกต" className="flex flex-col rounded-2xl border-2 border-line bg-white px-3 py-1" data-testid="insight-rows">
       {rows.map((r) => (

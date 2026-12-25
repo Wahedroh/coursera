@@ -68,7 +68,7 @@ export default function WeeklyQuests({ onClaimed }: { onClaimed?: () => void }) 
                 </div>
               </div>
               {x.claimed ? (
-                <span className="text-xs font-bold text-board w-16 text-center">✓ รับแล้ว</span>
+                <span className="text-xs font-bold text-ok w-16 text-center">✓ รับแล้ว</span>
               ) : (
                 <button
                   type="button"

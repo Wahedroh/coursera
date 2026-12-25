@@ -117,7 +117,7 @@ export default function StudentVideo() {
             <ProtectedYouTube videoId={v.youtubeId} title={v.title} onWatch={onWatch} />
             <div className="mx-2 rounded-xl bg-white border border-line px-3 py-2 text-sm flex items-center gap-3" data-testid="watch-reward">
               {v.rewarded || got === 'yes' ? (
-                <span className="font-semibold text-board">✓ ทบทวนคลิปนี้แล้ว ได้ +{EXP_RULES.video} EXP</span>
+                <span className="font-semibold text-ok">✓ ทบทวนคลิปนี้แล้ว ได้ +{EXP_RULES.video} EXP</span>
               ) : (
                 <>
                   <span className="whitespace-nowrap">

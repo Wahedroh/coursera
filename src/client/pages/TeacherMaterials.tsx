@@ -122,7 +122,7 @@ export default function TeacherMaterials() {
       </Link>
       <h1 className="text-2xl font-extrabold">เอกสารเรียน</h1>
       <ErrorBox message={error} />
-      {flash && <Card className="p-3 bg-board-soft border-green-200 text-board font-semibold">{flash}</Card>}
+      {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
       <div role="tablist" className="flex gap-1 rounded-xl bg-stone-100 p-1 self-start">
         {(['blank', 'notes'] as const).map((k) => (
           <button

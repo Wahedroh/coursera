@@ -6,9 +6,9 @@ import { colorOf, thaiDate } from './MonthCalendar'
 const STATUS: Record<string, [string, string]> = {
   missing: ['ยังไม่ส่ง', 'bg-red-50 text-red-700'],
   returned: ['ครูส่งกลับให้แก้', 'bg-violet-50 text-violet-700'],
-  submitted: ['✓ ส่งแล้ว', 'bg-board-soft text-board'],
-  late: ['✓ ส่งแล้ว (ช้า)', 'bg-board-soft text-board'],
-  graded: ['✓ ตรวจแล้ว', 'bg-board-soft text-board'],
+  submitted: ['✓ ส่งแล้ว', 'bg-ok-soft text-ok'],
+  late: ['✓ ส่งแล้ว (ช้า)', 'bg-ok-soft text-ok'],
+  graded: ['✓ ตรวจแล้ว', 'bg-ok-soft text-ok'],
 }
 
 /** รายการเรียงตามวัน · actions = ปุ่มของครู (แก้/ลบ) */

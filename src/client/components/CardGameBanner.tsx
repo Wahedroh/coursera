@@ -30,7 +30,7 @@ export default function CardGameBanner() {
   return (
     <Link
       to={`/me/card-game/${game.id}`}
-      className="mx-4 mt-4 block rounded-2xl bg-board text-white px-4 py-3 shadow-[0_5px_0_#133d2d] active:translate-y-0.5 active:shadow-none"
+      className="mx-4 mt-4 block rounded-2xl bg-board text-white px-4 py-3 shadow-[0_5px_0_var(--board-deep)] active:translate-y-0.5 active:shadow-none"
       data-testid="card-game-banner"
     >
       <b className="text-lg"><Icon n="cards" /> ครูเริ่มเกมแล้ว!</b>
