@@ -354,6 +354,45 @@ describe('ห้องรอ → ครูกดเริ่มเกม → น
   })
 })
 
+describe('ห้องรอ: ครูสแกนการ์ด', () => {
+  it('คนใช้การ์ดนับว่าพร้อม · ไม่ทับคนที่พร้อมในเครื่อง · ยังต้องอ่านกฎถ้าจะเล่นในเครื่อง และไม่นับว่าออกจากเกม · เริ่มแล้วไม่รับ', async () => {
+    const teacher = await loginTeacher()
+    const { classId } = await seedClass(db())
+    const [a, b, c] = [await seedStudent(db(), classId, { zipgradeId: '701' }), await seedStudent(db(), classId, { zipgradeId: 'k702' }), await seedStudent(db(), classId, { zipgradeId: '703' })]
+    const [ac, bc] = [await studentCookie(a.id), await studentCookie(b.id)]
+    const { id: quizId } = await json(await postJson('/api/teacher/card-quizzes', { title: 'การ์ดในห้องรอ', questions: [{ q: 'ข้อ 1', choices: ['ก', 'ข'], answer: 0 }] }, { cookie: teacher }))
+    const { id } = await json(await postJson('/api/teacher/card-games', { quizId, classId }, { cookie: teacher }))
+    const scan = (zipgradeIds: string[], cookie = teacher) => postJson(`/api/teacher/card-games/${id}/lobby-cards`, { zipgradeIds }, { cookie })
+    const state = async () => json(await getJson(`/api/teacher/card-games/${id}`, teacher))
+    const view = async (k: string) => json(await getJson(`/api/student/card-games/${id}`, k))
+
+    expect((await scan(['701'], ac)).status).toBe(401)
+    await postJson(`/api/student/card-games/${id}/ready`, {}, { cookie: ac })
+    // สแกน 3 ใบ (ซ้ำ 1 · ไม่ใช่ห้องนี้ 1) → พร้อม 2 คน · คนที่พร้อมในเครื่องยังเป็น device
+    expect(await json(await scan(['701', 'K702', 'k702', '999']))).toEqual({ accepted: 2, unknown: ['999'], locked: false })
+    await scan(['K702'])
+    const s = await state()
+    expect(s.ready).toHaveLength(2)
+    expect(Object.fromEntries(s.ready.map((r: { id: string; via: string }) => [r.id, r.via]))).toEqual({ [a.id]: 'device', [b.id]: 'card' })
+    expect(s.answers).toEqual({}) // ยังไม่ใช่คำตอบ
+    expect(await view(ac)).toMatchObject({ ready: true, readyCount: 2 })
+    expect(await view(bc)).toMatchObject({ ready: false, readyCount: 2 })
+
+    // เริ่มเกม → สแกนเข้าห้องรอไม่ได้แล้ว
+    await postJson(`/api/teacher/card-games/${id}/goto`, { index: 0 }, { cookie: teacher })
+    expect(await json(await scan(['703']))).toMatchObject({ accepted: 0, locked: true })
+    expect((await state()).ready.map((r: { id: string }) => r.id)).not.toContain(c.id)
+    // คนใช้การ์ดเปิดแอปดูเฉย ๆ: ไม่เห็นโจทย์ ปิดหน้าไม่นับว่าออก · ชูการ์ดตอบได้ปกติ
+    expect((await view(bc)).question.q).toBe('')
+    expect((await json(await putJson(`/api/student/card-games/${id}/answer`, { qIndex: 0, answer: 0 }, bc))).error.code).toBe('not_ready')
+    expect(await json(await postJson(`/api/student/card-games/${id}/leave`, {}, { cookie: bc }))).toEqual({ left: false })
+    expect(await json(await postJson(`/api/teacher/card-games/${id}/scans`, { qIndex: 0, scans: [{ zipgradeId: 'K702', answer: 1 }] }, { cookie: teacher }))).toMatchObject({ accepted: 1 })
+    // เปลี่ยนใจเล่นในเครื่อง: อ่านกฎแล้วเห็นโจทย์
+    await postJson(`/api/student/card-games/${id}/ready`, {}, { cookie: bc })
+    expect(await view(bc)).toMatchObject({ ready: true, readyCount: 2, question: { q: 'ข้อ 1' } })
+  })
+})
+
 describe('ออกจากหน้าเกมระหว่างเล่น = จบเกมของคนนั้น', () => {
   it('ออกระหว่างนับถอยหลัง/หลังจบเกมไม่นับ · ออกกลางเกม: ตอบต่อไม่ได้ สแกนการ์ดไม่รับ ไม่เห็นโจทย์ · คำตอบก่อนออกยังนับ · ครูเห็นว่าใครออก', async () => {
     const { teacher, classId, st, quizId } = await setup()

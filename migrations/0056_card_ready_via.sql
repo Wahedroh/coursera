@@ -1,0 +1,1 @@
+ALTER TABLE `card_game_ready` ADD `via` text DEFAULT 'device' NOT NULL;

@@ -500,7 +500,7 @@ export const cardGameLeaves = sqliteTable(
   (t) => [uniqueIndex('card_game_leaves_unique').on(t.gameId, t.studentId), index('card_game_leaves_student_idx').on(t.studentId)],
 )
 
-/** นักเรียนที่อ่านกฎและติ๊กยอมรับแล้ว (พร้อมเล่นในเครื่องตัวเอง) — ต้องพร้อมก่อนจึงตอบในเครื่องได้ · จอครูโชว์ตัวละครในห้องรอ */
+/** นักเรียนที่เข้าห้องรอแล้ว: อ่านกฎในเครื่องตัวเอง (ต้องพร้อมแบบนี้ก่อนจึงตอบในเครื่องได้) หรือครูสแกนการ์ด QR · จอครูโชว์ตัวละครในห้องรอ */
 export const cardGameReady = sqliteTable(
   'card_game_ready',
   {
@@ -511,6 +511,8 @@ export const cardGameReady = sqliteTable(
       .notNull()
       .references(() => students.id),
     readyAt: integer('ready_at').notNull(),
+    /** device = อ่านกฎในเครื่องตัวเอง · card = ครูสแกนการ์ด QR ในห้องรอ (ยังไม่ได้อ่านกฎในเครื่อง) */
+    via: text('via').$type<'card' | 'device'>().notNull().default('device'),
   },
   (t) => [uniqueIndex('card_game_ready_unique').on(t.gameId, t.studentId), index('card_game_ready_student_idx').on(t.studentId)],
 )

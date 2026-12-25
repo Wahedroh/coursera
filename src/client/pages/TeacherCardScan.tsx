@@ -23,6 +23,8 @@ export default function TeacherCardScan() {
   const seen = useRef(new Map<string, number>())
   const pending = useRef(new Map<string, number>())
   const qIndex = useRef(-1)
+  /** ช่วงของเกม: lobby = สแกนเข้าห้องรอ · wait = นับถอยหลัง (ยังไม่รับการ์ด) · q0, q1… = ตอบข้อ */
+  const phase = useRef('')
   const revealed = useRef(false)
   const [, bump] = useState(0)
   const left = useCountdown(state)
@@ -30,17 +32,19 @@ export default function TeacherCardScan() {
   const timeUp = useRef(false)
   timeUp.current = left === 0
 
-  // ข้อเปลี่ยน → เริ่มนับใหม่
+  // เปลี่ยนช่วง (ห้องรอ → นับถอยหลัง → ข้อ 1 → ข้อ 2 …) → เริ่มนับใหม่
   useEffect(() => {
     if (!state) return
     revealed.current = state.revealed
-    if (state.current !== qIndex.current) {
-      qIndex.current = state.current
+    qIndex.current = state.current
+    const next = state.ended ? 'ended' : state.lobby ? 'lobby' : startIn > 0 ? 'wait' : `q${state.current}`
+    if (next !== phase.current) {
+      phase.current = next
       seen.current.clear()
       pending.current.clear()
       bump((n) => n + 1)
     }
-  }, [state])
+  }, [state, startIn])
 
   // เปิดกล้อง + โหลดตัวอ่าน QR
   useEffect(() => {
@@ -107,10 +111,12 @@ export default function TeacherCardScan() {
           ctx.drawImage(v, 0, 0)
           try {
             const found = await scanImage(ctx.getImageData(0, 0, canvas.width, canvas.height))
-            if (!revealed.current && !timeUp.current) {
+            const lobby = phase.current === 'lobby'
+            if (lobby || (phase.current.startsWith('q') && !revealed.current && !timeUp.current)) {
               for (const f of found) {
                 if (!nameOf.current.has(f.zipgradeId.toUpperCase())) continue
-                if (seen.current.get(f.zipgradeId) !== f.answer) {
+                // ห้องรอ: แค่เห็นการ์ดก็พอ (ไม่สนว่าหันด้านไหนขึ้น)
+                if (lobby ? !seen.current.has(f.zipgradeId) : seen.current.get(f.zipgradeId) !== f.answer) {
                   seen.current.set(f.zipgradeId, f.answer)
                   pending.current.set(f.zipgradeId, f.answer)
                   bump((n) => n + 1)
@@ -135,14 +141,20 @@ export default function TeacherCardScan() {
   useEffect(() => {
     const t = setInterval(async () => {
       if (!pending.current.size || qIndex.current < 0) return
+      const at = phase.current
       const scans = [...pending.current].map(([zipgradeId, answer]) => ({ zipgradeId, answer }))
       pending.current.clear()
       try {
-        const r = await api<{ unknown: string[] }>(`/api/teacher/card-games/${id}/scans`, { body: { qIndex: qIndex.current, scans } })
+        const r = await api<{ unknown: string[]; locked: boolean }>(
+          `/api/teacher/card-games/${id}/${at === 'lobby' ? 'lobby-cards' : 'scans'}`,
+          { body: at === 'lobby' ? { zipgradeIds: scans.map((s) => s.zipgradeId) } : { qIndex: qIndex.current, scans } },
+        )
+        // ระบบยังไม่รับ (เช่น เพิ่งเปลี่ยนช่วง) → ลืมไว้ก่อน เห็นการ์ดอีกครั้งจะส่งใหม่
+        if (r.locked && phase.current === at) for (const s of scans) if (seen.current.get(s.zipgradeId) === s.answer) seen.current.delete(s.zipgradeId)
         if (r.unknown.length) setUnknown(r.unknown)
         void reload()
       } catch (e) {
-        for (const s of scans) pending.current.set(s.zipgradeId, s.answer)
+        if (phase.current === at) for (const s of scans) if (!pending.current.has(s.zipgradeId)) pending.current.set(s.zipgradeId, s.answer)
         onError(e)
       }
     }, 800)
@@ -155,7 +167,7 @@ export default function TeacherCardScan() {
   }, [state])
 
   if (!state) return error ? <ErrorBox message={error} /> : <Loading />
-  const done = new Set([...Object.keys(state.answers), ...state.roster.filter((r) => seen.current.has(r.zipgradeId)).map((r) => r.id)])
+  const done = new Set([...(state.lobby ? state.ready.map((p) => p.id) : Object.keys(state.answers)), ...state.roster.filter((r) => seen.current.has(r.zipgradeId)).map((r) => r.id)])
   const missing = state.roster.filter((r) => !done.has(r.id))
   return (
     <main className="min-h-screen bg-black text-white flex flex-col max-w-xl mx-auto">
@@ -168,6 +180,13 @@ export default function TeacherCardScan() {
         </div>
         {state.ended ? (
           <b>เกมจบแล้ว</b>
+        ) : state.lobby ? (
+          <>
+            <b className="text-lg" data-testid="scan-status">
+              ห้องรอ · พร้อมแล้ว {done.size}/{state.roster.length}
+            </b>
+            <p className="text-xs opacity-85">ให้คนที่ใช้การ์ดชูการ์ด (หันด้านไหนก็ได้) แล้วส่องกล้องไปทั่วห้อง · ใครสแกนแล้วขึ้นกรอบเขียว</p>
+          </>
         ) : (
           <>
             <span className="float-right">
@@ -196,10 +215,15 @@ export default function TeacherCardScan() {
             </button>
           </div>
         )}
-        {!state.ended && <GameControls state={state} reload={reload} onError={onError} compact />}
+        {state.lobby && (
+          <button type="button" className="rounded-xl bg-board py-3 text-lg font-extrabold text-white" onClick={() => void api(`/api/teacher/card-games/${id}/begin`, { body: {} }).then(() => reload()).catch(onError)}>
+            เริ่มเกม ▶
+          </button>
+        )}
+        {!state.ended && !state.lobby && <GameControls state={state} reload={reload} onError={onError} compact />}
         {!state.ended && missing.length > 0 && (
           <p className="text-sm">
-            <b>ยังไม่สแกน ({missing.length}):</b> {missing.map((r) => `${r.name.split(' ')[0]} (${r.zipgradeId})`).join(', ')}
+            <b>{state.lobby ? 'ยังไม่เข้าห้องรอ' : 'ยังไม่สแกน'} ({missing.length}):</b> {missing.map((r) => `${r.name.split(' ')[0]} (${r.zipgradeId})`).join(', ')}
           </p>
         )}
         {unknown.length > 0 && <p className="text-xs text-red-700">พบการ์ดที่ไม่ใช่ของห้องนี้: {unknown.join(', ')}</p>}

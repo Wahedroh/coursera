@@ -73,6 +73,17 @@ export default function TeacherCardGameScreen() {
   const scanUrl = `${location.origin}/teacher/card-games/${id}/scan`
   const qr = qrSvg(scanUrl, 'Byte')
 
+  const scanLink = (
+    <Link to={`/teacher/card-games/${id}/scan`} className="flex items-center gap-2 rounded-xl bg-white text-stone-900 p-1.5 pr-3 text-xs font-bold" title="สแกน QR นี้ด้วยมือถือครู เพื่อเปิดกล้อง">
+      <svg viewBox={`0 0 ${qr.n} ${qr.n}`} className="w-16 h-16" shapeRendering="crispEdges" aria-hidden>
+        <rect width={qr.n} height={qr.n} fill="#fff" />
+        <path d={qr.d} fill="#000" />
+      </svg>
+      <Icon n="camera" /> มือถือครู
+      <br />
+      สแกนเพื่อเปิดกล้อง
+    </Link>
+  )
   return (
     <main className="min-h-screen bg-[#16402f] text-white p-4 sm:p-8 flex flex-col gap-5">
       <header className="flex flex-wrap items-center gap-3 justify-between">
@@ -84,6 +95,7 @@ export default function TeacherCardGameScreen() {
             <Icon n="cards" /> {state.quizTitle} · {state.class.name}
           </h1>
         </div>
+        {state.lobby && scanLink}
         {!state.ended && !state.lobby && (
           <div className="flex items-center gap-4">
             <Countdown left={left} big />
@@ -105,15 +117,7 @@ export default function TeacherCardGameScreen() {
                 </span>
               )}
             </span>
-            <Link to={`/teacher/card-games/${id}/scan`} className="flex items-center gap-2 rounded-xl bg-white text-stone-900 p-1.5 pr-3 text-xs font-bold" title="สแกน QR นี้ด้วยมือถือครู เพื่อเปิดกล้อง">
-              <svg viewBox={`0 0 ${qr.n} ${qr.n}`} className="w-16 h-16" shapeRendering="crispEdges" aria-hidden>
-                <rect width={qr.n} height={qr.n} fill="#fff" />
-                <path d={qr.d} fill="#000" />
-              </svg>
-              <Icon n="camera" /> มือถือครู
-              <br />
-              สแกนเพื่อเปิดกล้อง
-            </Link>
+            {scanLink}
           </div>
         )}
       </header>
@@ -151,10 +155,15 @@ export default function TeacherCardGameScreen() {
         )
       ) : state.lobby ? (
         <section className="flex flex-1 flex-col items-center gap-5 text-center" data-testid="lobby">
-          <p className="text-2xl font-bold opacity-90">ห้องรอ · นักเรียนอ่านกฎ ติ๊ก ✓ แล้วรอครูเริ่มเกม</p>
+          <p className="text-2xl font-bold opacity-90">ห้องรอ · มีเครื่อง: อ่านกฎ ติ๊ก ✓ · ใช้การ์ด: ชูการ์ดให้ครูสแกน</p>
           <span className="rounded-full bg-amber-300 px-6 py-2 text-3xl font-extrabold text-amber-950" data-testid="lobby-ready-count">
             พร้อมแล้ว {state.ready.length} / {state.roster.length} คน
           </span>
+          {state.ready.length > 0 && (
+            <p className="-mt-2 text-lg opacity-90" data-testid="lobby-split">
+              <Icon n="phone" /> ในเครื่อง {state.ready.filter((p) => p.via === 'device').length} · <Icon n="cards" /> ใช้การ์ด {state.ready.filter((p) => p.via === 'card').length}
+            </p>
+          )}
           <div className="flex w-full flex-wrap items-end justify-center gap-4" data-testid="lobby-players">
             {state.ready.map((p) => {
               const r = state.roster.find((x) => x.id === p.id)
@@ -162,7 +171,9 @@ export default function TeacherCardGameScreen() {
               return (
                 <div key={p.id} className="flex w-24 flex-col items-center gap-1">
                   <AvatarArt config={avatarOf(p.avatar)} size={5} label={name} />
-                  <span className="w-full truncate rounded-lg bg-white/15 px-1 text-sm font-bold">{name}</span>
+                  <span className="w-full truncate rounded-lg bg-white/15 px-1 text-sm font-bold">
+                    <Icon n={p.via === 'card' ? 'cards' : 'phone'} /> {name}
+                  </span>
                 </div>
               )
             })}
@@ -176,7 +187,7 @@ export default function TeacherCardGameScreen() {
               <div className="w-full rounded-2xl bg-white/10 p-4 text-left" data-testid="lobby-not-ready">
                 <p className="mb-2 font-bold">
                   ยังไม่เข้าห้องรอ <span className="rounded-full bg-red-400 px-2 text-red-950">{waiting.length} คน</span>
-                  <span className="ml-2 text-sm font-normal opacity-75">(คนที่ใช้การ์ด QR ไม่ต้องเข้าห้องรอ)</span>
+                  <span className="ml-2 text-sm font-normal opacity-75">(ใช้การ์ด QR: ชูการ์ดให้ครูสแกน)</span>
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {waiting.map((r) => (
@@ -189,7 +200,7 @@ export default function TeacherCardGameScreen() {
             )
           })()}
           <p className="text-xl">
-            <Icon n="phone" /> มีมือถือ/iPad: เปิดแอป → แตะแบนเนอร์ <Icon n="cards" /> → อ่านกฎ ติ๊ก ✓ · ไม่มี → เตรียมชูการ์ด QR
+            <Icon n="phone" /> มีมือถือ/iPad: เปิดแอป → แตะแบนเนอร์ <Icon n="cards" /> → อ่านกฎ ติ๊ก ✓ · ไม่มี → ชูการ์ด QR ให้ครูสแกน (หันด้านไหนก็ได้)
           </p>
           <button type="button" onClick={() => void begin()} className="rounded-2xl bg-white px-8 py-4 text-2xl font-extrabold text-board">
             เริ่มเกม ▶
