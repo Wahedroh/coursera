@@ -9,10 +9,9 @@ export type StudentProfile = {
   /** สัตว์คู่ใจที่แสดงอยู่ตอนนี้ · สัตว์ทั้งหมดที่ฟักได้ (ไม่ซ้ำ) */
   pet: string | null
   pets: string[]
-  /** ร่างและความผูกพันของคู่หู · จำนวนครั้งที่ล้มบอสแล้วรับรางวัล */
+  /** ร่างและความผูกพันของคู่หู */
   petStage: Stage
   petBond: number
-  bossWins: number
   items: string[]
   exp: number
   level: number

@@ -88,7 +88,7 @@ export default function TeacherStudent() {
           </p>
           {p.pet && (
             <p className="text-xs text-stone-500" data-testid="profile-bond">
-              สัตว์คู่ใจ: {characterById(p.pet)?.name ?? p.pet} · {STAGE_LABEL[p.petStage]} · ความผูกพัน {p.petBond} · ล้มบอส {p.bossWins} ครั้ง
+              สัตว์คู่ใจ: {characterById(p.pet)?.name ?? p.pet} · {STAGE_LABEL[p.petStage]} · ความผูกพัน {p.petBond}
             </p>
           )}
         </div>

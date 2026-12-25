@@ -8,6 +8,7 @@ import { Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 import Icon from '../components/Icon'
+import { stickersReady } from '../lib/stickerArt'
 
 type Data = { release: ReportRelease; term: { id: string; name: string }; cards: ReportCard[] }
 
@@ -102,7 +103,7 @@ export default function TeacherReportCards() {
                   </option>
                 ))}
               </select>
-              <button type="button" className="rounded-xl bg-board text-white px-4 py-2 font-bold" onClick={() => window.print()}>
+              <button type="button" className="rounded-xl bg-board text-white px-4 py-2 font-bold" onClick={() => void stickersReady().then(() => window.print())}>
                 <Icon n="printer" /> พิมพ์ {only ? '1 คน' : 'ทั้งห้อง'} (1 คน/หน้า)
               </button>
               <Link to={`/teacher/classes/${id}/analysis`} className="text-sm underline">

@@ -19,7 +19,6 @@ import { teacherAttendanceRoutes } from './attendance/teacher-routes'
 import type { AppEnv } from './env'
 import { studentPointsRoutes } from './points/student-routes'
 import { studentPetRoutes } from './pets/routes'
-import { studentBossRoutes, teacherBossRoutes } from './boss/routes'
 import { studentFaceRoutes, teacherFaceRoutes } from './faces/routes'
 import { teacherPointsRoutes } from './points/teacher-routes'
 import { fileRoutes } from './files/routes'
@@ -118,7 +117,6 @@ app.route('/api/teacher', teacherPrepRoutes)
 app.route('/api/teacher', teacherSearchRoutes)
 app.route('/api/teacher', teacherPollRoutes)
 app.route('/api/teacher', teacherPracticeRoutes)
-app.route('/api/teacher', teacherBossRoutes)
 app.route('/api/teacher', teacherFaceRoutes)
 app.route('/api/student/assignments', studentAssignmentRoutes)
 app.route('/api/student/checkin', studentCheckinRoutes)
@@ -142,7 +140,6 @@ app.route('/api/student/makeups', studentMakeupRoutes)
 app.route('/api/student/report-card', studentReportRoutes)
 app.route('/api/student', studentPointsRoutes)
 app.route('/api/student', studentPetRoutes)
-app.route('/api/student', studentBossRoutes)
 app.route('/api/student', studentFaceRoutes)
 app.route('/api/student', studentAuthRoutes)
 app.route('/api/files', fileRoutes)
