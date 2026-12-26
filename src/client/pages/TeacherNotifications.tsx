@@ -119,15 +119,6 @@ export default function TeacherNotifications() {
           {!s && <Loading />}
           {s && (
             <div data-testid="notify-settings">
-              {row('alarm', 'ก่อนเข้าคาบ', 'จากตารางสอน', s.beforeClass.on, (on) => void save({ ...s, beforeClass: { ...s.beforeClass, on } }),
-                <select aria-label="เตือนก่อนเข้าคาบกี่นาที" className={input} value={s.beforeClass.minutes} onChange={(e) => void save({ ...s, beforeClass: { ...s.beforeClass, minutes: Number(e.target.value) } })}>
-                  {[5, 10, 15, 30].map((m) => (
-                    <option key={m} value={m}>
-                      {m} นาที
-                    </option>
-                  ))}
-                </select>,
-              )}
               {row('camera', 'ยืนยันการสอน (เซลฟี + พิกัด)', 'เตือนตอนเริ่มคาบ แตะแล้วเปิดลิงก์ยืนยัน · กด “ยืนยันแล้ว” บนการ์ดกำลังสอนเพื่อหยุดเตือน', s.selfie.on, (on) => void save({ ...s, selfie: { ...s.selfie, on } }))}
               {s.selfie.on && (
                 <label className="flex items-center gap-2 pb-2 pl-14 text-xs">
@@ -163,7 +154,6 @@ export default function TeacherNotifications() {
                   ตั้งรายโรงเรียน
                 </Link>,
               )}
-              {row('bell', 'หมดคาบ', 'ตรงเวลาจบคาบสุดท้ายของแต่ละโรงเรียน · บอกว่าต่อไปไปที่ไหน', s.schoolEnd.on, (on) => void save({ ...s, schoolEnd: { on } }))}
               {row('moon', 'ช่วงห้ามรบกวน', 'ไม่ส่งช่วงนี้ เก็บไว้ส่งเมื่อพ้นช่วง', s.quiet.on, (on) => void save({ ...s, quiet: { ...s.quiet, on } }),
                 <span className="flex items-center gap-1 text-xs">
                   <input type="time" aria-label="ห้ามรบกวนตั้งแต่" className={input} value={s.quiet.from} onChange={(e) => e.target.value && void save({ ...s, quiet: { ...s.quiet, from: e.target.value } })} />–
@@ -172,7 +162,7 @@ export default function TeacherNotifications() {
               )}
               {saved && <p className="text-xs text-ok font-semibold pt-1">บันทึกแล้ว ✓</p>}
               <p className="text-xs text-stone-500 pt-2">
-                ก่อนเข้าคาบ/ลืมเช็กชื่อ/ยืนยันการสอน ใช้ <Link to="/teacher/timetable" className="underline text-board">ตารางสอน</Link> · ระบบตรวจทุก 5 นาที
+                ลืมเช็กชื่อ/ยืนยันการสอน/นำทาง ใช้ <Link to="/teacher/timetable" className="underline text-board">ตารางสอน</Link> · ระบบตรวจทุก 5 นาที
               </p>
             </div>
           )}

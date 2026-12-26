@@ -207,11 +207,11 @@ describe('ตำแหน่งและการแจ้งเตือน', (
     expect((await SELF.fetch('http://x/api/nav/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/next')).status).toBe(404)
   })
 
-  it('โรงเรียนที่ปิดวันนี้: ไม่เตือนก่อนเข้าคาบ', async () => {
+  it('โรงเรียนที่ปิดวันนี้: ไม่เตือนยืนยันการสอน', async () => {
     const { cookie, a } = await setup()
     await postJson('/api/teacher/closures', { schoolId: a.schoolId, from: '2030-01-07', to: '2030-01-07', reason: 'holiday', note: '' }, { cookie })
-    await generateTeacherNotifications(db(), at('2030-01-07', '08:22'))
-    await generateTeacherNotifications(db(), at('2030-01-07', '12:52'))
+    await generateTeacherNotifications(db(), at('2030-01-07', '08:32'))
+    await generateTeacherNotifications(db(), at('2030-01-07', '13:02'))
     const titles = (await json(await getJson('/api/teacher/notifications', cookie))).items.map((n: { title: string; body: string }) => n.body)
     expect(titles.some((x: string) => x.includes('ดรุณ'))).toBe(false)
     expect(titles.some((x: string) => x.includes('บำรุงอิสลาม'))).toBe(true)
@@ -359,12 +359,13 @@ describe('สอนชดเชย', () => {
     expect(await owed()).toMatchObject({ total: 1, schools: [{ name: 'ดรุณ', owed: 1 }] })
   })
 
-  it('คาบชดเชยวันนี้: เตือนก่อนเข้าคาบ', async () => {
+  it('คาบชดเชยวันนี้: เตือนนำทาง + ยืนยันการสอน', async () => {
     const { cookie, a } = await setup()
     await postJson('/api/teacher/makeups', { closureId: null, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite' }, { cookie })
     await generateTeacherNotifications(db(), at('2030-01-12', '08:52'))
+    await generateTeacherNotifications(db(), at('2030-01-12', '09:02'))
     const items = (await json(await getJson('/api/teacher/notifications', cookie))).items
-    expect(items.find((n: { title: string }) => n.title.startsWith('⏰'))).toMatchObject({ title: expect.stringMatching(/^⏰ อีก/), body: expect.stringContaining('ดรุณ ชั้น 5') })
+    expect(items.find((n: { title: string }) => n.title.startsWith('📸'))).toMatchObject({ body: expect.stringContaining('ดรุณ ชั้น 5') })
     // คาบชดเชยที่โรงเรียน: มีแจ้งเตือนนำทางด้วย (ล่วงหน้า 1 ชม.)
     expect(items.find((n: { title: string }) => n.title.startsWith('🚗'))).toMatchObject({ url: expect.stringContaining('https://www.google.com/maps/dir/') })
   })

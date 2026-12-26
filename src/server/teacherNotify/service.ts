@@ -4,14 +4,13 @@ import { todayBangkok } from '../../shared/attendance'
 import { DEFAULT_TEACHER_NOTIFY, inQuietHours, teacherNotifySchema, type TeacherInbox, type TeacherNotification, type TeacherNotifySettings } from '../../shared/teacherNotify'
 import { bangkokClock, slotTimes } from '../../shared/timetable'
 import { newId, type Db } from '../db/client'
-import { schools, settings, teacherNotifications, teacherPushSubscriptions } from '../db/schema'
+import { attendanceDays, schools, settings, teacherNotifications, teacherPushSubscriptions } from '../db/schema'
 import { apiError } from '../http'
 import { httpPushSender, type PushSender } from '../push/service'
 import { isPushEndpoint, vapidAuthorization, vapidKeys } from '../push/vapid'
 import { isPaused, listSlots } from '../timetable/service'
 import { closedChecker, dayPlan, makeupsOn } from '../workload/service'
 import { googleNavUrl } from '../../shared/workload'
-import { currentTopicText } from '../lessons/service'
 
 const KEY = 'teacher_notify'
 const RECENT = 24 * 3600_000
@@ -34,6 +33,11 @@ export async function saveNotifySettings(db: Db, s: TeacherNotifySettings): Prom
 }
 
 type New = { kind: string; title: string; body?: string; url?: string; dedupeKey?: string }
+/** แจ้งเรื่องนี้ไปแล้วหรือยัง — เช็กก่อนรวมยอด จะได้ไม่อ่านทั้งตารางซ้ำทุก 5 นาที */
+async function alreadySent(db: Db, dedupeKey: string): Promise<boolean> {
+  const [r] = await db.select({ id: teacherNotifications.id }).from(teacherNotifications).where(eq(teacherNotifications.dedupeKey, dedupeKey))
+  return !!r
+}
 export async function notifyTeacher(db: Db, n: New, t: number): Promise<void> {
   await db
     .insert(teacherNotifications)
@@ -71,6 +75,11 @@ export async function selfieDone(db: Db, slotId: string, date: string): Promise<
   return !!r
 }
 
+async function attendanceOpened(db: Db, classId: string, date: string): Promise<boolean> {
+  const [r] = await db.select({ id: attendanceDays.id }).from(attendanceDays).where(and(eq(attendanceDays.classId, classId), eq(attendanceDays.date, date)))
+  return !!r
+}
+
 /** สร้างแจ้งเตือนตามเวลา (เรียกจากงานตามเวลาทุก 5 นาที) · แต่ละเรื่องส่งครั้งเดียวด้วย dedupe key */
 export async function generateTeacherNotifications(db: Db, t: number): Promise<number> {
   const s = await getNotifySettings(db)
@@ -82,8 +91,9 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
     n++
   }
 
-  if (!(await isPaused(db))) {
-    // โรงเรียนที่ปิด/งดสอนวันนี้: ไม่เตือนก่อนคาบ ยืนยันการสอน หรือลืมเช็กชื่อ
+  const paused = await isPaused(db)
+  if (!paused) {
+    // โรงเรียนที่ปิด/งดสอนวันนี้: ไม่เตือนยืนยันการสอน หรือลืมเช็กชื่อ
     const closed = await closedChecker(db, date, date)
     const slots: { id: string; classId: string; start: string; end: string; online?: boolean }[] = [
       ...(await listSlots(db, date)).filter((x) => x.weekday === weekday && !closed(x.classId, date)),
@@ -93,27 +103,12 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
     if (slots.length) {
       const classes = await db.all<{ id: string; name: string }>(sql`SELECT id, name FROM classes`)
       const name = (id: string) => classes.find((c) => c.id === id)?.name ?? ''
-      const days = new Set(
-        (await db.all<{ classId: string }>(sql`SELECT class_id AS classId FROM attendance_days WHERE date = ${date}`)).map((d) => d.classId),
-      )
       for (const sl of slots) {
         const occ = slotTimes(sl, dayStart)
-        if (s.beforeClass.on && t >= occ.start - s.beforeClass.minutes * 60_000 && t < occ.start) {
-          const [{ due }] = await db.all<{ due: number }>(sql`
-            SELECT count(*) AS due FROM assignments WHERE class_id = ${sl.classId} AND published = 1 AND due_at > ${t} AND due_at <= ${occ.end}`)
-          const topic = await currentTopicText(db, sl.classId)
-          await add({
-            kind: 'before-class',
-            title: `⏰ อีก ${Math.max(1, Math.round((occ.start - t) / 60_000))} นาทีเข้าคาบ`,
-            body: `${name(sl.classId)} · ${sl.start}–${sl.end}${topic ? ` · สอนถึง: ${topic}` : ''}${due ? ` · มีงานครบกำหนดคาบนี้ ${due} ชิ้น` : ''}`,
-            url: `/teacher/classes/${sl.classId}/brief`,
-            dedupeKey: `pre:${sl.id}:${date}`,
-          })
-        }
         if (s.selfie.on && s.selfie.url && !sl.online && t >= occ.start && t < occ.end && !(await selfieDone(db, sl.id, date)))
           await add({ kind: 'selfie', title: '📸 ยืนยันการสอน (เซลฟี + พิกัด)', body: `${name(sl.classId)} · ${sl.start}–${sl.end} · แตะเพื่อเปิดหน้ายืนยัน`, url: s.selfie.url, dedupeKey: `selfie:${sl.id}:${date}` })
         const after = occ.end + s.missedAttendance.afterMinutes * 60_000
-        if (s.missedAttendance.on && t >= after && t < after + 3 * 3600_000 && !days.has(sl.classId))
+        if (s.missedAttendance.on && t >= after && t < after + 3 * 3600_000 && !(await attendanceOpened(db, sl.classId, date)))
           await add({
             kind: 'missed-attendance',
             title: '📋 ยังไม่เช็กชื่อ',
@@ -126,7 +121,7 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
   }
 
   // นำทางไปสอน: ก่อนถึงโรงเรียนแต่ละแห่งของวันนี้ (ตามลำดับการเดินทางจริง · ข้ามที่ปิด/ออนไลน์) ล่วงหน้าตามที่ตั้งรายโรงเรียน
-  if (s.navigate.on && !(await isPaused(db))) {
+  if (s.navigate.on && !paused) {
     const plan = await dayPlan(db, date)
     const leads = new Map((await db.select({ id: schools.id, lead: schools.navLeadMinutes }).from(schools)).map((x) => [x.id, x.lead]))
     let prev: string | null = null
@@ -149,31 +144,9 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
     }
   }
 
-  // หมดคาบ: ตรงเวลาจบคาบสุดท้ายของแต่ละโรงเรียน (ช่วงคาบติดกันที่เดียวกัน) · cron ทุก 5 นาที จึงเผื่อ 15 นาที ไม่เตือนย้อนหลังนานกว่านั้น
-  if (s.schoolEnd.on && !(await isPaused(db))) {
-    const stops = (await dayPlan(db, date)).stops.filter((x) => !x.closed && x.kind !== 'appointment' && x.end)
-    const toMs = (hhmm: string) => dayStart + (Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))) * 60_000
-    for (let i = 0; i < stops.length; i++) {
-      const st = stops[i]
-      const next = stops[i + 1]
-      if (next && next.key === st.key) continue
-      let periods = 0
-      for (let j = i; j >= 0 && stops[j].key === st.key; j--) periods += stops[j].periods
-      const endAt = toMs(st.end!)
-      if (t >= endAt && t < endAt + 15 * 60_000)
-        await add({
-          kind: 'school-end',
-          title: `🔔 หมดคาบที่ ${st.name} (${st.end})`,
-          body: `สอน ${periods} คาบ · ${next ? `ต่อไป ${next.name} ${next.start} น.` : 'วันนี้สอนครบแล้ว 🎉'}`,
-          url: '/teacher',
-          dedupeKey: `end:${date}:${st.key}:${st.end}`,
-        })
-    }
-  }
-
   // สรุปงานรอตรวจ วันละครั้ง
   const at = Number(s.toGrade.at.slice(0, 2)) * 60 + Number(s.toGrade.at.slice(3, 5))
-  if (s.toGrade.on && minute >= at) {
+  if (s.toGrade.on && minute >= at && !(await alreadySent(db, `grade:${date}`))) {
     const rows = await db.all<{ name: string; n: number }>(sql`
       SELECT c.name, count(*) AS n FROM submissions s JOIN assignments a ON a.id = s.assignment_id JOIN classes c ON c.id = a.class_id
       WHERE s.status IN ('submitted', 'late') GROUP BY c.id ORDER BY n DESC`)
@@ -192,12 +165,12 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
   }
 
   // ปฏิทินครู: เช้า (เวลาเดียวกับสรุปงานรอตรวจ) = สอบ/สอบย้อนหลังออนไซต์/สิ่งที่ต้องทำวันนี้ · 17:00 = ของพรุ่งนี้ (เตรียม/ปริ้นเอกสาร)
-  if (minute >= at) {
+  if (minute >= at && !(await alreadySent(db, `plan:${date}`))) {
     const p = await planSummary(db, date)
     if (p) await add({ kind: 'plan', title: `📅 วันนี้มี ${p.count} เรื่อง`, body: p.body, url: '/teacher', dedupeKey: `plan:${date}` })
   }
-  if (minute >= 17 * 60) {
-    const tomorrow = new Date(Date.parse(`${date}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10)
+  const tomorrow = new Date(Date.parse(`${date}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10)
+  if (minute >= 17 * 60 && !(await alreadySent(db, `plan:${tomorrow}:eve`))) {
     const p = await planSummary(db, tomorrow)
     if (p) await add({ kind: 'plan', title: `🗓️ พรุ่งนี้มี ${p.count} เรื่อง — เตรียม/ปริ้นเอกสารวันนี้`, body: p.body, url: '/teacher', dedupeKey: `plan:${tomorrow}:eve` })
   }

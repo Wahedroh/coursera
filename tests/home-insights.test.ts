@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test'
 import { beforeEach, expect, it } from 'vitest'
 import { getDb, now } from '../src/server/db/client'
+import { AT_RISK_TTL_MS } from '../src/server/teacherInsights/service'
 import { todayBangkok } from '../src/shared/attendance'
 import { addDays } from '../src/shared/leave'
 import { getJson, json, loginTeacher, postJson, putJson, resetDb, seedAssignment, seedClass, seedStudent, studentCookie } from './helpers'
@@ -46,6 +47,10 @@ it('หน้าแรกครู: แถวข้อสังเกต — เ
   await putJson(`/api/teacher/fee-items/${ids[0]}/charges/${a.id}`, { amount: 35, paid: 10, note: '' }, teacher)
   await putJson(`/api/teacher/fee-items/${ids[0]}/charges/${b.id}`, { amount: 35, paid: 35, note: '' }, teacher)
 
+  // กลุ่มเสี่ยงใช้ผลเดิมได้ไม่เกินครึ่งชั่วโมง (ประหยัดโควตาอ่าน) · เรื่องที่รอครูจัดการเป็นปัจจุบันเสมอ
+  const soon = await json(await getJson('/api/teacher/home-insights', teacher))
+  expect(soon).toMatchObject({ atRisk: { attendance: 0 }, remedialToReview: 1, leavesPending: 1, fees: { students: 1, baht: 25 } })
+  await env.DB.prepare(`UPDATE settings SET value = json_set(value, '$.at', ?) WHERE key = 'cache:at_risk'`).bind(Date.now() - AT_RISK_TTL_MS).run()
   const r = await json(await getJson('/api/teacher/home-insights', teacher))
   expect(r).toEqual({ atRisk: { attendance: 1, incomplete: 0, zero: 0 }, remedialToReview: 1, leavesPending: 1, fees: { students: 1, baht: 25 } })
   expect((await getJson('/api/teacher/home-insights', sa)).status).toBe(401)

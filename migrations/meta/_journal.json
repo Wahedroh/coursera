@@ -400,6 +400,13 @@
       "when": 1798173194854,
       "tag": "0056_card_ready_via",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 1798243465591,
+      "tag": "0057_d1_read_indexes",
+      "breakpoints": true
     }
   ]
 }
