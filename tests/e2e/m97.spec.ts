@@ -36,7 +36,7 @@ test('ครูดูกราฟห้องเรียน: เทียบห
 test('นักเรียน: เหรียญตราในหน้าตัวละคร · การ์ดติดตั้งแอปและเปิดแจ้งเตือน', async ({ browser }) => {
   const s = await studentPage(browser)
   await expect(s.getByTestId('app-setup')).toContainText('ใช้เป็นแอปในมือถือ')
-  await s.getByRole('link', { name: '⭐ ตัวละครและแต้มของฉัน' }).click()
+  await s.getByRole('link', { name: /ตัวละครและแต้มของฉัน/ }).click()
   const b = s.getByTestId('badges')
   await expect(b.getByRole('heading', { name: /🏅 เหรียญตรา \(\d\/9\)/ })).toBeVisible()
   for (const t of ['ขาประจำ', 'ตรงเวลาเสมอ', 'นักสะสม', 'ครบชุด']) await expect(b.getByText(t, { exact: true })).toBeVisible()
@@ -307,7 +307,9 @@ test('วิเคราะห์รายคน + ใบสรุปผล: ค
 
 test('นักเรียน: ป้ายสตรีค 🔥 บนหน้าแรก · ทำภารกิจครบแล้วหมุนวงล้อได้ครั้งเดียว', async ({ browser }) => {
   const s = await studentPage(browser)
-  await expect(s.getByTestId('streak')).toContainText(/มาเรียนต่อเนื่อง \d+ คาบ/)
+  await expect(s.getByRole('button', { name: /^มาเรียนต่อเนื่อง \d+ คาบ$/ })).toContainText(/🔥 \d+ คาบติดต่อกัน/)
+  await s.getByTestId('streak').click()
+  await expect(s.getByTestId('streak-detail')).toContainText(/อีก \d+ คาบ ได้ \+\d+ EXP|ครบทุกขั้น/)
   // ทำภารกิจให้ครบผ่าน API (มาเรียน 3 · ส่งงาน · ดูคลิป) แล้วกดรับ
   const t = await (await browser.newContext()).newPage()
   await t.goto('/teacher/login')

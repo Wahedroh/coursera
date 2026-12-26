@@ -75,7 +75,7 @@ test('เฝ้าระวัง 0·ร·มส: ครูเห็นนัก
   const s = await studentPage(browser)
   const cards = s.getByTestId('home-cards')
   await expect(cards.getByRole('region', { name: 'เวลาเรียน' })).toBeVisible()
-  await cards.getByRole('link', { name: /งานซ่อมเวลาเรียน/ }).click()
+  await s.getByTestId('todo').getByRole('link', { name: /งานซ่อมเวลาเรียน/ }).click()
   await expect(s.getByText('สรุปบทเรียนที่ขาด 1 หน้า')).toBeVisible()
   await s.getByLabel('คำตอบงานซ่อม').fill('สรุปเรื่องเวกเตอร์')
   await s.getByRole('button', { name: 'ส่งงานซ่อม' }).click()

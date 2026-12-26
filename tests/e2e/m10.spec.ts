@@ -61,6 +61,7 @@ test('ครูประกาศ → นักเรียนเห็นที
 
   const s = await studentPage(browser)
   await expect(s.getByText('พรุ่งนี้สอบบทที่ 2')).toBeVisible()
+  await s.getByRole('button', { name: /พรุ่งนี้สอบบทที่ 2/ }).click()
   await expect(s.getByText('นำเครื่องคิดเลขมาด้วย')).toBeVisible()
   await s.getByRole('button', { name: 'รับทราบ' }).click()
   await expect(s.getByRole('button', { name: 'รับทราบ' })).toHaveCount(0)

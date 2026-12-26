@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { StudentAssignment, StudentStatus } from '../../shared/assignments'
+import { sortPending } from '../../shared/studentTodo'
 import { formatDue, timeLeft } from '../lib/format'
 import { Chip } from '../ui'
 import Icon from './Icon'
@@ -27,14 +28,6 @@ const readLast = (): SheetTab => {
 }
 
 const when = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-
-/** งานค้าง: ใกล้กำหนดก่อน (ไม่มีกำหนดไว้ท้าย) · แยกงานที่เลยกำหนด */
-export function sortPending(items: StudentAssignment[], now = Date.now()) {
-  const byDue = (a: StudentAssignment, b: StudentAssignment) => (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity)
-  const open = items.filter((a) => a.dueAt === null || a.dueAt >= now).sort(byDue)
-  const overdue = items.filter((a) => a.dueAt !== null && a.dueAt < now).sort((a, b) => b.dueAt! - a.dueAt!)
-  return { open, overdue }
-}
 
 /**
  * Bottom sheet "งานของฉัน": แถบ peek ติดล่างจอ แตะ/ปัดขึ้นเพื่อเปิด (ครึ่งจอ → เต็มจอ)

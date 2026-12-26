@@ -30,7 +30,7 @@ test('เทอม 2/2569 → ขึ้นปีใหม่ใช้ขั้�
   await s.getByRole('button', { name: 'ถัดไป' }).click()
   for (const d of '1357') await s.getByRole('button', { name: d, exact: true }).click()
   await expect(s.getByRole('link', { name: /เลเวล 0 · 0 EXP/ })).toBeVisible()
-  await s.getByRole('link', { name: '⭐ ตัวละครและแต้มของฉัน' }).click()
+  await s.getByRole('link', { name: /ตัวละครและแต้มของฉัน/ }).click()
   await expect(s.getByText('เทอม 2/2570')).toBeVisible()
   await expect(s.getByTestId('collection-s2').getByRole('heading')).toContainText('เทอมนี้')
   await expect(s.getByText('LV 0')).toBeVisible()

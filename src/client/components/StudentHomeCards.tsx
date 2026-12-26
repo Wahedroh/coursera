@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api } from '../api'
 import { REMEDIAL_STATUS_LABEL } from '../../shared/remedial'
 import type { StudentHomeCards as Data, UpcomingItem } from '../../shared/studentHome'
 import { todayBangkok } from '../../shared/attendance'
@@ -20,23 +19,21 @@ function until(ms: number): string {
 
 const card = 'rounded-2xl border-2 border-line bg-white p-3 text-sm flex flex-col gap-1.5'
 
-/** การ์ดหน้าแรกนักเรียน: คาบถัดไป · เวลาเรียน · ครูตอบงาน · งานซ่อม */
-export default function StudentHomeCards() {
-  const [d, setD] = useState<Data | null>(null)
+/** การ์ดหน้าแรกนักเรียน: คาบถัดไป · เวลาเรียน · ครูตอบงาน · งานซ่อม · กำหนดการข้างหน้า
+ *  shown = แถวที่อยู่ใน "วันนี้ต้องทำ" แล้ว (`exam-…`, `assignment-…`, `remedial-…`) ไม่แสดงซ้ำ */
+export default function StudentHomeCards({ data: d, shown }: { data: Data | null; shown: Set<string> }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    api<Data>('/api/student/home-cards')
-      .then(setD)
-      .catch(() => {})
     const id = window.setInterval(() => setNow(Date.now()), 60_000)
     return () => window.clearInterval(id)
   }, [])
   if (!d) return null
+  const remedials = d.remedials.filter((r) => !shown.has(`remedial-${r.id}`))
   return (
     <div className="flex flex-col gap-3" data-testid="home-cards">
-      <Upcoming items={d.upcoming} now={now} />
-      {d.remedials.length > 0 && <Remedials items={d.remedials} />}
       {d.next && <NextClass n={d.next} now={now} />}
+      <Upcoming items={d.upcoming.filter((x) => !shown.has(`${x.kind}-${x.id}`))} now={now} />
+      {remedials.length > 0 && <Remedials items={remedials} />}
       <Attendance a={d.attendance} />
       {d.feedback.length > 0 && <Feedback items={d.feedback} />}
     </div>
@@ -155,30 +152,28 @@ function CalendarTile({ date }: { date: string }) {
   )
 }
 
-/** งานถัดไป (การ์ดเด่น) + ภายใน 7 วัน / 30 วัน */
+/** สอบครั้งหน้า (การ์ดเด่น) + ภายใน 7 วัน / 30 วัน */
 function Upcoming({ items, now }: { items: UpcomingItem[]; now: number }) {
   const today = todayBangkok(now)
   if (!items.length) return null
-  const hero = items.find((x) => x.kind === 'assignment') ?? items[0]
+  const hero = items.find((x) => x.kind === 'exam')
   const rest = items.filter((x) => x !== hero)
   const week = rest.filter((x) => daysBetween(today, x.date) < 7)
   const month = rest.filter((x) => daysBetween(today, x.date) >= 7)
-  const heroIn = daysBetween(today, hero.date)
   return (
     <>
-      <Link to={linkOf(hero)} className="flex items-center gap-4 rounded-3xl bg-gradient-to-br from-board-2 to-board p-4 text-white shadow-lg shadow-board/30" data-testid="next-up">
-        <CalendarTile date={hero.date} />
-        <span className="min-w-0">
-          <span className="block text-sm opacity-85">
-            {hero.kind === 'assignment' ? 'งานถัดไป' : KIND[hero.kind].label} · {inDays(heroIn)}
+      {hero && (
+        <Link to={linkOf(hero)} className="flex items-center gap-4 rounded-3xl bg-gradient-to-br from-board-2 to-board p-4 text-white shadow-lg shadow-board/30" data-testid="next-exam">
+          <CalendarTile date={hero.date} />
+          <span className="min-w-0">
+            <span className="block text-sm opacity-85">สอบ{inDays(daysBetween(today, hero.date))}</span>
+            <b className="text-xl leading-tight line-clamp-2">{hero.title}</b>
+            <span className="block text-sm opacity-95">
+              {[hero.maxScore !== null && `${hero.maxScore} คะแนน`, hero.detail].filter(Boolean).join(' · ')}
+            </span>
           </span>
-          <b className="block text-xl leading-tight truncate">{hero.title}</b>
-          <span className="block text-sm opacity-95">
-            {hero.maxScore !== null && `${hero.maxScore} คะแนน · `}
-            {hero.at !== null ? `ส่งก่อน ${hm.format(hero.at)} น.` : hero.detail}
-          </span>
-        </span>
-      </Link>
+        </Link>
+      )}
       {week.length > 0 && <Group title="ภายใน 7 วัน" items={week} today={today} />}
       {month.length > 0 && <Group title="ภายใน 30 วัน" items={month} today={today} />}
     </>
