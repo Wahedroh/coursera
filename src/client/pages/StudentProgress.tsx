@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router'
 import { api, ApiClientError } from '../api'
 import { characterById, charactersOfSeason, RARITY_LABEL, SEASONS } from '../../shared/characters'
 import { AvatarArt, CharacterArt, EggArt, ItemArt } from '../components/PixelArt'
-import { EGG_ITEMS, eggItemById, ITEM_KIND_LABEL, type ItemKind } from '../../shared/eggItems'
+import { EGG_ITEMS, eggItemById, ITEM_KIND_LABEL, itemKey, type ItemKind } from '../../shared/eggItems'
 import type { AvatarConfig } from '../../shared/avatar'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import BadgeGrid from '../components/BadgeGrid'
@@ -134,9 +134,9 @@ export default function StudentProgress() {
                 )}
               </div>
               {!bonus && <p className="text-sm text-stone-500">{got ? 'ครั้งนี้ไม่ได้ของแถม — ไข่ใบหน้าลุ้นใหม่!' : 'กล่องนี้ว่างเปล่า — ลุ้นกล่องต่อไปนะ!'}</p>}
-              {bonus && bonus.kind !== 'secret' && (
+              {bonus && (
                 <Link to="/me/avatar" className="rounded-xl bg-board text-white px-4 py-1.5 text-sm font-bold">
-                  ไปใส่ที่ตัวละคร
+                  {bonus.kind === 'secret' ? 'เลือกเป็นสัตว์คู่ใจ' : 'ไปใส่ที่ตัวละคร'}
                 </Link>
               )}
             </Card>
@@ -206,7 +206,7 @@ export default function StudentProgress() {
               </section>
             )
           })}
-        <ItemCollection mine={mine} />
+        <ItemCollection mine={mine} stages={stages} />
         {board && (
           <>
             <h2 className="font-bold mt-2">กระดานจัดอันดับห้อง</h2>
@@ -247,7 +247,7 @@ export default function StudentProgress() {
 const KINDS: ItemKind[] = ['hand', 'offhand', 'outfit', 'secret']
 
 /** ของสะสมจากไข่: อุปกรณ์ · ชุดพิเศษ · ตัวละครลึกลับ (ยังไม่ได้ = ???) */
-function ItemCollection({ mine }: { mine: ReadonlySet<string> }) {
+function ItemCollection({ mine, stages }: { mine: ReadonlySet<string>; stages: PetState['stages'] }) {
   const have = EGG_ITEMS.filter((x) => mine.has(x.id)).length
   return (
     <section className="flex flex-col gap-2" data-testid="item-collection">
@@ -257,14 +257,14 @@ function ItemCollection({ mine }: { mine: ReadonlySet<string> }) {
           ไปแต่งตัวละคร
         </Link>
       </h2>
-      <p className="text-xs text-stone-500">เปิดไข่มีโอกาสได้ของแถม 75% · ตัวละครลึกลับไม่นับในชุดสัตว์วิเศษ</p>
+      <p className="text-xs text-stone-500">เปิดไข่มีโอกาสได้ของแถม 75% · ตัวละครลึกลับไม่นับในชุดสัตว์วิเศษ แต่เลือกเป็นสัตว์คู่ใจได้</p>
       {KINDS.map((k) => (
         <div key={k}>
           <b className="text-xs text-stone-500">{ITEM_KIND_LABEL[k]}</b>
           <div className="grid grid-cols-4 gap-2 mt-1">
             {EGG_ITEMS.filter((x) => x.kind === k).map((x) => (
               <Card key={x.id} className={`p-2 flex flex-col items-center text-center ${mine.has(x.id) ? (k === 'secret' ? 'border-violet-300 bg-violet-50' : '') : 'bg-stone-50'}`}>
-                <span className="h-12 flex items-center">{mine.has(x.id) ? <ItemArt id={x.id} size={4} /> : <span className="text-2xl text-stone-300">?</span>}</span>
+                <span className="h-12 flex items-center">{mine.has(x.id) ? <ItemArt id={x.id} size={4} stage={stages[itemKey(x.id)]} /> : <span className="text-2xl text-stone-300">?</span>}</span>
                 <span className="text-[10px] font-semibold mt-1">{mine.has(x.id) || k !== 'secret' ? x.name : '???'}</span>
                 <span className="text-[10px] text-stone-400">{RARITY_LABEL[x.rarity]}</span>
               </Card>

@@ -157,3 +157,21 @@ it('concurrent syncs never create two open spans (bond not doubled)', async () =
   expect(open).toHaveLength(1)
   expect((await petState(db(), s, T + 10)).companion?.bond).toBe(130)
 })
+
+it('ตัวละครลึกลับที่ได้เป็นของแถม เลือกเป็นคู่หูได้ · ไม่แย่งที่คู่หูเดิม · สะสมความผูกพันได้', async () => {
+  const s = await student()
+  const cookie = await studentCookie(s)
+  await egg(s, 'owl-green', T)
+  await db().insert(eggs).values({ id: newId(), studentId: s, level: 2, characterId: 'cat-gray', openedAt: T + 5, bonusItem: 'secret:secret-angel-cat', bonusAt: T + 5, createdAt: T })
+  // ยังไม่ได้เลือก = สัตว์ที่ฟักล่าสุดเหมือนเดิม
+  expect((await petState(db(), s, T + 10)).companion?.characterId).toBe('cat-gray')
+  expect((await json(await getJson('/api/student/avatar', cookie))).pets).toEqual(['cat-gray', 'owl-green', 'secret-angel-cat'])
+
+  await saveAvatar(db(), s, '', { ...DEFAULT_AVATAR, pet: 'secret-angel-cat' }, T + 20)
+  await exp(s, 130, T + 30)
+  const st = await petState(db(), s, T + 40)
+  expect(st.companion).toMatchObject({ characterId: 'secret-angel-cat', bond: 130, stage: 2, seenStage: 1 })
+  expect((await postJson('/api/student/pet/seen', { characterId: 'secret-angel-cat' }, { cookie })).status).toBe(200)
+  // ตัวลึกลับที่ยังไม่ได้ เลือกไม่ได้
+  await expect(saveAvatar(db(), s, '', { ...DEFAULT_AVATAR, pet: 'secret-crystal-owl' }, T + 50)).rejects.toMatchObject({ status: 400 })
+})

@@ -105,6 +105,8 @@ it('ความคืบหน้าการดูคลิป: เก็บ�
 
   expect(await json(await progress(c1, 60))).toEqual({ percent: 30 })
   expect(await json(await progress(c1, 20))).toEqual({ percent: 30 }) // ดูรอบใหม่น้อยกว่า: เก็บค่าสูงสุด
+  // 89.5% ยังไม่ถึงเกณฑ์: ต้องไม่ปัดขึ้นเป็น 90% (ครูจะเห็นว่าดูครบแต่นักเรียนไม่ได้ EXP)
+  expect(await json(await progress(c1, 179))).toEqual({ percent: 89 })
   expect(await json(await progress(c1, 180))).toEqual({ percent: 90 })
   await progress(c2, 30)
   expect((await progress(c2, -1)).status).toBe(400)

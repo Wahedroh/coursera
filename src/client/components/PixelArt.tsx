@@ -145,11 +145,11 @@ export function SpinAvatar({ config, size, label = 'ตัวละครขอ�
 }
 
 /** ภาพของแถมจากไข่: อุปกรณ์ (เฉพาะตัวของ) · ชุดพิเศษ (ใส่บนตัวละครเริ่มต้น) · ตัวละครลึกลับ */
-export function ItemArt({ id, size = 4 }: { id: string; size?: number }) {
+export function ItemArt({ id, size = 4, stage = 1 }: { id: string; size?: number; stage?: Stage }) {
   const it = eggItemById(id)
   if (!it) return null
   const key = itemKey(id)
-  if (it.kind === 'secret') return <CharacterArt id={key} size={size} />
+  if (it.kind === 'secret') return <CharacterArt id={key} size={stage === 3 ? size - 1 : size} stage={stage} />
   if (it.kind === 'outfit') return <AvatarArt config={{ ...DEFAULT_AVATAR, job: key as AvatarConfig['job'] }} size={Math.max(2, size - 2)} label={it.name} />
   const model = itemModel(key as HandItem | OffhandItem)
   const { w, h } = model.box

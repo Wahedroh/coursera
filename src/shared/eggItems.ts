@@ -27,6 +27,9 @@ export const eggItemById = (id: string) => EGG_ITEMS.find((x) => x.id === id)
 /** ส่วนหลัง ':' ของ id (เช่น sword, ninja, secret-shadow-dragon) */
 export const itemKey = (id: string) => id.slice(id.indexOf(':') + 1)
 
+/** ตัวละครลึกลับที่มี (รหัสสัตว์) — เลือกเป็นสัตว์คู่ใจได้เหมือนสัตว์วิเศษ */
+export const secretPets = (items: readonly string[]) => items.filter((id) => eggItemById(id)?.kind === 'secret').map(itemKey)
+
 /** ของที่ตัวละครใส่อยู่ต้องมีจริง (ชุดพิเศษ/อุปกรณ์) — คืนชื่อของที่ยังไม่มี */
 export function missingItems(cfg: { job: string; hand?: string; offhand?: string }, owned: ReadonlySet<string>): string[] {
   const need = [

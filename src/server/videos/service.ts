@@ -141,7 +141,8 @@ export async function videoForStudent(db: Db, id: string, classId: string, stude
 /** บันทึกความคืบหน้า (เก็บเปอร์เซ็นต์สูงสุดที่เคยดู) */
 export async function recordProgress(db: Db, id: string, classId: string, studentId: string, w: { watchedSeconds: number; durationSeconds: number }, t: number): Promise<{ percent: number }> {
   await visibleVideo(db, id, classId)
-  const percent = Math.max(0, Math.min(100, Math.round((w.watchedSeconds / w.durationSeconds) * 100)))
+  // ปัดลง: ดู 89.8% ต้องไม่ขึ้นว่า 90% ทั้งที่ยังไม่ได้ EXP
+  const percent = Math.max(0, Math.min(100, Math.floor((w.watchedSeconds * 100) / w.durationSeconds)))
   const watchedSeconds = Math.round(Math.min(w.watchedSeconds, w.durationSeconds))
   const [r] = await db
     .insert(videoProgress)
