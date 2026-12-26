@@ -1,0 +1,2 @@
+CREATE INDEX `scores_absent_idx` ON `scores` (`item_id`,`student_id`) WHERE absent = 1;--> statement-breakpoint
+CREATE INDEX `submissions_waiting_idx` ON `submissions` (`assignment_id`) WHERE status IN ('submitted', 'late');

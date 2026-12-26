@@ -2,7 +2,6 @@ import { env } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { getDb } from '../src/server/db/client'
 import { parseTopicLines, progressText } from '../src/shared/lessons'
-import { generateTeacherNotifications } from '../src/server/teacherNotify/service'
 import { del, getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass, seedStudent, studentCookie } from './helpers'
 
 const db = () => getDb(env)
@@ -101,13 +100,5 @@ describe('ก่อนเข้าห้อง', () => {
     expect(b.dueSoon.map((d: { title: string }) => d.title)).toEqual(['ใบงาน 2'])
     expect((await getJson('/api/teacher/classes/nope/brief', cookie)).status).toBe(404)
     expect((await getJson(`/api/teacher/classes/${classId}/brief`)).status).toBe(401)
-
-    // แจ้งเตือนก่อนเข้าคาบ: บอกหัวข้อ + เปิดหน้าก่อนเข้าห้อง (จ. 2030-01-07 คาบ 08:30)
-    await postJson('/api/teacher/timetable', { classId, weekday: 1, start: '08:30', end: '09:20' }, { cookie })
-    await generateTeacherNotifications(db(), Date.parse('2030-01-07T08:20:00+07:00'))
-    const list = await json(await getJson('/api/teacher/notifications', cookie))
-    const pre = (list.items ?? list).find((n: { title: string }) => n.title.includes('เข้าคาบ'))
-    expect(pre).toMatchObject({ url: `/teacher/classes/${classId}/brief` })
-    expect(pre.body).toContain('สอนถึง: เวกเตอร์')
   })
 })

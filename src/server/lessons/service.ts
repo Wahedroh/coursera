@@ -220,10 +220,3 @@ export async function classBrief(db: Db, classId: string, t: number): Promise<Cl
     dueSoon,
   }
 }
-
-/** หัวข้อที่ห้องนี้กำลังสอน (ใช้ในแจ้งเตือนก่อนเข้าคาบ) */
-export async function currentTopicText(db: Db, classId: string): Promise<string | null> {
-  const p = (await progressOf(db, [classId])).get(classId)
-  return p?.current ? p.current.title : null
-}
-

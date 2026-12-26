@@ -122,7 +122,7 @@ export const submissions = sqliteTable(
     clientRequestId: text('client_request_id'),
     updatedAt: integer('updated_at').notNull(),
   },
-  (t) => [index('submissions_student_idx').on(t.studentId), uniqueIndex('submissions_assignment_student_unique').on(t.assignmentId, t.studentId)],
+  (t) => [index('submissions_student_idx').on(t.studentId), uniqueIndex('submissions_assignment_student_unique').on(t.assignmentId, t.studentId), index('submissions_waiting_idx').on(t.assignmentId).where(sql`status IN ('submitted', 'late')`)],
 )
 
 export const pointEvents = sqliteTable(
@@ -250,7 +250,7 @@ export const scores = sqliteTable(
     bonus: real('bonus').notNull().default(0),
     updatedAt: integer('updated_at').notNull(),
   },
-  (t) => [index('scores_student_idx').on(t.studentId), uniqueIndex('scores_item_student_unique').on(t.itemId, t.studentId)],
+  (t) => [index('scores_student_idx').on(t.studentId), uniqueIndex('scores_item_student_unique').on(t.itemId, t.studentId), index('scores_absent_idx').on(t.itemId, t.studentId).where(sql`absent = 1`)],
 )
 
 export const videos = sqliteTable('videos', {
@@ -561,7 +561,7 @@ export const teacherPushSubscriptions = sqliteTable('teacher_push_subscriptions'
   createdAt: integer('created_at').notNull(),
 })
 
-/** แจ้งเตือนของครู (ก่อนเข้าคาบ · ลืมเช็กชื่อ · งานรอตรวจ · ส่งแก้ · ครบกำหนด · เผยแพร่ · ยืนยันการสอน) */
+/** แจ้งเตือนของครู (ลืมเช็กชื่อ · งานรอตรวจ · ส่งแก้ · ครบกำหนด · เผยแพร่ · ยืนยันการสอน) */
 export const teacherNotifications = sqliteTable(
   'teacher_notifications',
   {
