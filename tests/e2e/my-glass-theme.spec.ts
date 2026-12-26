@@ -32,6 +32,7 @@ test('ธีม Liquid Glass: ครูเลือก เดิม/กระจ
   await s.getByRole('button', { name: 'ถัดไป' }).click()
   for (const d of '1357') await s.getByRole('button', { name: d, exact: true }).click()
   await expect(s.getByRole('heading', { name: /สวัสดี/ })).toBeVisible()
+  await s.getByRole('button', { name: 'ธีม สี และออกจากระบบ' }).click()
   await s.getByRole('radiogroup', { name: 'ธีม', exact: true }).getByRole('radio', { name: 'กระจกมืด', exact: true }).click()
   await expect(s.locator('html')).toHaveAttribute('data-theme', 'glass-dark')
   if (SHOT) {
@@ -47,6 +48,7 @@ test('สีธีม: เลือกได้ 6 สี จำในเคร�
   await s.getByRole('button', { name: 'ถัดไป' }).click()
   for (const d of '1357') await s.getByRole('button', { name: d, exact: true }).click()
   await expect(s.getByRole('heading', { name: /สวัสดี/ })).toBeVisible()
+  await s.getByRole('button', { name: 'ธีม สี และออกจากระบบ' }).click()
   const colors = s.getByRole('radiogroup', { name: 'สีธีม' })
   const css = (name: string) => s.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
   await expect(colors.getByRole('radio')).toHaveCount(6)
@@ -57,6 +59,7 @@ test('สีธีม: เลือกได้ 6 สี จำในเคร�
   expect(await css('--color-ok')).toBe(ok)
   await s.getByRole('radiogroup', { name: 'ธีม', exact: true }).getByRole('radio', { name: 'กระจก', exact: true }).click()
   await s.reload()
+  await s.getByRole('button', { name: 'ธีม สี และออกจากระบบ' }).click()
   await expect(colors.getByRole('radio', { name: 'ม่วง' })).toHaveAttribute('aria-checked', 'true')
   await expect(s.locator('html')).toHaveAttribute('data-theme', 'glass')
   await expect(s.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#553c9a')

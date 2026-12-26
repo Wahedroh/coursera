@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type Me } from '../api'
 import type { StudentAssignment } from '../../shared/assignments'
-import { baht, type StudentFee } from '../../shared/fees'
+import type { StudentFee } from '../../shared/fees'
 import { shownPet, type AvatarConfig } from '../../shared/avatar'
 import { AvatarArt, CharacterArt } from '../components/PixelArt'
 import { EXP_PER_LEVEL } from '../../shared/points'
-import StudentAnnouncements from '../components/StudentAnnouncements'
+import ReadAnnouncements, { useAnnouncements } from '../components/StudentAnnouncements'
+import StudentTodo, { TodoLink } from '../components/StudentTodo'
+import StudentMenu from '../components/StudentMenu'
 import WeeklyQuests from '../components/WeeklyQuests'
 import AppSetupCard from '../components/AppSetupCard'
 import CardGameBanner from '../components/CardGameBanner'
-import StudentPracticeCard from '../components/StudentPracticeCard'
 import StudentPollCard from '../components/StudentPollCard'
 import StudentTotals from '../components/StudentTotals'
 import NotificationBell from '../components/NotificationBell'
@@ -27,6 +28,9 @@ import StudentHomeCards from '../components/StudentHomeCards'
 import StudentMakeupCards from '../components/StudentMakeupCards'
 import PetCard from '../components/PetCard'
 import type { PetState } from '../../shared/pets'
+import type { PracticeSet } from '../../shared/practice'
+import type { StudentHomeCards as HomeCards } from '../../shared/studentHome'
+import { practiceRow, practiceWaiting, todoRows } from '../../shared/studentTodo'
 
 type StudentMe = Extract<Me, { kind: 'student' }>
 
@@ -57,6 +61,11 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
   const [avatar, setAvatar] = useState<{ nickname: string; config: AvatarConfig; isDefault: boolean; pets: string[] } | null>(null)
   const [pet, setPet] = useState<PetState | null>(null)
   const [chat, setChat] = useState<{ enabled: boolean; unread: number } | null>(null)
+  const [cards, setCards] = useState<HomeCards | null>(null)
+  const [practice, setPractice] = useState<PracticeSet[]>([])
+  const [streakOpen, setStreakOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const { items: announcements, ack } = useAnnouncements()
 
   useEffect(() => {
     api<Me>('/api/me')
@@ -86,6 +95,12 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
     api<StudentFee[]>('/api/student/fees')
       .then((fs) => setFeeOwed(fs.reduce((n, f) => n + f.outstanding, 0)))
       .catch(() => {})
+    api<HomeCards>('/api/student/home-cards')
+      .then(setCards)
+      .catch(() => {})
+    api<PracticeSet[]>('/api/student/practice')
+      .then(setPractice)
+      .catch(() => {})
   }, [navigate])
 
   function loadPet() {
@@ -106,49 +121,56 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
     navigate('/', { replace: true })
   }
 
+  // รองานกับประกาศมาก่อน จะได้ไม่ขึ้น "ไม่มีอะไรค้าง" ทั้งที่ยังโหลดไม่เสร็จ
+  const todo = useMemo(
+    () => (items && announcements ? todoRows({ assignments: items, announcements, practice, feeOwed, cards }, Date.now()) : null),
+    [items, announcements, practice, feeOwed, cards],
+  )
+  const shown = useMemo(() => new Set((todo ?? []).map((r) => r.key)), [todo])
+
   if (!me) return <Loading />
   const s = me.student
+  const againPractice = practice.length > 0 && !practiceWaiting(practice) ? practiceRow(practice) : null
 
   return (
     <main className="min-h-screen max-w-md mx-auto pb-32">
-      <header className="relative overflow-hidden bg-gradient-to-b from-board to-board-2 text-white px-5 pt-5 pb-5 rounded-b-3xl">
+      <header className="relative overflow-hidden rounded-b-3xl bg-gradient-to-b from-board to-board-2 px-5 pt-4 pb-4 text-white">
         <NotificationBell />
         {avatar && (
-          <Link to="/me/avatar" aria-label="แต่งตัวละคร" className="absolute top-4 right-4 z-10 rounded-full bg-amber-400 text-amber-950 px-3 py-1 text-xs font-extrabold shadow">
+          <Link to="/me/avatar" aria-label="แต่งตัวละคร" className="absolute top-4 right-4 z-10 rounded-full bg-amber-400 px-3 py-2 text-xs font-extrabold text-amber-950 shadow">
             <Icon n="edit" /> แต่งตัว
           </Link>
         )}
-        {/* เวทีตัวละคร: ตัวใหญ่ มีประกาย (เงาอยู่ในภาพตัวละคร) */}
-        <Link to="/me/avatar" tabIndex={-1} aria-hidden className="relative flex h-56 items-end justify-center" data-testid="avatar-stage">
-          <span className="absolute left-[22%] top-6 text-amber-200 animate-pulse">✦</span>
-          <span className="absolute right-[24%] top-16 text-amber-200 animate-pulse [animation-delay:600ms]">✧</span>
-          <span className="absolute left-[30%] top-32 text-amber-100/70">·</span>
-          {avatar ? (
-            <span className="relative flex items-end gap-1">
-              <span className="relative animate-hop-slow">
-                <AvatarArt config={avatar.config} size={11} label="ตัวละครของฉัน" />
+        <div className="flex items-end justify-between gap-1">
+          <div className="min-w-0 flex-1 pt-14 pb-2">
+            <h1 className="text-xl font-extrabold leading-snug break-words">
+              สวัสดี <span className="block">{s.firstName}</span>
+            </h1>
+            {avatar?.nickname && <p className="font-bold leading-snug break-words text-amber-200">“{avatar.nickname}”</p>}
+            <p className="text-xs opacity-85">รหัส {s.zipgradeId}</p>
+          </div>
+          {/* เวทีตัวละคร (เงาอยู่ในภาพตัวละคร) */}
+          <Link to="/me/avatar" tabIndex={-1} aria-hidden className="flex h-48 shrink-0 items-end justify-end pr-1" data-testid="avatar-stage">
+            {avatar && (
+              <span className="flex items-end gap-1">
+                <span className="animate-hop-slow">
+                  <AvatarArt config={avatar.config} size={8} label="ตัวละครของฉัน" />
+                </span>
+                {/* สัตว์วิเศษคู่ใจยืนข้าง ๆ (กระโดดสลับจังหวะกับตัวละคร) */}
+                {(() => {
+                  const p = shownPet(avatar.config, avatar.pets ?? [])
+                  return p ? (
+                    <span className="animate-hop-slow [animation-delay:1.2s]" data-testid="home-pet">
+                      <CharacterArt id={p} size={4.5} stage={pet?.stages[p] ?? 1} />
+                    </span>
+                  ) : null
+                })()}
               </span>
-              {/* สัตว์วิเศษคู่ใจยืนข้าง ๆ (กระโดดสลับจังหวะกับตัวละคร) */}
-              {(() => {
-                const p = shownPet(avatar.config, avatar.pets ?? [])
-                return p ? (
-                  <span className="relative mb-1 animate-hop-slow [animation-delay:1.2s]" data-testid="home-pet">
-                    <CharacterArt id={p} size={6} stage={pet?.stages[p] ?? 1} />
-                  </span>
-                ) : null
-              })()}
-            </span>
-          ) : (
-            <span className="h-48" />
-          )}
-        </Link>
-        <h1 className="mt-2 text-center text-2xl font-extrabold">สวัสดี {s.firstName} 👋</h1>
-        {avatar?.nickname && <p className="text-center font-bold text-amber-200">“{avatar.nickname}”</p>}
-        <p className="text-center text-sm opacity-85">
-          {s.className} · รหัส {s.zipgradeId}
-        </p>
+            )}
+          </Link>
+        </div>
         {exp && (
-          <Link to="/me/progress" className="mt-3 flex items-center gap-2 text-xs" aria-label={`เลเวล ${exp.level} · ${exp.exp} EXP`}>
+          <Link to="/me/progress" className="mt-2 flex items-center gap-2 py-1 text-xs" aria-label={`เลเวล ${exp.level} · ${exp.exp} EXP`}>
             <span className="rounded-lg bg-amber-400 px-2 py-0.5 font-extrabold text-amber-950">Lv {exp.level}</span>
             <span className="h-3 flex-1 overflow-hidden rounded-full bg-white/25">
               <span className="block h-full rounded-full bg-amber-400" style={{ width: `${Math.min(100, Math.max(0, ((exp.exp - (exp.nextLevelAt - EXP_PER_LEVEL)) / EXP_PER_LEVEL) * 100))}%` }} />
@@ -158,106 +180,83 @@ function StudentHome({ onRefresh, refreshedAt }: { onRefresh: () => void; refres
             </span>
           </Link>
         )}
-        {streak && streak.best > 0 && (
-          <div className="mt-2 mx-auto flex w-fit items-center gap-2 rounded-2xl bg-white/15 px-3 py-1.5" data-testid="streak">
-            <span className={`text-2xl ${streak.current >= 5 ? 'animate-pulse' : ''}`} aria-hidden>
-              🔥
-            </span>
-            <span className="text-left leading-tight">
-              <b className="text-lg">มาเรียนต่อเนื่อง {streak.current} คาบ</b>
-              <span className="block text-[11px] opacity-90">
-                {streak.next ? `อีก ${streak.next.at - streak.current} คาบ ได้ +${streak.next.exp} EXP` : 'ได้รางวัลสตรีคครบทุกขั้นแล้ว 🎉'}
-                {streak.shieldsLeft > 0 ? ' · 🛡️ โล่ 1' : ''}
-              </span>
-            </span>
-          </div>
-        )}
-        {badges.length > 0 && (
-          <Link to="/me/progress" className="mt-2 flex items-center justify-center gap-1" aria-label={`เหรียญตรา ${badges.length} เหรียญ`} data-testid="home-badges">
-            {badges.map((b) => (
-              <span key={b.id} title={b.title} className="rounded-full bg-white/20 w-8 h-8 flex items-center justify-center text-lg">
-                {b.icon}
-              </span>
-            ))}
+        <div className="mt-2 flex flex-wrap gap-2 text-sm font-semibold">
+          {streak && streak.best > 0 && (
+            <button type="button" aria-expanded={streakOpen} aria-label={`มาเรียนต่อเนื่อง ${streak.current} คาบ`} onClick={() => setStreakOpen(!streakOpen)} className="rounded-full bg-white/15 px-3 py-1.5" data-testid="streak">
+              🔥 {streak.current} คาบติดต่อกัน
+            </button>
+          )}
+          <Link to="/me/progress" aria-label={`ตัวละครและแต้มของฉัน เหรียญตรา ${badges.length} เหรียญ`} className="rounded-full bg-white/15 px-3 py-1.5" data-testid="home-badges">
+            🥚 ไข่{badges.length > 0 ? ` และ ${badges.length} เหรียญ` : 'และเหรียญ'}
           </Link>
+        </div>
+        {streak && streakOpen && (
+          <p className="mt-2 text-xs" data-testid="streak-detail">
+            {streak.next ? `อีก ${streak.next.at - streak.current} คาบ ได้ +${streak.next.exp} EXP` : 'ได้รางวัลสตรีคครบทุกขั้นแล้ว 🎉'}
+            {streak.shieldsLeft > 0 && ' · 🛡️ มีโล่ 1 อัน'}
+          </p>
         )}
         {avatar?.isDefault && (
           <Link to="/me/avatar" className="mt-3 block rounded-xl bg-amber-400 text-amber-950 px-3 py-2 text-sm font-bold">
             ✨ แต่งตัวละครของคุณเองได้แล้ว! แตะเพื่อเริ่ม
           </Link>
         )}
-        <div className="flex flex-wrap gap-2 mt-3">
-          {chat?.enabled && (
-            <Link to="/me/chat" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold" data-testid="home-chat">
-              💬 แชทห้อง{chat.unread > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5 text-xs text-white">{chat.unread > 99 ? '99+' : chat.unread}</span>}
-            </Link>
-          )}
-          <Link to="/me/progress" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold">
-            ⭐ ตัวละครและแต้มของฉัน
-          </Link>
-          <Link to="/me/scores" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold">
-            <Icon n="chart" /> คะแนนสอบ
-          </Link>
-          <Link to="/me/videos" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold">
-            <Icon n="clip" /> คลิปย้อนหลัง
-          </Link>
-          <Link to="/me/materials" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold">
-            <Icon n="doc" /> เอกสารเรียน
-          </Link>
-          <Link to="/me/fees" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold">
-            <Icon n="receipt" /> ค่าเอกสาร
-          </Link>
-          <Link to="/me/calendar" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold">
-            <Icon n="calendar" /> ปฏิทิน
-          </Link>
-          <Link to="/me/stats" className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold">
-            <Icon n="trend" /> สถิติของฉัน
-          </Link>
-        </div>
       </header>
-      <div className="mx-4 mt-3 flex items-center justify-end gap-2 text-xs text-stone-500">
-        {refreshedAt && (
-          <span role="status">
-            อัปเดตแล้ว {new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(refreshedAt)}
-          </span>
-        )}
-        <button type="button" onClick={onRefresh} className="rounded-full border-2 border-line bg-white px-3 py-1 font-semibold text-stone-600" aria-label="รีเฟรช" title="โหลดงานใหม่ เกมการ์ด ประกาศ และคะแนนล่าสุด">
-          ⟳ รีเฟรช
-        </button>
-      </div>
       <CardGameBanner />
       <StudentPollCard />
-      <StudentTotals exp={exp} />
-      <section className="p-5 flex flex-col gap-3">
-        <StudentAnnouncements />
-        <StudentPracticeCard />
-        <ReportReadyCard />
-        <StudentMakeupCards actionable />
-        <StudentHomeCards />
-        <PetCard state={pet} onChanged={loadPet} />
-        <WeeklyQuests onClaimed={loadExp} />
-        <AppSetupCard />
-        <Link to="/me/leave" className="self-center rounded-xl border-2 border-board text-board px-4 py-1.5 text-sm font-bold">
-          <Icon n="doc" /> ขอลาป่วย / ลากิจ
-        </Link>
-        {feeOwed > 0 && (
-          <Link to="/me/fees" className="block">
-            <Card className="p-3 flex gap-2 items-center bg-amber-50 border-amber-200">
-              <span className="text-xl" aria-hidden>
-                <Icon n="receipt" />
+      <div className="flex flex-col gap-4 px-4 pt-4">
+        <section className="flex flex-col gap-2" aria-labelledby="todo-title">
+          <div className="flex items-center gap-2">
+            <h2 id="todo-title" className="flex-1 text-lg font-extrabold">
+              วันนี้ต้องทำ
+            </h2>
+            {refreshedAt && (
+              <span role="status" className="text-xs text-stone-500">
+                อัปเดตแล้ว {new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(refreshedAt)}
               </span>
-              <p className="text-sm">
-                <b>ค้างค่าเอกสาร {baht(feeOwed)}</b> · แตะเพื่อดูรายละเอียด
-              </p>
-            </Card>
-          </Link>
+            )}
+            <button type="button" onClick={onRefresh} className="rounded-full border-2 border-line bg-white px-3 py-1.5 text-xs font-semibold text-stone-600" aria-label="รีเฟรช" title="โหลดงานใหม่ เกมการ์ด ประกาศ และคะแนนล่าสุด">
+              ⟳ รีเฟรช
+            </button>
+          </div>
+          <StudentTodo rows={todo} onAck={(id) => void ack(id)} />
+        </section>
+        <StudentMakeupCards actionable />
+        <ReportReadyCard />
+        <StudentMenu chat={chat} />
+        <StudentTotals exp={exp} />
+        <StudentHomeCards data={cards} shown={shown} />
+        <WeeklyQuests onClaimed={loadExp} />
+        <PetCard state={pet} onChanged={loadPet} />
+        {againPractice && (
+          <Card className="px-3.5" data-testid="practice-again">
+            <TodoLink row={againPractice} />
+          </Card>
         )}
-        <ThemeToggle className="mt-4 items-center text-stone-600" />
-        <Button variant="ghost" onClick={logout} className="mt-1">
-          ออกจากระบบ
-        </Button>
+        <ReadAnnouncements items={(announcements ?? []).filter((a) => a.read)} />
+        <AppSetupCard />
+        <Card>
+          <button type="button" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)} className="flex min-h-12 w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold">
+            <Icon n="settings" />
+            <span className="flex-1">ธีม สี และออกจากระบบ</span>
+            <span aria-hidden className={`text-stone-400 transition-transform ${settingsOpen ? 'rotate-90' : ''}`}>
+              ›
+            </span>
+          </button>
+          {settingsOpen && (
+            <div className="flex flex-col gap-3 px-4 pb-4">
+              <ThemeToggle className="items-center text-stone-600" />
+              <p className="text-center text-xs text-stone-500">
+                {s.className} · รหัส {s.zipgradeId}
+              </p>
+              <Button variant="ghost" onClick={logout}>
+                ออกจากระบบ
+              </Button>
+            </div>
+          )}
+        </Card>
         <IconCredit className="text-center text-stone-400" />
-      </section>
+      </div>
       <AssignmentSheet items={items} />
     </main>
   )

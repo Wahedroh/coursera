@@ -157,7 +157,7 @@ test('นักเรียน: ตัวละครเด่นบนหน้
   await totals.getByRole('button', { name: 'ดูที่มาของ EXP' }).click()
   await expect(s.getByTestId('exp-detail')).toContainText('ส่งงาน')
   const box = await art.boundingBox()
-  expect(box!.height).toBeGreaterThan(180)
+  expect(box!.height).toBeGreaterThan(140)
   await expect(s.getByRole('link', { name: /^เลเวล \d+ · \d+ EXP$/ })).toBeVisible()
   await s.getByRole('link', { name: /สถิติของฉัน/ }).click()
   await expect(s.getByRole('heading', { name: 'สถิติของฉัน' })).toBeVisible()

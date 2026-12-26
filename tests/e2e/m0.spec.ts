@@ -41,7 +41,8 @@ test('ครูนำเข้ารายชื่อ แล้วนักเ�
   await typePin(student, '2468')
   await expect(student.getByText('สวัสดี สมใจ')).toBeVisible()
 
-  await student.getByRole('button', { name: 'ออกจากระบบ' }).click()
+  await student.getByRole('button', { name: 'ธีม สี และออกจากระบบ' }).click()
+  await student.getByRole('button', { name: 'ออกจากระบบ', exact: true }).click()
   await student.getByLabel('รหัสนักเรียน (ZipGrade ID)').fill('1')
   await student.getByRole('button', { name: 'ถัดไป' }).click()
   await typePin(student, '2468')

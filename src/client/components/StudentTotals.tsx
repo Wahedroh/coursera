@@ -16,7 +16,7 @@ const STATUS: Record<StudentScoreBreakdown['assignments'][number]['status'], str
 }
 
 /** หน้าแรกนักเรียน: คะแนนรวม · EXP — แตะเพื่อดูว่าได้มาจากอะไรบ้าง */
-export default function StudentTotals({ exp }: { exp: { exp: number; level: number } | null }) {
+export default function StudentTotals({ exp }: { exp: { exp: number } | null }) {
   const [score, setScore] = useState<StudentScoreBreakdown | null>(null)
   const [open, setOpen] = useState<'score' | 'exp' | null>(null)
   useEffect(() => {
@@ -26,7 +26,7 @@ export default function StudentTotals({ exp }: { exp: { exp: number; level: numb
   }, [])
   const tile = (on: boolean) => `flex-1 rounded-2xl border-2 px-3 py-2 text-left transition ${on ? 'border-board bg-board-soft' : 'border-line bg-white'}`
   return (
-    <section className="mx-4 mt-4" data-testid="student-totals">
+    <section data-testid="student-totals">
       <div className="flex gap-2">
         <button type="button" className={tile(open === 'score')} onClick={() => setOpen(open === 'score' ? null : 'score')} aria-expanded={open === 'score'} aria-label="ดูที่มาของคะแนนรวม">
           <span className="block text-xs text-stone-500"><Icon n="chart" /> คะแนนรวม</span>
@@ -36,7 +36,6 @@ export default function StudentTotals({ exp }: { exp: { exp: number; level: numb
         <button type="button" className={tile(open === 'exp')} onClick={() => setOpen(open === 'exp' ? null : 'exp')} aria-expanded={open === 'exp'} aria-label="ดูที่มาของ EXP">
           <span className="block text-xs text-stone-500">⭐ EXP เทอมนี้</span>
           <b className="text-xl tabular-nums">{exp ? exp.exp : '–'}</b>
-          {exp && <span className="block text-xs">Lv {exp.level}</span>}
         </button>
       </div>
       <p className="text-[11px] text-stone-500 text-center pt-1">{open ? '' : 'แตะเพื่อดูว่าได้มาจากอะไรบ้าง'}</p>

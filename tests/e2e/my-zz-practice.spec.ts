@@ -46,7 +46,7 @@ test('สนามลองทำ: ครูเปิดให้ห้อง �
   await s.getByLabel('รหัสนักเรียน (ZipGrade ID)').fill('3')
   await s.getByRole('button', { name: 'ถัดไป' }).click()
   for (const d of '1357') await s.getByRole('button', { name: d, exact: true }).click()
-  const card = s.getByTestId('practice-card')
+  const card = s.getByTestId('todo-practice')
   await expect(card).toContainText('ครูเปิดให้ลอง 1 ชุด')
   if (SHOT) {
     await card.scrollIntoViewIfNeeded()
@@ -120,5 +120,5 @@ test('สนามลองทำ: ครูเปิดให้ห้อง �
   await expect(sw).toHaveAttribute('aria-checked', 'false')
   await s.goto('/me')
   await expect(s.getByRole('heading', { name: /^สวัสดี/ })).toBeVisible()
-  await expect(s.getByTestId('practice-card')).toHaveCount(0)
+  await expect(s.getByTestId('todo-practice')).toHaveCount(0)
 })
