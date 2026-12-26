@@ -4,6 +4,11 @@ import { teacherNav } from './nav'
 const SHOT = process.env.PRACTICE_SHOT
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 
+// หน้าที่เทสต์ก่อนหน้าเปิดทิ้งไว้ยังดึงข้อมูลต่อเนื่อง ทำให้เครื่องช้าจนการ์ดขึ้นไม่ทัน 5 วินาที → ปิดก่อนเริ่ม
+test.beforeEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((c) => c.close()))
+})
+
 test('สนามลองทำ: ครูเปิดให้ห้อง → นักเรียนฝึกทีละข้อ ดูเฉลย ทำข้อที่ผิด → ทำแบบสอบจริง → ครูเห็นข้อที่ผิด', async ({ browser }) => {
   const t = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: SHOT ? 2 : 1 })).newPage()
   await t.goto('/teacher/login')
