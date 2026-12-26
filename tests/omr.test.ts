@@ -53,15 +53,14 @@ const mc = (n: number): Mark[] => Array.from({ length: n }, (_, i) => ({ kind: '
 const num = (q: number, s: string): Mark[] => [...s].flatMap((label, col) => (label === '_' ? [] : [{ kind: 'num', q, col, label }]))
 
 describe('ตัวอ่านกระดาษคำตอบ', () => {
-  it('อ่านปรนัย ตัวเลข คะแนนครู และรหัส ทั้งวางตรง เอียง และกลับหัว', () => {
+  // แยกทีละมุม: รวมข้อเดียวใช้เวลาใกล้เพดาน 5 วินาทีบนเครื่อง CI
+  it.each([0, 7, 180, 90])('อ่านปรนัย ตัวเลข คะแนนครู และรหัส เมื่อกระดาษหมุน %i องศา', (deg) => {
     const marks = [...mc(40), ...num(41, '-12.5'), ...num(42, '3/4'), ...num(43, '1000'), { kind: 'work', q: 46, label: '3' }, ...[...'10375'].map((label, col) => ({ kind: 'id', q: 0, col, label }))]
-    for (const deg of [0, 7, 180, 90]) {
-      const at = read(marks, deg)
-      expect(Array.from({ length: 40 }, (_, i) => at('mc', i + 1).value).join('')).toBe('ABCDE'.repeat(8))
-      expect([at('num', 41).value, at('num', 42).value, at('num', 43).value]).toEqual(['-12.5', '3/4', '1000'])
-      expect([at('num', 41).status, at('num', 44).status]).toEqual(['ok', 'blank'])
-      expect([at('work', 46).value, at('work', 47).status, at('id', 0).value]).toEqual(['3', 'blank', '10375'])
-    }
+    const at = read(marks, deg)
+    expect(Array.from({ length: 40 }, (_, i) => at('mc', i + 1).value).join('')).toBe('ABCDE'.repeat(8))
+    expect([at('num', 41).value, at('num', 42).value, at('num', 43).value]).toEqual(['-12.5', '3/4', '1000'])
+    expect([at('num', 41).status, at('num', 44).status]).toEqual(['ok', 'blank'])
+    expect([at('work', 46).value, at('work', 47).status, at('id', 0).value]).toEqual(['3', 'blank', '10375'])
   })
 
   it('ไม่เดา: ฝนสองวง ฝนจาง เว้นช่องกลางตัวเลข → ให้ครูดู · ไม่ฝน = ว่าง', () => {
