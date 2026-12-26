@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { shownPet } from '../../shared/avatar'
-import { TEST_ZIPGRADE_IDS } from '../../shared/eggItems'
+import { EGG_ITEMS, secretPets, TEST_ZIPGRADE_IDS } from '../../shared/eggItems'
 import { BOND_STAGES, DUPLICATE_BOND, stageOf, type Stage } from '../../shared/evolution'
 import type { PetState } from '../../shared/pets'
 import { newId, type Db } from '../db/client'
@@ -8,15 +8,19 @@ import { bossClaims, eggs, petSpans, petStages, studentAvatars, students } from 
 import { termWindow } from '../terms/service'
 import { apiError } from '../http'
 
-/** สัตว์ที่ฟักได้แล้ว: ใหม่สุดก่อน (ไม่ซ้ำ) + จำนวนใบต่อตัว */
-async function petsOf(db: Db, studentId: string): Promise<{ order: string[]; count: Map<string, number> }> {
+/** สัตว์ทุกตัวที่มี + จำนวนใบต่อตัว: สัตว์ในชุดซีซัน (ฟักใหม่สุดก่อน) แล้วต่อด้วยตัวละครลึกลับ (ได้เป็นของแถม)
+ *  ตัวลึกลับอยู่ท้ายเสมอ — คนที่ไม่ได้เลือกคู่หูใช้ตัวแรก คู่หูจึงไม่เปลี่ยนเองเพราะของแถม */
+export async function petsOf(db: Db, studentId: string): Promise<{ order: string[]; count: Map<string, number> }> {
   const rows = await db
-    .select({ c: eggs.characterId })
-    .from(eggs)
-    .where(and(eq(eggs.studentId, studentId), isNotNull(eggs.characterId)))
+    .select({ zipgradeId: students.zipgradeId, c: eggs.characterId, bonus: eggs.bonusItem })
+    .from(students)
+    .leftJoin(eggs, eq(eggs.studentId, students.id))
+    .where(eq(students.id, studentId))
     .orderBy(desc(eggs.openedAt))
   const count = new Map<string, number>()
-  for (const r of rows) count.set(r.c!, (count.get(r.c!) ?? 0) + 1)
+  for (const { c } of rows) if (c) count.set(c, (count.get(c) ?? 0) + 1)
+  const items = TEST_ZIPGRADE_IDS.includes(rows[0]?.zipgradeId ?? '') ? EGG_ITEMS.map((x) => x.id) : rows.flatMap((r) => (r.bonus ? [r.bonus] : []))
+  for (const id of secretPets(items)) count.set(id, 1)
   return { order: [...count.keys()], count }
 }
 
