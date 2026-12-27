@@ -63,7 +63,7 @@ test('สีธีม: เปลี่ยนตามสีประจำวั
   await s.getByRole('button', { name: 'ธีม สี และออกจากระบบ' }).click()
   const colors = s.getByRole('radiogroup', { name: 'สีธีม' })
   await expect(colors.getByRole('radio')).toHaveCount(10)
-  await expect(colors.getByRole('radio', { name: 'เปลี่ยนตามสีประจำวัน' })).toHaveAttribute('aria-checked', 'true')
+  await expect(colors.getByRole('radio', { name: 'ตามสีประจำวัน' })).toHaveAttribute('aria-checked', 'true')
   await expect(s.getByText('สีธีม: วันจันทร์ สีเหลือง')).toBeVisible()
   const ok = await css('--color-ok')
   // เลือกเอง: จำไว้ และไม่เปลี่ยนตามวันอีก
@@ -80,6 +80,6 @@ test('สีธีม: เปลี่ยนตามสีประจำวั
   await colors.getByRole('radio', { name: 'เขียว' }).click()
   expect(await css('--color-board')).toBe('#1f5e46')
   // กลับไปตามวัน: อังคาร = ชมพู
-  await colors.getByRole('radio', { name: 'เปลี่ยนตามสีประจำวัน' }).click()
+  await colors.getByRole('radio', { name: 'ตามสีประจำวัน' }).click()
   await expect(html).toHaveAttribute('data-color', 'pink')
 })

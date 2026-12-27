@@ -32,7 +32,7 @@ export default function ThemeToggle({ className = '' }: { className?: string }) 
           className={`flex w-full items-center gap-2 rounded-full bg-black/15 px-2 py-1 text-xs font-bold ${color === 'auto' ? 'ring-2 ring-current' : ''}`}
         >
           <span aria-hidden="true" className="h-5 w-5 shrink-0 rounded-full" style={{ background: DAY_WHEEL }} />
-          <span className="flex-1 text-left">เปลี่ยนตามสีประจำวัน</span>
+          <span className="flex-1 whitespace-nowrap text-left">ตามสีประจำวัน</span>
           {color === 'auto' && <span aria-hidden="true">✓</span>}
         </button>
         {COLORS.map((c) => (
@@ -45,7 +45,7 @@ export default function ThemeToggle({ className = '' }: { className?: string }) 
             title={c.label}
             onClick={() => pick(c.v)}
             style={{ background: swatch(c.v), color: c.surface ? '#3b2b00' : '#fff', borderColor: '#fff' }}
-            className={`flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-full border-2 text-sm font-extrabold shadow ${color === c.v ? 'scale-110 ring-2 ring-amber' : ''}`}
+            className={`flex h-9 w-9 md:h-7 md:w-7 items-center justify-center rounded-full border-2 text-sm font-extrabold shadow ${color === c.v ? 'scale-110 ring-2 ring-amber' : ''}`}
           >
             {color === c.v && <span aria-hidden="true">✓</span>}
           </button>
