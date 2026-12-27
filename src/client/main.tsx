@@ -2,10 +2,11 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './index.css'
-import { applyColor, applyTheme, getColor, getTheme } from './theme'
+import { applyColor, applyTheme, followDay, getColor, getTheme } from './theme'
 
 applyTheme(getTheme())
 applyColor(getColor())
+followDay()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
