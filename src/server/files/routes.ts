@@ -83,10 +83,12 @@ fileRoutes.get('/*', async (c) => {
     'x-content-type-options': 'nosniff',
     'content-security-policy': "sandbox; default-src 'none'",
   }
+  const download = c.req.query('dl') === '1' // ปุ่มดาวน์โหลด: ให้เบราว์เซอร์บันทึกลงเครื่อง ไม่เปิดทับหน้าเว็บ
+  if (download) headers['content-disposition'] = 'attachment'
   if (key.startsWith('mat/')) {
     // เอกสารเรียน: PDF/รูปเปิดดูในเบราว์เซอร์ (ตัวดู PDF ใช้ไม่ได้ถ้ามี sandbox) ส่วน Word/PowerPoint ให้ดาวน์โหลดพร้อมชื่อไฟล์เดิม
     const [m] = await getDb(c.env).select({ fileName: materials.fileName }).from(materials).where(eq(materials.fileKey, key)).limit(1)
-    const inline = type === 'application/pdf' || type.startsWith('image/')
+    const inline = !download && (type === 'application/pdf' || type.startsWith('image/'))
     if (type === 'application/pdf') headers['content-security-policy'] = "default-src 'none'"
     headers['content-disposition'] = `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m?.fileName ?? key.split('/').pop()!)}`
   }

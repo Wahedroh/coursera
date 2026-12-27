@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { fetchAsFile, hasShareSheet, shareFile } from '../lib/saveFile'
 import { fileUrl } from '../lib/upload'
 import Icon from './Icon'
 
 export type ViewFile = { key: string; title: string; fileName?: string }
+
+const extOf = (f: ViewFile) => f.key.split('.').pop() ?? ''
+const saveName = (f: ViewFile) => f.fileName ?? `${f.title.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'ไฟล์'}.${extOf(f)}`
 
 const kindOf = (f: ViewFile) => {
   const ext = (f.fileName ?? f.key).split('.').pop()?.toLowerCase() ?? ''
@@ -46,6 +50,44 @@ function FileViewer({ file, onClose }: { file: ViewFile; onClose: () => void }) 
   const url = fileUrl(file.key)
   const [pages, setPages] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [share] = useState(hasShareSheet)
+  const [ready, setReady] = useState<File | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  // โหลดไฟล์ไว้ในเครื่อง: PDF ใช้แสดงผล · iPhone/iPad ใช้เปิดเมนูแชร์ทันทีที่แตะ
+  const loading = useRef<Promise<File> | null>(null)
+  const load = useCallback(() => {
+    loading.current ??= fetchAsFile(url, saveName(file)).then(
+      (f) => {
+        setReady(f)
+        setSaveError(null)
+        return f
+      },
+      (e) => {
+        loading.current = null // ให้กดลองใหม่ได้
+        setSaveError('โหลดไฟล์ไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วกด “ลองใหม่”')
+        throw e
+      },
+    )
+    return loading.current
+  }, [url, file])
+  useEffect(() => {
+    if (share) load().catch(() => {})
+  }, [share, load])
+  async function save() {
+    if (!ready) return void load().catch(() => {})
+    setSaveError((await shareFile(ready)) ? null : 'เปิดเมนูบันทึกไม่ได้ กรุณาแตะอีกครั้ง')
+  }
+  const saveButton = (cls: string) =>
+    share ? (
+      <button type="button" onClick={() => void save()} disabled={!ready && !saveError} className={`${cls} disabled:opacity-60`}>
+        <Icon n="download" /> {ready ? 'ดาวน์โหลด' : saveError ? 'ลองใหม่' : 'กำลังเตรียม…'}
+      </button>
+    ) : (
+      <a href={`${url}?dl=1`} download={saveName(file)} className={cls}>
+        <Icon n="download" /> ดาวน์โหลด
+      </a>
+    )
 
   // ล็อกการเลื่อนหน้าข้างหลัง
   useEffect(() => {
@@ -63,22 +105,20 @@ function FileViewer({ file, onClose }: { file: ViewFile; onClose: () => void }) 
     const made: string[] = []
     ;(async () => {
       try {
-        const res = await fetch(url, { credentials: 'include' })
-        if (!res.ok) throw new Error()
         const { pdfToImages } = await import('../lib/pdfPages')
-        const blobs = await pdfToImages(await res.blob(), 60, 1200)
+        const blobs = await pdfToImages(await load(), 60, 1200)
         if (!live) return
         made.push(...blobs.map((b) => URL.createObjectURL(b)))
         setPages(made)
       } catch {
-        if (live) setError('เปิด PDF ในแอปไม่ได้ — กด “เปิด/ดาวน์โหลด” ด้านบนแทน')
+        if (live) setError('เปิด PDF ในแอปไม่ได้ — กด “ดาวน์โหลด” ด้านบนแทน')
       }
     })()
     return () => {
       live = false
       made.forEach((u) => URL.revokeObjectURL(u))
     }
-  }, [kind, url])
+  }, [kind, load])
 
   return (
     <div role="dialog" aria-modal="true" aria-label={file.title} className="fixed inset-0 z-[60] flex flex-col bg-stone-100" data-testid="file-viewer">
@@ -87,10 +127,13 @@ function FileViewer({ file, onClose }: { file: ViewFile; onClose: () => void }) 
           ← ย้อนกลับ
         </button>
         <b className="min-w-0 flex-1 truncate">{file.title}</b>
-        <a href={url} target="_blank" rel="noreferrer" download={file.fileName} className="shrink-0 rounded-xl bg-white/15 px-3 py-2 text-sm font-bold">
-          <Icon n="download" /> เปิด/ดาวน์โหลด
-        </a>
+        {saveButton('shrink-0 rounded-xl bg-white/15 px-3 py-2 text-sm font-bold')}
       </header>
+      {share && (saveError || ready) && (
+        <p role="status" className={`shrink-0 px-3 py-1.5 text-center text-xs font-semibold ${saveError ? 'bg-red-50 text-red-700' : 'bg-board-soft text-board'}`}>
+          {saveError ?? 'กด “ดาวน์โหลด” แล้วเลือก “บันทึกไปยังไฟล์” หรือพิมพ์ / ส่งเข้า GoodNotes ได้เลย'}
+        </p>
+      )}
       <div className="flex-1 overflow-auto p-2" style={{ touchAction: 'pan-x pan-y pinch-zoom' }}>
         {kind === 'image' && <img src={url} alt={file.title} className="mx-auto max-w-full rounded-lg bg-white shadow" />}
         {kind === 'pdf' &&
@@ -108,9 +151,7 @@ function FileViewer({ file, onClose }: { file: ViewFile; onClose: () => void }) 
         {kind === 'other' && (
           <div className="m-6 flex flex-col items-center gap-3 text-center">
             <p className="text-stone-600">ไฟล์ {file.fileName ?? ''} เปิดดูในแอปไม่ได้ (Word/PowerPoint)</p>
-            <a href={url} target="_blank" rel="noreferrer" download={file.fileName} className="rounded-xl bg-board px-4 py-2 font-bold text-white">
-              <Icon n="download" /> เปิด/ดาวน์โหลดไฟล์
-            </a>
+            {saveButton('rounded-xl bg-board px-4 py-2 font-bold text-white')}
             <p className="text-xs text-stone-500">ดูเสร็จแล้วกด “← ย้อนกลับ” ด้านบนเพื่อกลับมาหน้าเดิม</p>
           </div>
         )}

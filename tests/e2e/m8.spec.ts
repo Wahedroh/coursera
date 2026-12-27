@@ -37,10 +37,13 @@ test('ครูอัปโหลดเอกสาร PDF และ Word — �
   await student.getByRole('button', { name: /ใบความรู้ เรื่องแรง/ }).click()
   const viewer = student.getByTestId('file-viewer')
   await expect(viewer).toBeVisible()
-  const link = viewer.getByRole('link', { name: /เปิด\/ดาวน์โหลด/ })
-  const res = await student.request.get((await link.getAttribute('href'))!)
-  expect(res.status()).toBe(200)
-  expect(res.headers()['content-type']).toBe('application/pdf')
+  // ดาวน์โหลดเป็นไฟล์จริง ชื่อเดิม ไม่เปิดทับแอป
+  const [dl] = await Promise.all([student.waitForEvent('download'), viewer.getByRole('link', { name: 'ดาวน์โหลด' }).click()])
+  // ตรวจชื่อไทยจากเซิร์ฟเวอร์ (เครื่องทดสอบที่ไม่ใช่ UTF-8 ตั้งชื่อไฟล์ไทยเป็น "download")
+  const head = (await student.request.get(dl.url())).headers()
+  expect(head['content-type']).toBe('application/pdf')
+  expect(head['content-disposition']).toBe(`attachment; filename*=UTF-8''${encodeURIComponent('ใบความรู้ เรื่องแรง.pdf')}`)
+  await expect(viewer).toBeVisible()
   await viewer.getByRole('button', { name: 'ย้อนกลับ' }).click()
   await expect(viewer).toHaveCount(0)
   await expect(student.getByRole('heading', { name: 'บทที่ 1' })).toBeVisible()
@@ -72,4 +75,53 @@ test('ครูอัปโหลดเอกสาร PDF และ Word — �
   await expect(student.getByRole('heading', { name: /10 พ\.ย\. 69/ })).toBeVisible()
   await expect(student.getByRole('button', { name: /จดบนกระดาน.*บทที่ 2/ })).toBeVisible()
   await expect(student.getByRole('button', { name: /ใบความรู้ เรื่องแรง/ })).toHaveCount(0)
+})
+
+test('iPad (แอปบนหน้าจอโฮม): ปุ่มดาวน์โหลดเปิดเมนูแชร์พร้อมไฟล์ ไม่เปิดไฟล์ทับแอป · โหลดไม่สำเร็จกดลองใหม่ได้', async ({ browser }) => {
+  const s = await (await browser.newContext()).newPage()
+  await s.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })
+    Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 })
+    const w = window as unknown as { shared: string[]; fail: string | null }
+    w.shared = []
+    w.fail = null
+    Object.defineProperty(navigator, 'canShare', { value: () => true })
+    Object.defineProperty(navigator, 'share', {
+      value: async (d: { files: File[] }) => {
+        if (w.fail) throw new DOMException('x', w.fail)
+        w.shared.push(`${d.files[0].name} ${d.files[0].type} ${d.files[0].size > 0}`)
+      },
+    })
+  })
+  await s.goto('/')
+  await s.getByLabel('รหัสนักเรียน (ZipGrade ID)').fill('3')
+  await s.getByRole('button', { name: 'ถัดไป' }).click()
+  for (const d of '1357') await s.getByRole('button', { name: d, exact: true }).click()
+  await s.getByRole('link', { name: /เอกสารเรียน/ }).click()
+  const viewer = s.getByTestId('file-viewer')
+  const save = viewer.locator('header').getByRole('button', { name: 'ดาวน์โหลด' })
+  const shared = () => s.evaluate(() => (window as unknown as { shared: string[] }).shared)
+  const url = s.url()
+
+  await s.getByRole('button', { name: /ใบความรู้ เรื่องแรง/ }).click()
+  await save.click()
+  await expect.poll(shared).toEqual(['ใบความรู้ เรื่องแรง.pdf application/pdf true'])
+  // กดยกเลิกในเมนูแชร์ = เงียบ · เปิดเมนูไม่ได้ = บอกให้แตะอีกครั้ง
+  await s.evaluate(() => ((window as unknown as { fail: string }).fail = 'AbortError'))
+  await save.click()
+  await expect(viewer.getByRole('status')).toContainText('บันทึกไปยังไฟล์')
+  await s.evaluate(() => ((window as unknown as { fail: string }).fail = 'NotAllowedError'))
+  await save.click()
+  await expect(viewer.getByRole('status')).toContainText('แตะอีกครั้ง')
+  expect(s.url()).toBe(url)
+  await viewer.getByRole('button', { name: 'ย้อนกลับ' }).click()
+
+  // Word: เน็ตหลุด → ลองใหม่ → ได้ไฟล์
+  await s.evaluate(() => ((window as unknown as { fail: null }).fail = null))
+  await s.route('**/api/files/**', (r) => r.abort(), { times: 1 })
+  await s.getByRole('button', { name: /แบบฝึก/ }).click()
+  await expect(viewer.getByRole('status')).toContainText('โหลดไฟล์ไม่สำเร็จ')
+  await viewer.locator('header').getByRole('button', { name: 'ลองใหม่' }).click()
+  await save.click()
+  await expect.poll(async () => (await shared()).at(-1)).toMatch(/^แบบฝึก\.docx .* true$/)
 })
