@@ -130,7 +130,7 @@ function FileViewer({ file, onClose }: { file: ViewFile; onClose: () => void }) 
         {saveButton('shrink-0 rounded-xl bg-white/15 px-3 py-2 text-sm font-bold')}
       </header>
       {share && (saveError || ready) && (
-        <p role="status" className={`shrink-0 px-3 py-1.5 text-center text-xs font-semibold ${saveError ? 'bg-red-50 text-red-700' : 'bg-board-soft text-board'}`}>
+        <p role="status" className={`shrink-0 px-3 py-1.5 text-center text-xs font-semibold ${saveError ? 'bg-red-50 text-red-700' : 'bg-white text-stone-600'}`}>
           {saveError ?? 'กด “ดาวน์โหลด” แล้วเลือก “บันทึกไปยังไฟล์” หรือพิมพ์ / ส่งเข้า GoodNotes ได้เลย'}
         </p>
       )}
