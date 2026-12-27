@@ -41,28 +41,45 @@ test('ธีม Liquid Glass: ครูเลือก เดิม/กระจ
   }
 })
 
-test('สีธีม: เลือกได้ 6 สี จำในเครื่อง ใช้คู่กับธีมกระจกได้ · สีของ "ถูก/ผ่าน" ไม่เปลี่ยนตาม', async ({ browser }) => {
+test('สีธีม: เปลี่ยนตามสีประจำวันเอง · เลือกเองได้ 9 สี จำในเครื่อง · สีของ "ถูก/ผ่าน" ไม่เปลี่ยนตาม', async ({ browser }) => {
   const s = await (await browser.newContext()).newPage()
+  await s.clock.install({ time: new Date('2026-12-27T23:50:00+07:00') }) // อาทิตย์
   await s.goto('/')
   await s.getByLabel('รหัสนักเรียน (ZipGrade ID)').fill('3')
   await s.getByRole('button', { name: 'ถัดไป' }).click()
   for (const d of '1357') await s.getByRole('button', { name: d, exact: true }).click()
   await expect(s.getByRole('heading', { name: /สวัสดี/ })).toBeVisible()
+  const css = (name: string) => s.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
+  const html = s.locator('html')
+  const bar = s.locator('meta[name="theme-color"]')
+  await expect(html).toHaveAttribute('data-color', 'red')
+  // เปิดแอปค้างไว้ข้ามเที่ยงคืน → วันจันทร์สีเหลือง
+  await s.clock.fastForward('10:05')
+  await expect(html).toHaveAttribute('data-color', 'yellow')
+  await expect(bar).toHaveAttribute('content', '#f7c927')
+  // พื้นเหลืองใช้ตัวหนังสือเข้ม
+  await expect(s.getByRole('heading', { name: /สวัสดี/ })).toHaveCSS('color', 'rgb(59, 43, 0)')
+
   await s.getByRole('button', { name: 'ธีม สี และออกจากระบบ' }).click()
   const colors = s.getByRole('radiogroup', { name: 'สีธีม' })
-  const css = (name: string) => s.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
-  await expect(colors.getByRole('radio')).toHaveCount(6)
-  await expect(colors.getByRole('radio', { name: 'เขียว' })).toHaveAttribute('aria-checked', 'true')
+  await expect(colors.getByRole('radio')).toHaveCount(10)
+  await expect(colors.getByRole('radio', { name: 'ตามสีประจำวัน' })).toHaveAttribute('aria-checked', 'true')
+  await expect(s.getByText('สีธีม: วันจันทร์ สีเหลือง')).toBeVisible()
   const ok = await css('--color-ok')
+  // เลือกเอง: จำไว้ และไม่เปลี่ยนตามวันอีก
   await colors.getByRole('radio', { name: 'ม่วง' }).click()
   expect(await css('--color-board')).toBe('#553c9a')
   expect(await css('--color-ok')).toBe(ok)
   await s.getByRole('radiogroup', { name: 'ธีม', exact: true }).getByRole('radio', { name: 'กระจก', exact: true }).click()
+  await s.clock.fastForward('24:00:00')
   await s.reload()
   await s.getByRole('button', { name: 'ธีม สี และออกจากระบบ' }).click()
   await expect(colors.getByRole('radio', { name: 'ม่วง' })).toHaveAttribute('aria-checked', 'true')
-  await expect(s.locator('html')).toHaveAttribute('data-theme', 'glass')
-  await expect(s.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#553c9a')
+  await expect(html).toHaveAttribute('data-theme', 'glass')
+  await expect(bar).toHaveAttribute('content', '#553c9a')
   await colors.getByRole('radio', { name: 'เขียว' }).click()
   expect(await css('--color-board')).toBe('#1f5e46')
+  // กลับไปตามวัน: อังคาร = ชมพู
+  await colors.getByRole('radio', { name: 'ตามสีประจำวัน' }).click()
+  await expect(html).toHaveAttribute('data-color', 'pink')
 })

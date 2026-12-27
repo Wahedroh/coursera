@@ -160,7 +160,7 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
         <button type="button" onClick={logout} title="ออกจากระบบ" aria-label="ออกจากระบบ" className={`hidden md:block text-xs text-white/80 py-2 whitespace-nowrap ${collapsed ? 'md:mt-auto text-center text-base' : 'px-3 text-left'}`}>
           <Icon n="logout" /> {!collapsed && 'ออกจากระบบ'}
         </button>
-        {!collapsed && <IconCredit className="hidden md:block px-3 text-white/65" />}
+        {!collapsed && <IconCredit className="hidden md:block px-3 text-white/80" />}
       </aside>
       <main className="flex-1 p-4 pb-28 md:p-7 flex flex-col gap-4 min-w-0">{children}</main>
       <BottomBar unread={badges.unread} leaves={badges.leaves + badges.makeups} onMenu={() => setMenu(true)} />
@@ -175,7 +175,7 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
             <button type="button" onClick={logout} className="mt-1 text-sm text-white/80 px-3 py-2">
               <Icon n="logout" /> ออกจากระบบ
             </button>
-            <IconCredit className="px-3 text-white/65" />
+            <IconCredit className="px-3 text-white/80" />
           </div>
         </div>
       )}

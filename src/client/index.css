@@ -14,13 +14,14 @@
   --color-amber: #f2b544;
 }
 
-/* ---------- สีธีม (เลือกเองได้ · จำในเครื่อง) ---------- ค่าเริ่มต้น = เขียว · รายชื่อสีอยู่ที่ theme.ts */
+/* ---------- สีธีม (เลือกเองได้ · จำในเครื่อง) ---------- ไม่มี data-color = เขียว · รายชื่อสีและสีประจำวันอยู่ที่ theme.ts */
 :root {
   --board-hi: rgb(52 140 106);
   --board-lo: rgb(25 82 61);
   --board-deep: #123b2c;
   --board-side: rgb(22 74 55);
   --board-glow: rgb(86 196 160);
+  --sky-0: var(--color-board);
   --board-text: #8fdcb6;
   --sky-1: #cfe7dc;
   --sky-2: #eaf4ee;
@@ -43,7 +44,31 @@
 :root[data-color='blue'] { --color-board: #1e4b8f; --color-board-2: #2f66b8; --color-board-soft: #e4edfb; }
 :root[data-color='purple'] { --color-board: #553c9a; --color-board-2: #7352c4; --color-board-soft: #eee9fb; }
 :root[data-color='pink'] { --color-board: #9d2b63; --color-board-2: #c2417f; --color-board-soft: #fce8f1; }
-:root[data-color='orange'] { --color-board: #9a3f12; --color-board-2: #b9541e; --color-board-soft: #fdebdf; }
+:root[data-color='orange'] { --color-board: #b0440a; --color-board-2: #c6510f; --color-board-soft: #fdebdf; }
+:root[data-color='red'] { --color-board: #a3161f; --color-board-2: #c5283a; --color-board-soft: #fde8e8; }
+:root[data-color='sky'] { --color-board: #0a6aa1; --color-board-2: #0f78b4; --color-board-soft: #e1f1fb; }
+
+/* เหลือง: ตัวหนังสือขาวบนเหลืองอ่านไม่ออก จึงกลับด้าน — พื้นเหลืองสด ตัวหนังสือน้ำตาลเข้ม
+   ค่าหลัก (ตัวหนังสือ/ขอบบนพื้นขาว และทั้งธีมมืด) = ทองเข้ม */
+:root[data-color='yellow'] {
+  --color-board: #755600; --color-board-2: #8c6800; --color-board-soft: #fff3c4;
+  --sky-0: #f7c927; --sky-1: #fbe7a1; --sky-2: #fff9e3; --board-glow: #ffd84d; --board-text: #ffd968;
+  /* เก็บค่าปกติไว้คืนให้การ์ดขาวที่ซ้อนอยู่บนพื้นเหลือง */
+  --y-board: var(--color-board); --y-board-2: var(--color-board-2); --y-deep: var(--board-deep);
+  --y-200: var(--color-amber-200); --y-300: var(--color-amber-300); --y-400: var(--color-amber-400); --y-950: var(--color-amber-950);
+}
+:root[data-color='yellow']:not([data-theme='glass-dark']) :is(.bg-board, .from-board, .from-board-2) {
+  --color-board: #f7c927; --color-board-2: #ffd95a; --board-hi: #ffdf6b; --board-lo: #f2bf17; --board-side: #f9cf3a; --board-deep: #b98a00;
+  /* "ขาว" และ "อำพัน" บนพื้นเหลือง = เข้ม */
+  --color-white: #3b2b00; --color-amber-200: #5c4300; --color-amber-300: #5c4300; --color-amber-400: #5c4300; --color-amber-950: #fff6d6;
+  color: var(--color-white);
+}
+:root[data-color='yellow']:not([data-theme='glass-dark']) :is(.bg-board, .from-board, .from-board-2) :is(.bg-white, .bg-paper, .bg-board-soft, [class*='bg-red-'], [class*='bg-green-'], [class*='bg-orange-'], [class*='bg-stone-'], [class*='bg-white/7'], [class*='bg-white/9'], [class*='bg-[#']) {
+  --color-white: #fff; --color-board: var(--y-board); --color-board-2: var(--y-board-2); --board-deep: var(--y-deep);
+  --color-amber-200: var(--y-200); --color-amber-300: var(--y-300); --color-amber-400: var(--y-400); --color-amber-950: var(--y-950);
+}
+:root[data-color='yellow']:not([data-theme='glass-dark']) :is(.bg-board, .from-board, .from-board-2) .ic { --acc: #fff3bf; }
+:root[data-color='yellow']:not([data-theme='glass-dark']) :is(.bg-board, .from-board, .from-board-2) .bg-white .ic { --acc: #f2b544; }
 
 body {
   @apply bg-paper text-ink font-sans;
@@ -126,7 +151,7 @@ body {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(60vmax 45vmax at 0% 0%, color-mix(in srgb, var(--color-board) 75%, transparent), transparent 60%),
+    radial-gradient(60vmax 45vmax at 0% 0%, color-mix(in srgb, var(--sky-0) 75%, transparent), transparent 60%),
     radial-gradient(50vmax 40vmax at 100% 10%, rgb(110 196 255 / 0.65), transparent 60%),
     radial-gradient(55vmax 45vmax at 85% 100%, rgb(242 181 68 / 0.7), transparent 60%),
     radial-gradient(45vmax 40vmax at 10% 95%, color-mix(in srgb, var(--board-glow) 70%, transparent), transparent 60%),
