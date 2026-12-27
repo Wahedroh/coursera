@@ -54,6 +54,9 @@ export default function StudentMaterials() {
         <p className="text-xs text-stone-500 -mt-2">
           {tab === 'blank' ? 'ใบงาน/ใบความรู้ฉบับเปล่า ไว้ปริ้นหรือเขียนตาม' : 'เอกสารที่ครูเขียน/จดระหว่างสอน เรียงตามวันที่เรียน — ขาดเรียนวันไหนดูย้อนหลังได้'}
         </p>
+        <p className="text-xs text-stone-500 -mt-3">
+          แตะเอกสารเพื่อเปิด แล้วกด <b><Icon n="download" /> ดาวน์โหลด</b> มุมขวาบน เพื่อบันทึกลงเครื่องหรือพิมพ์
+        </p>
         <ErrorBox message={error} />
         {!items && !error && <Loading />}
         {items && list.length === 0 && <p className="text-sm text-stone-500 text-center py-6">{tab === 'notes' ? 'ยังไม่มีเอกสารที่จดในห้อง' : 'ยังไม่มีเอกสาร'}</p>}

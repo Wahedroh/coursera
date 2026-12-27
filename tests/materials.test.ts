@@ -62,6 +62,8 @@ it('PDF เปิดดูในเบราว์เซอร์ได้; แ�
   const { ids } = await json(await upload(cookie, [a], 'x.pdf', PDF))
   const [m] = await json(await getJson(`/api/teacher/classes/${a}/materials`, cookie))
   expect((await getJson(`/api/files/${m.fileKey}`, cookie)).headers.get('content-disposition')).toMatch(/^inline/)
+  // ปุ่มดาวน์โหลด: บันทึกลงเครื่องพร้อมชื่อไฟล์เดิม
+  expect((await getJson(`/api/files/${m.fileKey}?dl=1`, cookie)).headers.get('content-disposition')).toBe("attachment; filename*=UTF-8''x.pdf")
   expect((await putJson(`/api/teacher/materials/${ids[0]}`, { title: 'ใหม่', topic: 'บท 2' }, cookie)).status).toBe(200)
   expect((await json(await getJson(`/api/teacher/classes/${a}/materials`, cookie)))[0].title).toBe('ใหม่')
   expect((await upload(sa, [a], 'x.pdf', PDF)).status).toBe(401)
