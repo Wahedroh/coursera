@@ -4,6 +4,7 @@ import { api } from '../api'
 import { WEEKDAY_LABEL } from '../../shared/timetable'
 import { CLOSURE_LABEL, CLOSURE_REASONS, NAV_LEAD_OPTIONS, navLeadLabel, slotPeriods, type Appointment, type Closure, type ClosureReason, type DayPlan, type MakeupItem, type OwedMakeups, type SchoolPlace } from '../../shared/workload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
+import CompanionDay from '../components/CompanionDay'
 import MadeUpBadge from '../components/MadeUpBadge'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
@@ -268,6 +269,18 @@ export default function TeacherRoute() {
               />
             )}
             <AppointmentForm date={date} onDone={reload} onError={fail} />
+          </Card>
+
+          <Card className="flex flex-col gap-3 p-4">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <b className="mr-auto">
+                <Icon n="car" /> ครูร่วมเดินทาง · {thai(date)}
+              </b>
+              <Link to="/teacher/companions" className="text-sm text-board underline">
+                สรุปรายเดือน
+              </Link>
+            </div>
+            <CompanionDay date={date} refresh={tick} onError={fail} />
           </Card>
 
           <MakeupCard closures={closures} refresh={tick} onChanged={() => void loadDay()} onError={fail} />

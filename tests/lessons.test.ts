@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { getDb } from '../src/server/db/client'
 import { lessonLogs } from '../src/server/db/schema'
-import { parseTopicLines, progressText } from '../src/shared/lessons'
+import { groupTopics, matchTopicIds, parseTopicLines, progressText, topicsToText } from '../src/shared/lessons'
 import { del, getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass, seedStudent, studentCookie } from './helpers'
 
 const db = () => getDb(env)
@@ -10,14 +10,55 @@ beforeEach(resetDb)
 
 describe('แผนการสอน', () => {
   it('วางหัวข้อทีละบรรทัด (ไม่ต้องใส่คาบ · แบบเก่าที่มี "| คาบ" ตัดออกให้)', () => {
-    expect(parseTopicLines('1. การเคลื่อนที่แนวตรง | 4\n- แรงและกฎของนิวตัน|6 คาบ\n\nงานและพลังงาน\n')).toEqual([
-      { title: 'การเคลื่อนที่แนวตรง' },
-      { title: 'แรงและกฎของนิวตัน' },
-      { title: 'งานและพลังงาน' },
-    ])
-    expect(parseTopicLines('ไฟฟ้า 2\nบทที่ 3 | แสงและเสียง')).toEqual([{ title: 'ไฟฟ้า 2' }, { title: 'บทที่ 3 | แสงและเสียง' }])
+    const flat = (...titles: string[]) => titles.map((title) => ({ title, chapter: null }))
+    expect(parseTopicLines('1. การเคลื่อนที่แนวตรง | 4\n2) แรงและกฎของนิวตัน|6 คาบ\n\nงานและพลังงาน\n')).toEqual(flat('การเคลื่อนที่แนวตรง', 'แรงและกฎของนิวตัน', 'งานและพลังงาน'))
+    expect(parseTopicLines('ไฟฟ้า 2\nบทที่ 3 | แสงและเสียง')).toEqual(flat('ไฟฟ้า 2', 'บทที่ 3 | แสงและเสียง'))
+    // มีแต่ขีด ไม่มีชื่อเรื่อง = หัวข้อธรรมดา
+    expect(parseTopicLines('- แรง\n- งาน')).toEqual(flat('แรง', 'งาน'))
     expect(progressText({ current: null, done: 3, total: 3 })).toBe('สอนครบแล้ว (3/3)')
     expect(progressText({ current: null, done: 0, total: 0 })).toBe('แผนยังไม่มีหัวข้อ')
+  })
+
+  it('หัวข้อย่อย: ขีดนำหน้าอยู่ใต้ชื่อเรื่อง · แปลงกลับเป็นข้อความเดิม · จัดกลุ่ม · แก้แล้วติ๊กเดิมไม่หาย', () => {
+    const text = 'งาน พลังงาน\n- งาน\n- กำลัง\nความร้อน\nโมเมนตัม\n- การดล\n- การชน'
+    const lines = parseTopicLines(text)
+    expect(lines).toEqual([
+      { title: 'งาน', chapter: 'งาน พลังงาน' },
+      { title: 'กำลัง', chapter: 'งาน พลังงาน' },
+      { title: 'ความร้อน', chapter: null },
+      { title: 'การดล', chapter: 'โมเมนตัม' },
+      { title: 'การชน', chapter: 'โมเมนตัม' },
+    ])
+    expect(topicsToText(lines)).toBe(text)
+    // ขีดแบบ iPhone / จุด / เลข 1.1
+    expect(parseTopicLines('1. งาน พลังงาน\n1.1 งาน\n– กำลัง\n2. ความร้อน')).toEqual(lines.slice(0, 3))
+    expect(groupTopics(lines).map((g) => [g.chapter, g.topics.length])).toEqual([['งาน พลังงาน', 2], [null, 1], ['โมเมนตัม', 2]])
+    expect(progressText({ current: { id: 'x', ...lines[4] }, done: 4, total: 5 })).toBe('ต่อไป: โมเมนตัม › การชน (สอนแล้ว 4/5)')
+
+    const old = lines.map((l, i) => ({ id: `t${i}`, ...l }))
+    const ids = (t: string) => matchTopicIds(old, parseTopicLines(t)).map((x) => x.id)
+    expect(ids(text)).toEqual(['t0', 't1', 't2', 't3', 't4'])
+    expect(ids(text.replace('กำลัง', 'กำลังและประสิทธิภาพ'))).toEqual(['t0', 't1', 't2', 't3', 't4']) // แก้ชื่อ
+    expect(ids(text.replace('- งาน\n', '- งาน\n- งานของแรงเสียดทาน\n'))).toEqual(['t0', undefined, 't1', 't2', 't3', 't4']) // แทรก
+    expect(ids(text.replace('ความร้อน', 'ความร้อน\n- อุณหภูมิ\n- การถ่ายโอน'))).toEqual(['t0', 't1', undefined, undefined, 't3', 't4']) // แตกเป็นหัวข้อย่อย ไม่เดาว่าติ๊กแล้ว
+  })
+
+  it('แผนที่มีหัวข้อย่อยจำนวนมาก: บันทึก/แก้/ติ๊กได้ · นับที่หัวข้อย่อย', async () => {
+    const cookie = await loginTeacher()
+    const a = await seedClass(db(), { schoolName: 'ประทีป', name: 'ประทีป ม.2' })
+    const topics = Array.from({ length: 120 }, (_, i) => ({ title: `หัวข้อ ${i + 1}`, chapter: `เรื่อง ${Math.floor(i / 6) + 1}` }))
+    const { id } = await json(await postJson('/api/teacher/lesson-plans', { name: 'ม.2', topics }, { cookie }))
+    await putJson(`/api/teacher/lesson-plans/${id}/classes`, { classIds: [a.classId] }, cookie)
+    const plan = async () => (await json(await getJson('/api/teacher/lesson-plans', cookie)))[0]
+    const p = await plan()
+    expect(p.topics.map(({ title, chapter }: { title: string; chapter: string }) => ({ title, chapter }))).toEqual(topics)
+    await putJson(`/api/teacher/classes/${a.classId}/topics/${p.topics[0].id}/done`, { done: true, date: '2030-01-08' }, cookie)
+    // ย้ายหัวข้อแรกไปท้าย ลบที่เหลือเกือบหมด
+    expect((await putJson(`/api/teacher/lesson-plans/${id}`, { name: 'ม.2', topics: [p.topics[5], { ...p.topics[0], chapter: 'ท้ายเล่ม' }] }, cookie)).status).toBe(200)
+    expect((await plan()).topics).toEqual([p.topics[5], { ...p.topics[0], chapter: 'ท้ายเล่ม' }])
+    const [g] = await json(await getJson('/api/teacher/lesson-progress', cookie))
+    expect(g).toMatchObject({ total: 2, done: 1, current: { title: 'หัวข้อ 6', chapter: 'เรื่อง 1' }, last: { topicTitle: 'ท้ายเล่ม › หัวข้อ 1' } })
+    expect((await del(`/api/teacher/lesson-plans/${id}`, cookie)).status).toBe(200)
   })
 
   it('ติ๊กเนื้อหาที่สอนแล้วแยกแต่ละห้อง · เอาติ๊กออกได้ โน้ตยังอยู่ · ช้ากว่าห้องอื่น · แก้รายการหัวข้อแล้วติ๊กยังอยู่', async () => {

@@ -2,11 +2,13 @@ import { z } from 'zod'
 import { dateSchema } from './attendance'
 
 /** แผนการสอน: เนื้อหาตามลำดับ (ไม่ต้องกำหนดคาบ) · ผูกได้หลายห้อง · แต่ละห้องติ๊กเองว่าสอนอะไรไปแล้ว */
-export const MAX_TOPICS = 80
+export const MAX_TOPICS = 200
 export const topicInputSchema = z.object({
   /** หัวข้อเดิม (แก้ชื่อ/ลำดับ) · ไม่มี = หัวข้อใหม่ */
   id: z.string().min(1).max(40).optional(),
   title: z.string().trim().min(1, 'ใส่ชื่อหัวข้อ').max(120),
+  /** เรื่องใหญ่ที่หัวข้อย่อยนี้อยู่ข้างใต้ · ไม่มี = ติ๊กที่ชื่อเรื่องได้เลย */
+  chapter: z.string().trim().min(1).max(120).nullable().default(null),
 })
 export const lessonPlanInputSchema = z.object({
   name: z.string().trim().min(1, 'ใส่ชื่อแผน').max(80),
@@ -14,21 +16,77 @@ export const lessonPlanInputSchema = z.object({
 })
 export type LessonPlanInput = z.infer<typeof lessonPlanInputSchema>
 
-/** วางรายการหัวข้อทีละบรรทัด (ตัดเลขข้อ/ขีดนำหน้า และ "| 6 คาบ" แบบเก่าออก) */
-export function parseTopicLines(text: string): { title: string }[] {
-  return text
+export type TopicLine = { title: string; chapter: string | null }
+
+/** หัวข้อย่อย = ขึ้นต้นด้วยขีด/จุด หรือเลขแบบ 1.1 · บรรทัดอื่น = ชื่อเรื่อง (ตัดเลขข้อ "1." ออก) */
+const SUB = /^\s*(?:[-–—•*]\s*|\d+\.\d+[.)]?\s+)/
+/**
+ * วางเนื้อหาทีละบรรทัด: ชื่อเรื่อง แล้วตามด้วยหัวข้อย่อยที่ขึ้นต้นด้วย "-"
+ * เรื่องที่มีหัวข้อย่อยติ๊กที่หัวข้อย่อย · เรื่องที่ไม่มีหัวข้อย่อยติ๊กที่ชื่อเรื่อง · ตัด "| 6 คาบ" แบบเก่าออก
+ */
+export function parseTopicLines(text: string): TopicLine[] {
+  const lines = text
     .split('\n')
-    .map((l) =>
-      l
-        .replace(/^\s*(?:\d+[.)]|[-•*])\s*/, '')
+    .map((l) => ({
+      sub: SUB.test(l),
+      title: l
+        .replace(SUB, '')
+        .replace(/^\s*\d+[.)]\s*/, '')
         .replace(/\s*[|｜\t]\s*\d{1,2}\s*(?:คาบ)?\s*$/, '')
         .trim()
         .slice(0, 120),
-    )
-    .filter(Boolean)
-    .slice(0, MAX_TOPICS)
-    .map((title) => ({ title }))
+    }))
+    .filter((l) => l.title)
+  const out: TopicLine[] = []
+  let chapter: string | null = null
+  for (const [i, l] of lines.entries()) {
+    if (l.sub) out.push({ title: l.title, chapter })
+    else if (lines[i + 1]?.sub) chapter = l.title
+    else {
+      chapter = null
+      out.push({ title: l.title, chapter: null })
+    }
+  }
+  return out.slice(0, MAX_TOPICS)
 }
+
+export type TopicGroup<T> = { chapter: string | null; topics: T[] }
+/** จัดกลุ่มตามเรื่องใหญ่ (ติดกัน) · หัวข้อที่ไม่มีเรื่องใหญ่อยู่กลุ่มของตัวเอง */
+export function groupTopics<T extends { chapter: string | null }>(topics: T[]): TopicGroup<T>[] {
+  const out: TopicGroup<T>[] = []
+  for (const t of topics) {
+    const last = out.at(-1)
+    if (t.chapter !== null && last?.chapter === t.chapter) last.topics.push(t)
+    else out.push({ chapter: t.chapter, topics: [t] })
+  }
+  return out
+}
+
+/** กลับเป็นข้อความสำหรับช่องแก้ไข */
+export const topicsToText = (topics: TopicLine[]) =>
+  groupTopics(topics)
+    .map((g) => (g.chapter === null ? g.topics[0].title : [g.chapter, ...g.topics.map((t) => `- ${t.title}`)].join('\n')))
+    .join('\n')
+
+/** จับคู่หัวข้อที่แก้กับหัวข้อเดิม เพื่อให้ติ๊กที่มีอยู่ไม่หาย: ชื่อ+เรื่องเดียวกัน → ชื่อเดียวกัน → แก้ชื่อในตำแหน่งเดิม */
+export function matchTopicIds(old: LessonTopic[], next: TopicLine[]): (TopicLine & { id?: string })[] {
+  const used = new Set<string>()
+  const ids: (string | undefined)[] = next.map(() => undefined)
+  const pass = (find: (t: TopicLine, i: number) => LessonTopic | undefined) =>
+    next.forEach((t, i) => {
+      if (ids[i]) return
+      const o = find(t, i)
+      if (o) used.add((ids[i] = o.id))
+    })
+  pass((t) => old.find((o) => !used.has(o.id) && o.title === t.title && o.chapter === t.chapter))
+  pass((t) => old.find((o) => !used.has(o.id) && o.title === t.title))
+  // จำนวนหัวข้อเท่าเดิม = แก้ชื่อ · จำนวนไม่เท่าเดิมเดาไม่ได้ว่าหัวข้อไหนเปลี่ยนชื่อ
+  if (old.length === next.length) pass((_, i) => (used.has(old[i].id) ? undefined : old[i]))
+  return next.map((t, i) => (ids[i] ? { id: ids[i], ...t } : t))
+}
+
+/** ชื่อเต็มของหัวข้อ เช่น "โมเมนตัม › การชน" */
+export const topicName = (t: TopicLine) => (t.chapter ? `${t.chapter} › ${t.title}` : t.title)
 
 /** ติ๊กว่าสอนหัวข้อนี้แล้ว / เอาติ๊กออก */
 export const topicTickSchema = z.object({ done: z.boolean(), date: dateSchema })
@@ -42,7 +100,7 @@ export const lessonLogInputSchema = z.object({
 })
 export type LessonLogInput = z.infer<typeof lessonLogInputSchema>
 
-export type LessonTopic = { id: string; title: string }
+export type LessonTopic = { id: string; title: string; chapter: string | null }
 export type LessonPlan = { id: string; name: string; topics: LessonTopic[]; classIds: string[] }
 export type LessonLog = { id: string; date: string; topicId: string | null; topicTitle: string | null; finished: boolean; note: string }
 
@@ -84,5 +142,5 @@ export type ClassBrief = {
 export function progressText(p: Pick<ClassProgress, 'current' | 'done' | 'total'>): string {
   if (!p.total) return 'แผนยังไม่มีหัวข้อ'
   if (!p.current) return `สอนครบแล้ว (${p.done}/${p.total})`
-  return `ต่อไป: ${p.current.title} (สอนแล้ว ${p.done}/${p.total})`
+  return `ต่อไป: ${topicName(p.current)} (สอนแล้ว ${p.done}/${p.total})`
 }

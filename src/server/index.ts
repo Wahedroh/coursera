@@ -27,6 +27,7 @@ import { studentRemedialRoutes, teacherRemedialRoutes } from './remedial/routes'
 import { studentHomeRoutes } from './studentHome/routes'
 import { teacherInsightsRoutes } from './teacherInsights/routes'
 import { studentMakeupRoutes, teacherMakeupRoutes } from './makeupExam/routes'
+import { teacherCompanionRoutes } from './companions/routes'
 import { teacherLessonRoutes } from './lessons/routes'
 import { teacherPrepRoutes } from './prep/routes'
 import { teacherSearchRoutes } from './search/routes'
@@ -113,6 +114,7 @@ app.route('/api/teacher', teacherRemedialRoutes)
 app.route('/api/teacher', teacherInsightsRoutes)
 app.route('/api/teacher', teacherMakeupRoutes)
 app.route('/api/teacher', teacherLessonRoutes)
+app.route('/api/teacher', teacherCompanionRoutes)
 app.route('/api/teacher', teacherPrepRoutes)
 app.route('/api/teacher', teacherSearchRoutes)
 app.route('/api/teacher', teacherPollRoutes)
