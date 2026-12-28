@@ -360,7 +360,7 @@ export async function overview(
         stats.set(c.classId, p ? `${progressText(p)}${p.behindPeers ? ` · ช้ากว่าห้องอื่น ${p.behindPeers} หัวข้อ` : ""}` : "ยังไม่ได้ผูกแผนการสอน");
         if (p?.last)
           lists.set(c.classId, {
-            items: [{ title: `📖 ${p.last.topicTitle ?? "สอนอื่น ๆ"}${p.last.finished ? " ✓ จบหัวข้อ" : ""}`, meta: `${p.last.date} · ${p.last.periods} คาบ${p.last.note ? ` · ${p.last.note}` : ""}`, tone: p.last.finished ? "green" : "blue" }],
+            items: [{ title: `📖 ${p.last.topicTitle ?? "สอนอื่น ๆ"}${p.last.finished ? " ✓ สอนแล้ว" : ""}`, meta: `${p.last.date}${p.last.note ? ` · ${p.last.note}` : ""}`, tone: p.last.finished ? "green" : "blue" }],
             more: 0,
           });
       }

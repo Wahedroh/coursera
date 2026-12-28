@@ -3,21 +3,24 @@ import { Link } from 'react-router'
 import { api } from '../api'
 import { parseTopicLines, progressText, type ClassProgress, type LessonPlan } from '../../shared/lessons'
 import Icon from '../components/Icon'
+import TopicChecklist from '../components/TopicChecklist'
+import { lessonDateLabel } from '../lib/materials'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 
 type School = { schoolId: string; schoolName: string; classes: { id: string; name: string }[] }
 const input = 'w-full border-2 border-line rounded-xl px-3 py-2 bg-white'
-const toLines = (p: LessonPlan) => p.topics.map((t) => `${t.title} | ${t.periods}`).join('\n')
+const toLines = (p: LessonPlan) => p.topics.map((t) => t.title).join('\n')
 
-/** แผนการสอน: หัวข้อ + คาบตามแผน · ผูกห้อง · สอนถึงไหนแล้วทุกห้อง */
+/** แผนการสอน: เนื้อหาตามลำดับ · ผูกห้อง · ติ๊กว่าห้องไหนสอนอะไรไปแล้ว */
 export default function TeacherLessons() {
   const handle = useTeacherErrorHandler()
   const [plans, setPlans] = useState<LessonPlan[] | null>(null)
   const [progress, setProgress] = useState<ClassProgress[]>([])
   const [schools, setSchools] = useState<School[]>([])
   const [editing, setEditing] = useState<LessonPlan | 'new' | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const fail = useCallback((e: unknown) => setError(handle(e)), [handle])
@@ -40,7 +43,7 @@ export default function TeacherLessons() {
           <h1 className="text-2xl font-extrabold">
             <Icon n="books" /> แผนการสอน & สอนถึงไหนแล้ว
           </h1>
-          <p className="text-sm text-stone-500">ตั้งหัวข้อตามลำดับ + คาบที่ตั้งใจใช้ · ผูกหลายห้องกับแผนเดียวกันเพื่อเทียบว่าห้องไหนช้า · หลังคาบกด “บันทึกสอนถึงไหน” ที่หน้าก่อนเข้าห้อง</p>
+          <p className="text-sm text-stone-500">ใส่เนื้อหาที่จะสอนตามลำดับ แล้วเลือกห้องที่ใช้ · สอนเสร็จคาบไหน ติ๊กเนื้อหานั้นของห้องนั้น</p>
         </div>
         <Button onClick={() => setEditing('new')}>+ สร้างแผนการสอน</Button>
       </div>
@@ -63,19 +66,16 @@ export default function TeacherLessons() {
       {plans && !plans.length && !editing && (
         <Card className="p-4 text-sm text-stone-600">
           ยังไม่มีแผนการสอน — กด “+ สร้างแผนการสอน” แล้ววางรายการหัวข้อ เช่น
-          <pre className="mt-2 rounded-xl bg-stone-50 p-2 text-xs">{'การเคลื่อนที่แนวตรง | 6\nแรงและกฎการเคลื่อนที่ | 8\nงานและพลังงาน | 6'}</pre>
+          <pre className="mt-2 rounded-xl bg-stone-50 p-2 text-xs">{'การเคลื่อนที่แนวตรง\nแรงและกฎการเคลื่อนที่\nงานและพลังงาน'}</pre>
         </Card>
       )}
       {plans?.map((p) => {
-        const rows = progress.filter((x) => x.planId === p.id).sort((a, b) => b.done - a.done || className(a.classId).localeCompare(className(b.classId), 'th'))
-        const total = p.topics.reduce((n, t) => n + t.periods, 0)
+        const rows = progress.filter((x) => x.planId === p.id).sort((a, b) => className(a.classId).localeCompare(className(b.classId), 'th'))
         return (
           <Card key={p.id} className="p-4 flex flex-col gap-3" data-testid={`plan-${p.name}`}>
             <div className="flex flex-wrap items-baseline gap-2">
               <h2 className="text-lg font-extrabold mr-auto">{p.name}</h2>
-              <span className="text-xs text-stone-500">
-                {p.topics.length} หัวข้อ · {total} คาบตามแผน
-              </span>
+              <span className="text-xs text-stone-500">{p.topics.length} หัวข้อ</span>
               <button type="button" className="rounded-lg border-2 border-line px-2.5 py-1 text-xs font-bold" onClick={() => setEditing(p)}>
                 แก้หัวข้อ/ห้อง
               </button>
@@ -90,23 +90,34 @@ export default function TeacherLessons() {
                     </Link>
                     <span className="text-sm">{progressText(r)}</span>
                     {r.behindPeers > 0 && <span className="rounded-full bg-amber-100 px-2 text-xs font-bold text-amber-800">ช้ากว่าห้องอื่น {r.behindPeers} หัวข้อ</span>}
-                    {r.overPlan > 0 && <span className="rounded-full bg-rose-100 px-2 text-xs font-bold text-rose-800">ใช้เกินแผน {r.overPlan} คาบ</span>}
-                    {r.overPlan < 0 && <span className="rounded-full bg-green-100 px-2 text-xs font-bold text-green-800">เร็วกว่าแผน {-r.overPlan} คาบ</span>}
                   </div>
                   <div className="mt-2 flex gap-0.5" aria-label={`ความคืบหน้า ${r.done}/${r.total}`}>
                     {r.topics.map((t) => (
                       <span
                         key={t.id}
-                        title={`${t.title} · ใช้ ${t.used}/${t.periods} คาบ`}
-                        style={{ flexGrow: t.periods }}
-                        className={`h-2.5 rounded-full ${t.finished ? 'bg-board' : t.id === r.current?.id ? 'bg-amber-400' : 'bg-stone-200'}`}
+                        title={`${t.title}${t.doneOn ? ' · สอนแล้ว' : ''}`}
+                        className={`h-2.5 flex-1 rounded-full ${t.doneOn ? 'bg-ok' : 'bg-stone-200'}`}
                       />
                     ))}
                   </div>
                   {r.last && (
                     <p className="mt-1 text-xs text-stone-500">
-                      ล่าสุด {r.last.date} · {r.last.topicTitle ?? 'สอนอื่น ๆ'} {r.last.periods} คาบ{r.last.note ? ` · ${r.last.note}` : ''}
+                      ล่าสุด {lessonDateLabel(r.last.date)} · {r.last.topicTitle ?? 'สอนอื่น ๆ'}{r.last.note ? ` · ${r.last.note}` : ''}
                     </p>
+                  )}
+                  <button
+                    type="button"
+                    aria-expanded={open === r.classId}
+                    aria-label={`ติ๊กเนื้อหา ${className(r.classId)}`}
+                    className="mt-2 w-full rounded-xl border-2 border-line px-3 py-2 text-sm font-bold"
+                    onClick={() => setOpen(open === r.classId ? null : r.classId)}
+                  >
+                    {open === r.classId ? 'ซ่อนเนื้อหา ▴' : '✓ ติ๊กเนื้อหาที่สอนแล้ว ▾'}
+                  </button>
+                  {open === r.classId && (
+                    <div className="mt-2">
+                      <TopicChecklist progress={r} onChanged={load} onError={fail} />
+                    </div>
                   )}
                 </li>
               ))}
@@ -163,12 +174,10 @@ function PlanForm({ plan, schools, onCancel, onDone, onError }: { plan: LessonPl
       <b>{plan ? `แก้แผน: ${plan.name}` : 'สร้างแผนการสอน'}</b>
       <input aria-label="ชื่อแผนการสอน" className={input} placeholder="เช่น ฟิสิกส์ ม.5 เทอม 2" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} required />
       <label className="text-sm font-semibold">
-        หัวข้อตามลำดับ (บรรทัดละหัวข้อ · “ชื่อหัวข้อ | จำนวนคาบ”)
-        <textarea aria-label="หัวข้อของแผน" className={`${input} mt-1 font-normal`} rows={8} value={lines} onChange={(e) => setLines(e.target.value)} placeholder={'การเคลื่อนที่แนวตรง | 6\nแรงและกฎการเคลื่อนที่ | 8'} />
+        เนื้อหาที่จะสอนตามลำดับ (บรรทัดละหัวข้อ)
+        <textarea aria-label="หัวข้อของแผน" className={`${input} mt-1 font-normal`} rows={8} value={lines} onChange={(e) => setLines(e.target.value)} placeholder={'การเคลื่อนที่แนวตรง\nแรงและกฎการเคลื่อนที่\nงานและพลังงาน'} />
       </label>
-      <p className="text-xs text-stone-500">
-        {topics.length} หัวข้อ · รวม {topics.reduce((n, t) => n + t.periods, 0)} คาบ
-      </p>
+      <p className="text-xs text-stone-500">{topics.length} หัวข้อ · สอนเสร็จแล้วค่อยติ๊กทีละหัวข้อ แยกแต่ละห้อง</p>
       <fieldset className="flex flex-col gap-1">
         <legend className="text-sm font-semibold">ห้องที่ใช้แผนนี้</legend>
         {schools.map((s) => (

@@ -981,7 +981,7 @@ export const lessonTopics = sqliteTable(
       .references(() => lessonPlans.id),
     position: integer('position').notNull(),
     title: text('title').notNull(),
-    /** จำนวนคาบที่ตั้งใจใช้ */
+    /** เลิกใช้แล้ว (เดิม: จำนวนคาบที่ตั้งใจใช้) */
     periods: integer('periods').notNull().default(1),
   },
   (t) => [index('lesson_topics_plan_idx').on(t.planId)],

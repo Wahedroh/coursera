@@ -1,11 +1,11 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { lessonLogInputSchema, lessonPlanInputSchema } from '../../shared/lessons'
+import { lessonLogInputSchema, lessonPlanInputSchema, topicTickSchema } from '../../shared/lessons'
 import { requireTeacher } from '../auth/middleware'
 import { getDb, now } from '../db/client'
 import type { AppEnv } from '../env'
 import { parseBody } from '../http'
-import { addLog, classBrief, createPlan, deleteLog, deletePlan, listPlans, progressOf, setPlanClasses, updatePlan } from './service'
+import { addLog, classBrief, createPlan, deleteLog, deletePlan, listPlans, progressOf, setPlanClasses, tickTopic, updatePlan } from './service'
 
 export const teacherLessonRoutes = new Hono<AppEnv>()
 teacherLessonRoutes.use('*', requireTeacher)
@@ -27,6 +27,11 @@ teacherLessonRoutes.put('/lesson-plans/:id/classes', async (c) => {
 teacherLessonRoutes.get('/lesson-progress', async (c) => c.json([...(await progressOf(getDb(c.env))).values()]))
 teacherLessonRoutes.get('/classes/:id/brief', async (c) => c.json(await classBrief(getDb(c.env), c.req.param('id'), now())))
 teacherLessonRoutes.post('/classes/:id/lesson-logs', async (c) => c.json({ id: await addLog(getDb(c.env), c.req.param('id'), await parseBody(c, lessonLogInputSchema), now()) }, 201))
+teacherLessonRoutes.put('/classes/:id/topics/:topicId/done', async (c) => {
+  const { done, date } = await parseBody(c, topicTickSchema)
+  await tickTopic(getDb(c.env), c.req.param('id'), c.req.param('topicId'), done, date, now())
+  return c.json({ ok: true })
+})
 teacherLessonRoutes.delete('/classes/:id/lesson-logs/:logId', async (c) => {
   await deleteLog(getDb(c.env), c.req.param('id'), c.req.param('logId'))
   return c.json({ ok: true })
