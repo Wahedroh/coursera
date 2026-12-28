@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { index, primaryKey, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const schools = sqliteTable('schools', {
   id: text('id').primaryKey(),
@@ -981,6 +981,8 @@ export const lessonTopics = sqliteTable(
       .references(() => lessonPlans.id),
     position: integer('position').notNull(),
     title: text('title').notNull(),
+    /** เรื่องใหญ่ที่หัวข้อนี้อยู่ข้างใต้ (null = ไม่มีเรื่องใหญ่) */
+    chapter: text('chapter'),
     /** เลิกใช้แล้ว (เดิม: จำนวนคาบที่ตั้งใจใช้) */
     periods: integer('periods').notNull().default(1),
   },
@@ -1003,6 +1005,33 @@ export const lessonLogs = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('lesson_logs_class_idx').on(t.classId, t.date)],
+)
+
+/** ครูที่ร่วมเดินทางไปกับรถของครู · rate = บาทต่อสถานที่ต่อครั้ง */
+export const companions = sqliteTable('companions', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  rate: integer('rate').notNull(),
+  archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+  createdAt: integer('created_at').notNull(),
+})
+
+/** ไปด้วยกัน 1 สถานที่ 1 ครั้ง · เก็บชื่อสถานที่และเงิน ณ วันที่บันทึก (แก้ตาราง/ราคาทีหลังไม่กระทบ) */
+export const companionTrips = sqliteTable(
+  'companion_trips',
+  {
+    companionId: text('companion_id')
+      .notNull()
+      .references(() => companions.id),
+    date: text('date').notNull(),
+    /** Stop.key ของสถานที่ + ไปครั้งที่เท่าไรของวันนั้น (A → B → A = A ครั้งที่ 1 และ 2) */
+    placeKey: text('place_key').notNull(),
+    visit: integer('visit').notNull().default(1),
+    placeName: text('place_name').notNull(),
+    amount: integer('amount').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.companionId, t.date, t.placeKey, t.visit] }), index('companion_trips_date_idx').on(t.date)],
 )
 
 /** โพลสด 1 ข้อ: ครูฉายคำถาม นักเรียนตอบในมือถือ เห็นกราฟสด · เปิดได้ครั้งละ 1 โพลต่อห้อง */

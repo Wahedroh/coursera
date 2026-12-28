@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { parseTopicLines, progressText, type ClassProgress, type LessonPlan } from '../../shared/lessons'
+import { groupTopics, matchTopicIds, parseTopicLines, progressText, topicName, topicsToText, type ClassProgress, type LessonPlan } from '../../shared/lessons'
 import Icon from '../components/Icon'
 import TopicChecklist from '../components/TopicChecklist'
 import { lessonDateLabel } from '../lib/materials'
@@ -11,7 +11,12 @@ import { useTeacherErrorHandler } from './useTeacherGuard'
 
 type School = { schoolId: string; schoolName: string; classes: { id: string; name: string }[] }
 const input = 'w-full border-2 border-line rounded-xl px-3 py-2 bg-white'
-const toLines = (p: LessonPlan) => p.topics.map((t) => t.title).join('\n')
+const EXAMPLE = 'งาน พลังงาน และเครื่องกล\n- งาน\n- กำลัง\n- พลังงานจลน์และพลังงานศักย์\nโมเมนตัม\n- โมเมนตัมและการดล\n- การชน\nความร้อน'
+/** "12 หัวข้อ ใน 4 เรื่อง" (ไม่มีเรื่องใหญ่ = "4 หัวข้อ") */
+const countText = (topics: { chapter: string | null }[]) => {
+  const g = groupTopics(topics)
+  return g.some((x) => x.chapter !== null) ? `${topics.length} หัวข้อ ใน ${g.length} เรื่อง` : `${topics.length} หัวข้อ`
+}
 
 /** แผนการสอน: เนื้อหาตามลำดับ · ผูกห้อง · ติ๊กว่าห้องไหนสอนอะไรไปแล้ว */
 export default function TeacherLessons() {
@@ -66,7 +71,7 @@ export default function TeacherLessons() {
       {plans && !plans.length && !editing && (
         <Card className="p-4 text-sm text-stone-600">
           ยังไม่มีแผนการสอน — กด “+ สร้างแผนการสอน” แล้ววางรายการหัวข้อ เช่น
-          <pre className="mt-2 rounded-xl bg-stone-50 p-2 text-xs">{'การเคลื่อนที่แนวตรง\nแรงและกฎการเคลื่อนที่\nงานและพลังงาน'}</pre>
+          <pre className="mt-2 rounded-xl bg-stone-50 p-2 text-xs">{EXAMPLE}</pre>
         </Card>
       )}
       {plans?.map((p) => {
@@ -75,7 +80,7 @@ export default function TeacherLessons() {
           <Card key={p.id} className="p-4 flex flex-col gap-3" data-testid={`plan-${p.name}`}>
             <div className="flex flex-wrap items-baseline gap-2">
               <h2 className="text-lg font-extrabold mr-auto">{p.name}</h2>
-              <span className="text-xs text-stone-500">{p.topics.length} หัวข้อ</span>
+              <span className="text-xs text-stone-500">{countText(p.topics)}</span>
               <button type="button" className="rounded-lg border-2 border-line px-2.5 py-1 text-xs font-bold" onClick={() => setEditing(p)}>
                 แก้หัวข้อ/ห้อง
               </button>
@@ -92,13 +97,13 @@ export default function TeacherLessons() {
                     {r.behindPeers > 0 && <span className="rounded-full bg-amber-100 px-2 text-xs font-bold text-amber-800">ช้ากว่าห้องอื่น {r.behindPeers} หัวข้อ</span>}
                   </div>
                   <div className="mt-2 flex gap-0.5" aria-label={`ความคืบหน้า ${r.done}/${r.total}`}>
-                    {r.topics.map((t) => (
-                      <span
-                        key={t.id}
-                        title={`${t.title}${t.doneOn ? ' · สอนแล้ว' : ''}`}
-                        className={`h-2.5 flex-1 rounded-full ${t.doneOn ? 'bg-ok' : 'bg-stone-200'}`}
-                      />
-                    ))}
+                    {r.total > 20 ? (
+                      <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-200">
+                        <span className="block h-full rounded-full bg-ok" style={{ width: `${(r.done / r.total) * 100}%` }} />
+                      </span>
+                    ) : (
+                      r.topics.map((t) => <span key={t.id} title={`${topicName(t)}${t.doneOn ? ' · สอนแล้ว' : ''}`} className={`h-2.5 flex-1 rounded-full ${t.doneOn ? 'bg-ok' : 'bg-stone-200'}`} />)
+                    )}
                   </div>
                   {r.last && (
                     <p className="mt-1 text-xs text-stone-500">
@@ -131,7 +136,7 @@ export default function TeacherLessons() {
 
 function PlanForm({ plan, schools, onCancel, onDone, onError }: { plan: LessonPlan | null; schools: School[]; onCancel: () => void; onDone: (msg: string) => void; onError: (e: unknown) => void }) {
   const [name, setName] = useState(plan?.name ?? '')
-  const [lines, setLines] = useState(plan ? toLines(plan) : '')
+  const [lines, setLines] = useState(plan ? topicsToText(plan.topics) : '')
   const [picked, setPicked] = useState<string[]>(plan?.classIds ?? [])
   const [busy, setBusy] = useState(false)
   const topics = parseTopicLines(lines)
@@ -139,16 +144,8 @@ function PlanForm({ plan, schools, onCancel, onDone, onError }: { plan: LessonPl
     e.preventDefault()
     setBusy(true)
     try {
-      // หัวข้อเดิมที่ชื่อเหมือนเดิมใช้ id เดิม (บันทึกหลังคาบยังผูกอยู่)
-      const used = new Set<string>()
-      const body = {
-        name,
-        topics: topics.map((t, i) => {
-          const same = plan?.topics.find((o) => !used.has(o.id) && o.title === t.title) ?? (plan?.topics[i] && !used.has(plan.topics[i].id) && !topics.some((x) => x.title === plan.topics[i].title) ? plan.topics[i] : undefined)
-          if (same) used.add(same.id)
-          return { ...(same ? { id: same.id } : {}), ...t }
-        }),
-      }
+      // หัวข้อเดิมใช้ id เดิม (ติ๊กและโน้ตยังผูกอยู่)
+      const body = { name, topics: matchTopicIds(plan?.topics ?? [], topics) }
       let id = plan?.id
       if (id) await api(`/api/teacher/lesson-plans/${id}`, { method: 'PUT', body })
       else id = (await api<{ id: string }>('/api/teacher/lesson-plans', { body })).id
@@ -175,9 +172,10 @@ function PlanForm({ plan, schools, onCancel, onDone, onError }: { plan: LessonPl
       <input aria-label="ชื่อแผนการสอน" className={input} placeholder="เช่น ฟิสิกส์ ม.5 เทอม 2" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} required />
       <label className="text-sm font-semibold">
         เนื้อหาที่จะสอนตามลำดับ (บรรทัดละหัวข้อ)
-        <textarea aria-label="หัวข้อของแผน" className={`${input} mt-1 font-normal`} rows={8} value={lines} onChange={(e) => setLines(e.target.value)} placeholder={'การเคลื่อนที่แนวตรง\nแรงและกฎการเคลื่อนที่\nงานและพลังงาน'} />
+        <span className="block text-xs font-normal text-stone-500">พิมพ์ชื่อเรื่อง แล้วขึ้นบรรทัดใหม่ใส่หัวข้อย่อยโดยพิมพ์ขีด - นำหน้า</span>
+        <textarea aria-label="หัวข้อของแผน" className={`${input} mt-1 font-normal`} rows={12} value={lines} onChange={(e) => setLines(e.target.value)} placeholder={EXAMPLE} />
       </label>
-      <p className="text-xs text-stone-500">{topics.length} หัวข้อ · สอนเสร็จแล้วค่อยติ๊กทีละหัวข้อ แยกแต่ละห้อง</p>
+      <p className="text-xs text-stone-500">{countText(topics)} · สอนเสร็จแล้วค่อยติ๊กทีละหัวข้อ แยกแต่ละห้อง</p>
       <fieldset className="flex flex-col gap-1">
         <legend className="text-sm font-semibold">ห้องที่ใช้แผนนี้</legend>
         {schools.map((s) => (

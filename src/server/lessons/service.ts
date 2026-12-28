@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm'
-import type { ClassBrief, ClassProgress, LessonLog, LessonLogInput, LessonPlan, LessonPlanInput, LessonTopic } from '../../shared/lessons'
+import { topicName, type ClassBrief, type ClassProgress, type LessonLog, type LessonLogInput, type LessonPlan, type LessonPlanInput, type LessonTopic } from '../../shared/lessons'
 import { newId, type Db } from '../db/client'
 import { classes, lessonLogs, lessonPlans, lessonTopics, schools } from '../db/schema'
 import { apiError } from '../http'
@@ -15,7 +15,7 @@ export async function listPlans(db: Db): Promise<LessonPlan[]> {
   return plans.map((p) => ({
     id: p.id,
     name: p.name,
-    topics: topics.filter((t) => t.planId === p.id).map((t) => ({ id: t.id, title: t.title })),
+    topics: topics.filter((t) => t.planId === p.id).map((t) => ({ id: t.id, title: t.title, chapter: t.chapter })),
     classIds: cls.filter((c) => c.planId === p.id).map((c) => c.id),
   }))
 }
@@ -26,14 +26,18 @@ async function saveTopics(db: Db, planId: string, topics: LessonPlanInput['topic
   const oldIds = new Set(old.map((x) => x.id))
   const keep = topics.filter((t) => t.id && oldIds.has(t.id)).map((t) => t.id!)
   const gone = [...oldIds].filter((id) => !keep.includes(id))
-  if (gone.length) {
-    await db.update(lessonLogs).set({ topicId: null }).where(inArray(lessonLogs.topicId, gone))
-    await db.delete(lessonTopics).where(inArray(lessonTopics.id, gone))
+  // D1 จำกัด 100 พารามิเตอร์ต่อคำสั่ง และจำนวนคำสั่งต่อคำขอ → ทำเป็นก้อน
+  for (let i = 0; i < gone.length; i += 90) {
+    const part = gone.slice(i, i + 90)
+    await db.update(lessonLogs).set({ topicId: null }).where(inArray(lessonLogs.topicId, part))
+    await db.delete(lessonTopics).where(inArray(lessonTopics.id, part))
   }
-  for (const [i, t] of topics.entries()) {
-    if (t.id && oldIds.has(t.id)) await db.update(lessonTopics).set({ position: i, title: t.title }).where(eq(lessonTopics.id, t.id))
-    else await db.insert(lessonTopics).values({ id: newId(), planId, position: i, title: t.title })
-  }
+  const rows = topics.map((t, position) => ({ id: t.id && oldIds.has(t.id) ? t.id : newId(), planId, position, title: t.title, chapter: t.chapter }))
+  for (let i = 0; i < rows.length; i += 15)
+    await db
+      .insert(lessonTopics)
+      .values(rows.slice(i, i + 15))
+      .onConflictDoUpdate({ target: lessonTopics.id, set: { position: sql`excluded.position`, title: sql`excluded.title`, chapter: sql`excluded.chapter` } })
 }
 
 export async function createPlan(db: Db, input: LessonPlanInput, t: number): Promise<string> {
@@ -50,8 +54,10 @@ export async function updatePlan(db: Db, id: string, input: LessonPlanInput): Pr
 }
 
 export async function deletePlan(db: Db, id: string): Promise<void> {
-  const topics = await db.select({ id: lessonTopics.id }).from(lessonTopics).where(eq(lessonTopics.planId, id))
-  if (topics.length) await db.update(lessonLogs).set({ topicId: null }).where(inArray(lessonLogs.topicId, topics.map((x) => x.id)))
+  await db
+    .update(lessonLogs)
+    .set({ topicId: null })
+    .where(inArray(lessonLogs.topicId, db.select({ id: lessonTopics.id }).from(lessonTopics).where(eq(lessonTopics.planId, id))))
   await db.update(classes).set({ lessonPlanId: null }).where(eq(classes.lessonPlanId, id))
   await db.delete(lessonTopics).where(eq(lessonTopics.planId, id))
   const r = await db.delete(lessonPlans).where(eq(lessonPlans.id, id)).returning({ id: lessonPlans.id })
@@ -114,12 +120,12 @@ export async function deleteLog(db: Db, classId: string, id: string): Promise<vo
 async function logsOf(db: Db, classIds: string[]): Promise<(LessonLog & { classId: string })[]> {
   if (!classIds.length) return []
   const rows = await db
-    .select({ l: lessonLogs, title: lessonTopics.title })
+    .select({ l: lessonLogs, title: lessonTopics.title, chapter: lessonTopics.chapter })
     .from(lessonLogs)
     .leftJoin(lessonTopics, eq(lessonTopics.id, lessonLogs.topicId))
     .where(inArray(lessonLogs.classId, classIds))
     .orderBy(desc(lessonLogs.date), desc(lessonLogs.createdAt))
-  return rows.map(({ l, title }) => ({ id: l.id, classId: l.classId, date: l.date, topicId: l.topicId, topicTitle: title ?? null, finished: l.finished, note: l.note }))
+  return rows.map(({ l, title, chapter }) => ({ id: l.id, classId: l.classId, date: l.date, topicId: l.topicId, topicTitle: title === null ? null : topicName({ title, chapter }), finished: l.finished, note: l.note }))
 }
 
 /** สอนถึงไหนแล้ว: ทุกห้องที่ผูกแผน (หรือเฉพาะห้องที่ขอ) */
@@ -139,7 +145,7 @@ export async function progressOf(db: Db, onlyClassIds?: string[]): Promise<Map<s
     ),
   ])
   for (const c of cls) {
-    const ts: LessonTopic[] = topics.filter((t) => t.planId === c.planId).map((t) => ({ id: t.id, title: t.title }))
+    const ts: LessonTopic[] = topics.filter((t) => t.planId === c.planId).map((t) => ({ id: t.id, title: t.title, chapter: t.chapter }))
     const mine = logs.filter((l) => l.classId === c.id)
     const rows = ts.map((t) => ({ ...t, doneOn: mine.find((l) => l.topicId === t.id && l.finished)?.date ?? null }))
     // หัวข้อต่อไป = หัวข้อแรกที่ยังไม่ติ๊ก (สอนข้ามลำดับได้)

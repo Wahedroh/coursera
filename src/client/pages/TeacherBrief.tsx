@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { todayBangkok } from '../../shared/attendance'
 import { MAKEUP_STATUS_LABEL } from '../../shared/makeupExam'
-import { progressText, type ClassBrief, type LessonLog } from '../../shared/lessons'
+import { progressText, topicName, type ClassBrief, type LessonLog } from '../../shared/lessons'
 import Icon from '../components/Icon'
 import TopicChecklist from '../components/TopicChecklist'
 import { lessonDateLabel } from '../lib/materials'
@@ -191,7 +191,7 @@ function NoteForm({ classId, brief, onDone, onError }: { classId: string; brief:
         <select aria-label="หัวข้อที่จด" className={input} value={topicId} onChange={(e) => setTopicId(e.target.value)}>
           {p.topics.map((t, i) => (
             <option key={t.id} value={t.id}>
-              {i + 1}. {t.title}
+              {i + 1}. {topicName(t)}
             </option>
           ))}
           <option value="">— อื่น ๆ (ทบทวน/สอบ/กิจกรรม) —</option>

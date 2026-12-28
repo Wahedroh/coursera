@@ -63,6 +63,7 @@ import TeacherScanLabPrint from './pages/TeacherScanLabPrint'
 import TeacherScanLabScan from './pages/TeacherScanLabScan'
 import StudentPractice from './pages/StudentPractice'
 import StudentPracticeRun from './pages/StudentPracticeRun'
+import TeacherCompanions from './pages/TeacherCompanions'
 import TeacherRoute from './pages/TeacherRoute'
 import TeacherScheduled from './pages/TeacherScheduled'
 import TeacherLibrary from './pages/TeacherLibrary'
@@ -111,6 +112,7 @@ export default function App() {
         <Route path="/teacher/workload" element={<TeacherWorkload />} />
         <Route path="/teacher/lessons" element={<TeacherLessons />} />
         <Route path="/teacher/workload/pay-sheet" element={<TeacherPaySheet />} />
+        <Route path="/teacher/companions" element={<TeacherCompanions />} />
         <Route path="/teacher/route" element={<TeacherRoute />} />
         <Route path="/teacher/scheduled" element={<TeacherScheduled />} />
         <Route path="/teacher/leaves" element={<TeacherLeaves />} />

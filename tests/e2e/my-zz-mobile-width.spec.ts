@@ -14,7 +14,7 @@ test('หน้าครูบนมือถือไม่ล้นจอ แ�
   const { id } = await made.json()
   const schools = await (await page.request.get('/api/teacher/classes')).json()
   const classId: string | undefined = JSON.stringify(schools).match(/"classes":\[\{"id":"([^"]+)"/)?.[1]
-  const paths = ['', '/card-game', '/practice', '/battles', '/library', '/scheduled', '/calendar', '/timetable', '/lessons', '/route', '/workload', '/makeup-exams', '/exam-sets', '/leaves', '/notifications', '/watchlist', '/insights', '/storage', '/export', '/import', '/scan-lab', '/assignments/new']
+  const paths = ['', '/card-game', '/practice', '/battles', '/library', '/scheduled', '/calendar', '/timetable', '/lessons', '/route', '/companions', '/workload', '/makeup-exams', '/exam-sets', '/leaves', '/notifications', '/watchlist', '/insights', '/storage', '/export', '/import', '/scan-lab', '/assignments/new']
   if (classId) for (const p of ['', '/gradebook', '/scores', '/attendance', '/materials', '/videos', '/announcements', '/fees', '/groups', '/seating', '/at-risk', '/brief', '/analysis', '/report-cards', '/poll', '/faces', '/grades']) paths.push(`/classes/${classId}${p}`)
   const wide: string[] = []
   try {
