@@ -3,8 +3,10 @@ import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { todayBangkok } from '../../shared/attendance'
 import { MAKEUP_STATUS_LABEL } from '../../shared/makeupExam'
-import { progressText, type ClassBrief } from '../../shared/lessons'
+import { progressText, type ClassBrief, type LessonLog } from '../../shared/lessons'
 import Icon from '../components/Icon'
+import TopicChecklist from '../components/TopicChecklist'
+import { lessonDateLabel } from '../lib/materials'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
@@ -26,10 +28,13 @@ export default function TeacherBrief() {
   }, [id, handle])
   useEffect(load, [load])
   const p = b?.progress
+  // โน้ตของคาบที่แล้ว (คาบเดียวกันอาจมีทั้งโน้ตและติ๊ก) · รายการด้านล่างไม่ซ้ำกับหัวข้อที่ติ๊กไว้แล้ว
+  const lastNote = b?.logs.find((l) => l.note && l.date === p?.last?.date)
+  const notes = b?.logs.filter((l) => l.note || !l.finished) ?? []
 
-  async function removeLog(logId: string) {
-    if (!window.confirm('ลบบันทึกนี้?')) return
-    await api(`/api/teacher/classes/${id}/lesson-logs/${logId}`, { method: 'DELETE' }).catch((e) => setError(handle(e)))
+  async function removeLog(log: LessonLog) {
+    if (!window.confirm(log.finished ? 'ลบโน้ตนี้? หัวข้อนี้จะกลับเป็นยังไม่ได้ติ๊ก' : 'ลบโน้ตนี้?')) return
+    await api(`/api/teacher/classes/${id}/lesson-logs/${log.id}`, { method: 'DELETE' }).catch((e) => setError(handle(e)))
     load()
   }
 
@@ -60,14 +65,14 @@ export default function TeacherBrief() {
             {p ? (
               <>
                 <p className="text-lg font-extrabold text-board">{progressText(p)}</p>
-                {p.current && (
-                  <p className="text-sm text-stone-600">
-                    ใช้ไป {p.currentUsed}/{p.current.periods} คาบ{p.next ? ` · ถัดไป: ${p.next.title}` : ''}
+                {lastNote && (
+                  <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm">
+                    📝 คาบที่แล้ว ({lessonDateLabel(lastNote.date)}): {lastNote.note}
                   </p>
                 )}
-                {p.last?.note && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm">📝 คาบที่แล้ว ({p.last.date}): {p.last.note}</p>}
                 {p.behindPeers > 0 && <p className="text-sm font-bold text-amber-700">ช้ากว่าห้องอื่นในแผน “{p.planName}” {p.behindPeers} หัวข้อ</p>}
-                <LogForm
+                <TopicChecklist progress={p} onChanged={load} onError={(e) => setError(handle(e))} />
+                <NoteForm
                   key={`${p.current?.id ?? 'end'}-${b.logs.length}`}
                   classId={id}
                   brief={b}
@@ -86,16 +91,16 @@ export default function TeacherBrief() {
                 </Link>
               </p>
             )}
-            {b.logs.length > 0 && (
+            {notes.length > 0 && (
               <ul className="mt-1 flex flex-col text-xs" data-testid="lesson-logs">
-                {b.logs.map((l) => (
+                {notes.map((l) => (
                   <li key={l.id} className="flex items-baseline gap-2 border-t border-stone-100 py-1.5">
-                    <b className="tabular-nums">{l.date}</b>
+                    <b className="whitespace-nowrap">{lessonDateLabel(l.date)}</b>
                     <span className="min-w-0 flex-1">
-                      {l.topicTitle ?? 'สอนอื่น ๆ'} · {l.periods} คาบ{l.finished ? ' · ✓ จบหัวข้อ' : ''}
+                      {l.topicTitle ?? 'สอนอื่น ๆ'}{l.finished ? ' ✓' : ''}
                       {l.note ? ` · ${l.note}` : ''}
                     </span>
-                    <button type="button" className="underline text-stone-500" onClick={() => void removeLog(l.id)}>
+                    <button type="button" className="underline text-stone-500" onClick={() => void removeLog(l)}>
                       ลบ
                     </button>
                   </li>
@@ -161,23 +166,18 @@ export default function TeacherBrief() {
   )
 }
 
-function LogForm({ classId, brief, onDone, onError }: { classId: string; brief: ClassBrief; onDone: (msg: string) => void; onError: (e: unknown) => void }) {
+/** โน้ตกันลืม (ไม่บังคับ): สอนค้างถึงตรงไหน · โชว์ครั้งหน้าก่อนเข้าห้อง */
+function NoteForm({ classId, brief, onDone, onError }: { classId: string; brief: ClassBrief; onDone: (msg: string) => void; onError: (e: unknown) => void }) {
   const p = brief.progress!
   const [topicId, setTopicId] = useState<string>(p.current?.id ?? '')
-  const [periods, setPeriods] = useState(1)
-  const [finished, setFinished] = useState(false)
   const [note, setNote] = useState('')
-  const [date, setDate] = useState(todayBangkok())
   const [busy, setBusy] = useState(false)
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
     try {
-      await api(`/api/teacher/classes/${classId}/lesson-logs`, { body: { date, topicId: topicId || null, periods, finished, note } })
-      const t = p.topics.find((x) => x.id === topicId)
-      onDone(`บันทึกแล้ว: ${t?.title ?? 'สอนอื่น ๆ'} ${periods} คาบ${finished ? ' · จบหัวข้อ' : ''}`)
-      setNote('')
-      setFinished(false)
+      await api(`/api/teacher/classes/${classId}/lesson-logs`, { body: { date: todayBangkok(), topicId: topicId || null, note } })
+      onDone('บันทึกโน้ตแล้ว จะโชว์ครั้งหน้าก่อนเข้าห้อง')
     } catch (err) {
       onError(err)
     } finally {
@@ -185,37 +185,22 @@ function LogForm({ classId, brief, onDone, onError }: { classId: string; brief: 
     }
   }
   return (
-    <form onSubmit={save} className="mt-1 rounded-xl border-2 border-board-soft bg-board-soft/40 p-3 flex flex-col gap-2 text-sm" data-testid="lesson-log-form">
-      <b>บันทึกสอนถึงไหน (หลังคาบ)</b>
-      <div className="flex flex-wrap gap-2">
-        <select aria-label="หัวข้อที่สอน" className={`${input} sm:flex-1`} value={topicId} onChange={(e) => setTopicId(e.target.value)}>
+    <details className="rounded-xl border-2 border-line p-3 text-sm">
+      <summary className="cursor-pointer font-semibold">📝 จดโน้ตกันลืม (ไม่บังคับ)</summary>
+      <form onSubmit={save} className="mt-2 flex flex-col gap-2" data-testid="lesson-log-form">
+        <select aria-label="หัวข้อที่จด" className={input} value={topicId} onChange={(e) => setTopicId(e.target.value)}>
           {p.topics.map((t, i) => (
             <option key={t.id} value={t.id}>
               {i + 1}. {t.title}
-              {t.finished ? ' ✓' : ''}
             </option>
           ))}
-          <option value="">— สอนอื่น ๆ (ทบทวน/สอบ/กิจกรรม) —</option>
+          <option value="">— อื่น ๆ (ทบทวน/สอบ/กิจกรรม) —</option>
         </select>
-        <input type="date" aria-label="วันที่สอน" className={`${input} w-auto`} value={date} onChange={(e) => setDate(e.target.value)} required />
-        <select aria-label="จำนวนคาบที่สอน" className={`${input} w-auto`} value={periods} onChange={(e) => setPeriods(Number(e.target.value))}>
-          {[1, 2, 3, 4].map((n) => (
-            <option key={n} value={n}>
-              {n} คาบ
-            </option>
-          ))}
-        </select>
-      </div>
-      <input aria-label="หมายเหตุสอนถึง" className={input} placeholder="สอนถึงตรงไหน เช่น “ถึงกฎข้อ 2 หน้า 45 · การบ้านข้อ 1–5”" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-      {topicId && (
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={finished} onChange={(e) => setFinished(e.target.checked)} />
-          จบหัวข้อนี้แล้ว (คาบหน้าเริ่มหัวข้อถัดไป)
-        </label>
-      )}
-      <Button type="submit" disabled={busy}>
-        บันทึก
-      </Button>
-    </form>
+        <input aria-label="โน้ตหลังคาบ" className={input} placeholder="เช่น “ถึงกฎข้อ 2 หน้า 45 · การบ้านข้อ 1–5”" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+        <Button type="submit" disabled={busy || !note.trim()}>
+          บันทึกโน้ต
+        </Button>
+      </form>
+    </details>
   )
 }

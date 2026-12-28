@@ -15,12 +15,12 @@ export async function listPlans(db: Db): Promise<LessonPlan[]> {
   return plans.map((p) => ({
     id: p.id,
     name: p.name,
-    topics: topics.filter((t) => t.planId === p.id).map((t) => ({ id: t.id, title: t.title, periods: t.periods })),
+    topics: topics.filter((t) => t.planId === p.id).map((t) => ({ id: t.id, title: t.title })),
     classIds: cls.filter((c) => c.planId === p.id).map((c) => c.id),
   }))
 }
 
-/** บันทึกรายการหัวข้อ: หัวข้อเดิม (มี id) แก้ชื่อ/คาบ/ลำดับ · ไม่มี id = เพิ่มใหม่ · ที่หายไป = ลบ (บันทึกหลังคาบที่เคยผูกไว้ยังอยู่ แค่ไม่มีหัวข้อ) */
+/** บันทึกรายการหัวข้อ: หัวข้อเดิม (มี id) แก้ชื่อ/ลำดับ · ไม่มี id = เพิ่มใหม่ · ที่หายไป = ลบ (บันทึกหลังคาบที่เคยผูกไว้ยังอยู่ แค่ไม่มีหัวข้อ) */
 async function saveTopics(db: Db, planId: string, topics: LessonPlanInput['topics']) {
   const old = await db.select({ id: lessonTopics.id }).from(lessonTopics).where(eq(lessonTopics.planId, planId))
   const oldIds = new Set(old.map((x) => x.id))
@@ -31,8 +31,8 @@ async function saveTopics(db: Db, planId: string, topics: LessonPlanInput['topic
     await db.delete(lessonTopics).where(inArray(lessonTopics.id, gone))
   }
   for (const [i, t] of topics.entries()) {
-    if (t.id && oldIds.has(t.id)) await db.update(lessonTopics).set({ position: i, title: t.title, periods: t.periods }).where(eq(lessonTopics.id, t.id))
-    else await db.insert(lessonTopics).values({ id: newId(), planId, position: i, title: t.title, periods: t.periods })
+    if (t.id && oldIds.has(t.id)) await db.update(lessonTopics).set({ position: i, title: t.title }).where(eq(lessonTopics.id, t.id))
+    else await db.insert(lessonTopics).values({ id: newId(), planId, position: i, title: t.title })
   }
 }
 
@@ -78,13 +78,29 @@ async function classRow(db: Db, classId: string) {
 
 export async function addLog(db: Db, classId: string, input: LessonLogInput, t: number): Promise<string> {
   const c = await classRow(db, classId)
-  if (input.topicId) {
-    const [tp] = await db.select({ planId: lessonTopics.planId }).from(lessonTopics).where(eq(lessonTopics.id, input.topicId))
-    if (!tp || tp.planId !== c.planId) throw apiError('topic_not_found', 'หัวข้อนี้ไม่อยู่ในแผนของห้องนี้', 400)
-  }
+  if (input.topicId) await assertTopic(db, c.planId, input.topicId)
   const id = newId()
-  await db.insert(lessonLogs).values({ id, classId, date: input.date, topicId: input.topicId, periods: input.periods, finished: input.topicId ? input.finished : false, note: input.note, createdAt: t })
+  await db.insert(lessonLogs).values({ id, classId, date: input.date, topicId: input.topicId, finished: false, note: input.note, createdAt: t })
   return id
+}
+
+async function assertTopic(db: Db, planId: string | null, topicId: string) {
+  const [tp] = await db.select({ planId: lessonTopics.planId }).from(lessonTopics).where(eq(lessonTopics.id, topicId))
+  if (!tp || tp.planId !== planId) throw apiError('topic_not_found', 'หัวข้อนี้ไม่อยู่ในแผนของห้องนี้', 400)
+}
+
+/** ติ๊ก = สอนหัวข้อนี้แล้ว (ติ๊กซ้ำไม่เพิ่ม) · เอาติ๊กออก = ลบรายการติ๊ก แต่โน้ตที่ครูพิมพ์ไว้ยังอยู่ */
+export async function tickTopic(db: Db, classId: string, topicId: string, done: boolean, date: string, t: number): Promise<void> {
+  const c = await classRow(db, classId)
+  await assertTopic(db, c.planId, topicId)
+  const mine = and(eq(lessonLogs.classId, classId), eq(lessonLogs.topicId, topicId), eq(lessonLogs.finished, true))
+  if (done) {
+    const [had] = await db.select({ id: lessonLogs.id }).from(lessonLogs).where(mine).limit(1)
+    if (!had) await db.insert(lessonLogs).values({ id: newId(), classId, date, topicId, finished: true, createdAt: t })
+    return
+  }
+  await db.delete(lessonLogs).where(and(mine, eq(lessonLogs.note, '')))
+  await db.update(lessonLogs).set({ finished: false }).where(mine)
 }
 
 export async function deleteLog(db: Db, classId: string, id: string): Promise<void> {
@@ -103,7 +119,7 @@ async function logsOf(db: Db, classIds: string[]): Promise<(LessonLog & { classI
     .leftJoin(lessonTopics, eq(lessonTopics.id, lessonLogs.topicId))
     .where(inArray(lessonLogs.classId, classIds))
     .orderBy(desc(lessonLogs.date), desc(lessonLogs.createdAt))
-  return rows.map(({ l, title }) => ({ id: l.id, classId: l.classId, date: l.date, topicId: l.topicId, topicTitle: title ?? null, periods: l.periods, finished: l.finished, note: l.note }))
+  return rows.map(({ l, title }) => ({ id: l.id, classId: l.classId, date: l.date, topicId: l.topicId, topicTitle: title ?? null, finished: l.finished, note: l.note }))
 }
 
 /** สอนถึงไหนแล้ว: ทุกห้องที่ผูกแผน (หรือเฉพาะห้องที่ขอ) */
@@ -123,24 +139,20 @@ export async function progressOf(db: Db, onlyClassIds?: string[]): Promise<Map<s
     ),
   ])
   for (const c of cls) {
-    const ts: LessonTopic[] = topics.filter((t) => t.planId === c.planId).map((t) => ({ id: t.id, title: t.title, periods: t.periods }))
+    const ts: LessonTopic[] = topics.filter((t) => t.planId === c.planId).map((t) => ({ id: t.id, title: t.title }))
     const mine = logs.filter((l) => l.classId === c.id)
-    const rows = ts.map((t) => ({ ...t, used: mine.filter((l) => l.topicId === t.id).reduce((n, l) => n + l.periods, 0), finished: mine.some((l) => l.topicId === t.id && l.finished) }))
-    // หัวข้อปัจจุบัน = หัวข้อแรกที่ยังไม่จบ (สอนข้ามได้: จบหัวข้อหลังแล้วก็นับว่าจบ)
-    const ci = rows.findIndex((r) => !r.finished)
-    const done = rows.filter((r) => r.finished)
+    const rows = ts.map((t) => ({ ...t, doneOn: mine.find((l) => l.topicId === t.id && l.finished)?.date ?? null }))
+    // หัวข้อต่อไป = หัวข้อแรกที่ยังไม่ติ๊ก (สอนข้ามลำดับได้)
+    const ci = rows.findIndex((r) => !r.doneOn)
     out.set(c.id, {
       classId: c.id,
       planId: c.planId,
       planName: plans.find((p) => p.id === c.planId)?.name ?? '',
       total: rows.length,
-      done: done.length,
+      done: rows.filter((r) => r.doneOn).length,
       current: ci >= 0 ? ts[ci] : null,
-      next: ci >= 0 ? (rows.slice(ci + 1).find((r) => !r.finished) ?? null) : null,
-      currentUsed: ci >= 0 ? rows[ci].used : 0,
-      overPlan: done.reduce((n, r) => n + r.used - r.periods, 0),
       behindPeers: 0,
-      last: mine[0] ? { id: mine[0].id, date: mine[0].date, topicId: mine[0].topicId, topicTitle: mine[0].topicTitle, periods: mine[0].periods, finished: mine[0].finished, note: mine[0].note } : null,
+      last: mine[0] ? { id: mine[0].id, date: mine[0].date, topicId: mine[0].topicId, topicTitle: mine[0].topicTitle, finished: mine[0].finished, note: mine[0].note } : null,
       topics: rows,
     })
   }
