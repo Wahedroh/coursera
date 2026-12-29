@@ -25,6 +25,8 @@ const photo = (t: Page, text: string, w: number, h: number) =>
 test('สรุปสอนชดเชย: ชดไม่เกินที่ขาด → แนบหลักฐาน → มา/ลา/ขาด → PDF มีรูปในไฟล์', async ({ browser }) => {
   const shot = process.env.SHOT
   const t = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: shot ? 2 : 1 })).newPage()
+  // ค้างเมื่อไร ให้บอกว่าขั้นไหน (ไม่รอจนหมดเวลาทั้งเทสต์)
+  t.setDefaultTimeout(15_000)
   await t.goto('/teacher/login')
   await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
   await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
