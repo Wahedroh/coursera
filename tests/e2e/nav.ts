@@ -9,8 +9,10 @@ export async function teacherNav(page: Page, name: string | RegExp) {
   await page.getByRole('dialog', { name: 'เมนูทั้งหมด' }).getByRole('link', opts).click()
 }
 
-/** เมนูหน้าห้องเรียน (dropdown "เมนูห้องเรียน ▾") */
+/** หน้าห้องเรียน: 4 งานประจำเป็นปุ่มไอคอน ที่เหลืออยู่ใน dropdown "เมนูห้องเรียน ▾" */
+const QUICK = ['ตารางทวงงาน', 'คะแนนสอบ', 'เช็กชื่อ', 'ผังห้อง & แต้ม']
 export async function classMenu(page: Page, name: string) {
+  if (QUICK.includes(name)) return page.getByTestId('class-quick').getByRole('link', { name, exact: true }).click()
   await page.getByRole('button', { name: /^เมนูห้องเรียน/ }).click()
   await page.getByRole('menu', { name: 'เมนูห้องเรียน' }).getByRole('menuitem', { name, exact: true }).click()
 }
