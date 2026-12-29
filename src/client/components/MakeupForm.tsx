@@ -136,6 +136,7 @@ export default function MakeupForm({
           </select>
         </label>
       </div>
+      {preset && key === dayKey(preset) && !rooms.length && <p className="rounded-xl bg-board-soft px-3 py-2 font-semibold text-board">วันที่ {day(preset.date)} ชดครบแล้ว เลือกวันอื่นที่ยังขาดได้</p>}
       {rooms.length > 0 && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="ห้องที่ชด">
           {rooms.map((m) => (
