@@ -112,7 +112,8 @@ const MakeupSheets = forwardRef<HTMLDivElement, { items: MakeupReportItem[]; tit
       {chunks.map((rows, i) => (
         <section key={i} data-page className={page} style={size}>
           <header className="border-b-[3px] border-stone-800 pb-3">
-            <h1 className="text-[24px] font-extrabold">สรุปการสอนชดเชย {title}</h1>
+            <h1 className="text-[24px] font-extrabold">สรุปการสอนชดเชยรายสัปดาห์</h1>
+            <p className="text-[16px] font-semibold">{title}</p>
             {teacher && <p>ผู้สอน {teacher}</p>}
             <p>
               สอนชด {items.length} ครั้ง รวม {sum(items)} คาบ (ออนไลน์ {sum(online)} คาบ, ออนไซต์ {sum(items) - sum(online)} คาบ)

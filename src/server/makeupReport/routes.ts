@@ -19,8 +19,14 @@ const kindOf = (v: string) => {
   if (!k.success) throw apiError('invalid_request', 'ข้อมูลไม่ถูกต้อง', 400)
   return k.data
 }
-/** ?month=YYYY-MM · ไม่ระบุ = ทั้งเทอม */
+/** ?month=YYYY-MM · ?from=&to= (สรุปรายสัปดาห์) · ไม่ระบุ = ทั้งเทอม */
 teacherMakeupReportRoutes.get('/makeup-report', async (c) => {
+  const { from, to } = c.req.query()
+  if (from !== undefined || to !== undefined) {
+    const range = z.object({ from: z.iso.date(), to: z.iso.date() }).safeParse({ from, to })
+    if (!range.success) throw apiError('invalid_request', 'ช่วงวันที่ไม่ถูกต้อง', 400)
+    return c.json(await makeupReport(getDb(c.env), range.data.from, range.data.to))
+  }
   const q = c.req.query('month')
   if (q === undefined) return c.json(await termMakeupReport(getDb(c.env)))
   const month = monthSchema.safeParse(q)

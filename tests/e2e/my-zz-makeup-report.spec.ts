@@ -25,6 +25,8 @@ const photo = (t: Page, text: string, w: number, h: number) =>
 test('สรุปสอนชดเชย: ชดไม่เกินที่ขาด → แนบหลักฐาน → มา/ลา/ขาด → PDF มีรูปในไฟล์', async ({ browser }) => {
   const shot = process.env.SHOT
   const t = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: shot ? 2 : 1 })).newPage()
+  // ค้างเมื่อไร ให้บอกว่าขั้นไหน (ไม่รอจนหมดเวลาทั้งเทสต์)
+  t.setDefaultTimeout(15_000)
   await t.goto('/teacher/login')
   await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
   await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
@@ -111,12 +113,23 @@ test('สรุปสอนชดเชย: ชดไม่เกินที่
     expect([one.pages, one.images]).toEqual([1, 4])
     expect(one.raw).toContain('https://meet.google.com/abc-defg-hij')
 
-    // ทั้งเดือน: ตารางรวมหน้าแรก + คาบละหน้า
+    // รายสัปดาห์ (ส.–ศ.) ที่หน้าภาระสอน: ตารางรวมหน้าแรก + คาบละหน้า · เลือกโรงเรียนได้
     await t.getByRole('link', { name: '← สรุปสอนชดเชย' }).click()
     await expect(item).toContainText('✓ หลักฐานครบ')
-    const count = await t.getByTestId('makeup-item').filter({ hasNotText: 'นัดไว้' }).count()
-    const all = await make(/^สร้าง PDF /, `${shot ?? test.info().outputPath('x')}-month.pdf`)
+    await expect(t.getByRole('button', { name: /PDF/ })).toHaveCount(0)
+    await t.getByRole('link', { name: /^PDF สรุปรายสัปดาห์/ }).click()
+    const box = t.getByTestId('weekly-makeup-pdf')
+    // วันอาทิตย์หน้านี้เปิดสัปดาห์ที่เพิ่งจบ แต่เมื่อวาน (เสาร์) อยู่สัปดาห์ใหม่
+    if (new Date(`${ymd(0)}T00:00:00Z`).getUTCDay() === 0) await t.getByRole('button', { name: 'สัปดาห์ถัดไป' }).click()
+    await expect(box).toContainText('รวม')
+    const count = Number(/สอนชด (\d+) ครั้ง/.exec((await box.textContent()) ?? '')![1])
+    if (shot) await box.locator('..').screenshot({ path: `${shot}-week.png` })
+    const all = await make('PDF สรุปสอนชดเชย', `${shot ?? test.info().outputPath('x')}-week.pdf`)
+    expect(all.name).toMatch(/^สรุปสอนชดเชย-\d{4}-\d\d-\d\d-ถึง-\d{4}-\d\d-\d\d\.pdf$/)
     expect(all.pages).toBe(count + 1)
+    // เปลี่ยนสัปดาห์ → ไฟล์เดิมใช้ไม่ได้
+    await t.getByRole('button', { name: 'สัปดาห์ถัดไป' }).click()
+    await expect(t.getByRole('link', { name: 'ดาวน์โหลด PDF' })).toHaveCount(0)
 
     // แจ้งเตือน: ตั้งค่าเปิดไว้ก่อน
     await t.goto('/teacher/notifications')

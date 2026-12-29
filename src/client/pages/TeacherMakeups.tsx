@@ -6,7 +6,6 @@ import { attendanceSummary, evidenceTotal, makeupStarted, missingEvidence, type 
 import { CLOSURE_LABEL } from '../../shared/workload'
 import Icon from '../components/Icon'
 import MakeupForm from '../components/MakeupForm'
-import MakeupPdfButton from '../components/MakeupPdfButton'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
@@ -68,7 +67,7 @@ export function MissedLines({ m }: { m: MakeupReportItem }) {
   )
 }
 
-/** สรุปสอนชดเชย รายเดือน/ทั้งเทอม: ชดของห้องไหน วันไหน แบบไหน · หลักฐานครบไหม · ทำ PDF ส่งผู้ดูแล */
+/** สรุปสอนชดเชย รายเดือน/ทั้งเทอม: ชดของห้องไหน วันไหน แบบไหน · หลักฐานครบไหม (PDF รายสัปดาห์อยู่ที่หน้าภาระสอน) */
 export default function TeacherMakeups() {
   const handle = useTeacherErrorHandler()
   const [params, setParams] = useSearchParams()
@@ -151,7 +150,9 @@ export default function TeacherMakeups() {
               {rows.length > taught.length && ` · นัดไว้อีก ${rows.length - taught.length} ครั้ง`}
             </p>
             {lacking.length > 0 && <p className="text-sm font-semibold text-amber-800">หลักฐานยังไม่ครบ {lacking.length} ครั้ง</p>}
-            {taught.length > 0 && <MakeupPdfButton items={taught} title={label} fileName={`สรุปสอนชดเชย-${term ? 'ทั้งเทอม' : month}.pdf`} label={`สร้าง PDF ${label}`} />}
+            <Link to="/teacher/workload" className="self-start text-sm text-board underline">
+              PDF สรุปรายสัปดาห์ (ส.–ศ.) อยู่ที่หน้าภาระสอน & เดินทาง
+            </Link>
           </>
         )}
       </Card>
