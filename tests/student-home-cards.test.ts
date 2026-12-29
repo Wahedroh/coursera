@@ -52,4 +52,10 @@ it('หน้าแรกนักเรียน: คาบถัดไป + �
   const c2 = await json(await getJson('/api/student/home-cards', sc))
   expect(c2.next.now).toBe(false)
   expect(c2.next.start).toBe(Date.parse(`${addDays(today, 7)}T00:00:00+07:00`))
+  expect(c2.next.meetUrls).toEqual([])
+
+  // สอนชดออนไลน์วันนี้: นักเรียนเห็นลิงก์ Meet ครบทุกลิงก์
+  const meetUrls = ['https://meet.google.com/abc', 'https://meet.google.com/def']
+  await postJson('/api/teacher/makeups', { closureId: null, classIds: [classId], date: today, start: '00:00', end: '23:59', mode: 'online', meetUrls, periods: 2 }, { cookie: teacher })
+  expect((await json(await getJson('/api/student/home-cards', sc))).next).toMatchObject({ now: true, online: true, meetUrls })
 })

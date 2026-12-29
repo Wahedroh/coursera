@@ -7,7 +7,7 @@ export type StudentHomeCards = {
     /** กำลังเรียนอยู่ตอนนี้ */
     now: boolean
     online: boolean
-    meetUrl: string | null
+    meetUrls: string[]
     note: string
     /** งานที่ยังไม่ส่งและครบกำหนดก่อนคาบนี้จบ */
     due: { id: string; title: string; dueAt: number }[]

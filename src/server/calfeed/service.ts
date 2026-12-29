@@ -115,11 +115,12 @@ function stopEvent(date: string, s: Stop, origin: string): Ev {
   if (s.closed) return { ...base, summary: `งดสอน ${s.name} (${CLOSURE_LABEL[s.closed.reason]})`, description: [closureText(s.closed), classes].filter(Boolean).join('\n'), free: true }
   if (s.kind === 'makeup') {
     const online = s.makeup?.mode === 'online'
+    const meets = s.makeup?.meetUrls ?? []
     return {
       ...base,
       summary: `สอนชดเชย${online ? 'ออนไลน์' : ''} ${s.name}${periods}`,
-      description: classes,
-      ...(online ? { location: 'ออนไลน์', url: s.makeup?.meetUrl?.startsWith('https://') ? s.makeup.meetUrl : base.url } : {}),
+      description: [classes, ...(meets.length > 1 ? meets : [])].join('\n'),
+      ...(online ? { location: 'ออนไลน์', url: meets[0] ?? base.url } : {}),
     }
   }
   return { ...base, summary: `สอน ${s.name}${periods}`, description: classes }

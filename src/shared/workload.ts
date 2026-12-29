@@ -120,6 +120,17 @@ export type AppointmentInput = z.infer<typeof appointmentInputSchema>
 // ---------- สอนชดเชย ----------
 export const MAKEUP_MODES = ['onsite', 'online'] as const
 export type MakeupMode = (typeof MAKEUP_MODES)[number]
+/** ลิงก์ของคาบชด (Meet / คลิป) ได้กี่ลิงก์ */
+export const MAX_LINKS = 10
+/** คอลัมน์ meet_url · video_url: บรรทัดละลิงก์ */
+export const splitLinks = (v: string | null) => (v ? v.split('\n') : [])
+export const joinLinks = (v: string[]) => v.join('\n') || null
+export const isMeetLink = (u: string) => /^https:\/\/[^\s]+$/.test(u)
+/** ลิงก์ Google Meet หลายลิงก์ · ซ้ำเก็บครั้งเดียว */
+export const meetUrlsSchema = z
+  .array(z.string().trim().max(500).refine(isMeetLink, 'ลิงก์ต้องขึ้นต้นด้วย https://'))
+  .max(MAX_LINKS)
+  .transform((us) => [...new Set(us)])
 export const makeupInputSchema = z
   .object({
     closureId: z.string().min(1).nullable(),
@@ -128,12 +139,7 @@ export const makeupInputSchema = z
     start: z.string().regex(HHMM),
     end: z.string().regex(HHMM),
     mode: z.enum(MAKEUP_MODES),
-    meetUrl: z
-      .string()
-      .trim()
-      .max(500)
-      .refine((u) => u === '' || /^https:\/\/[^\s]+$/.test(u), 'ลิงก์ต้องขึ้นต้นด้วย https://')
-      .default(''),
+    meetUrls: meetUrlsSchema.default([]),
     notifyStudents: z.boolean().default(false),
     /** แทนคาบของวันที่ (ไม่บังคับ) · หมายเหตุ · จำนวนคาบ (ไม่ใส่ = คิดจากเวลา 50 นาที/คาบ) */
     forDate: dateSchema.nullable().default(null),
@@ -152,7 +158,8 @@ export type MakeupItem = {
   end: string
   periods: number
   mode: MakeupMode
-  meetUrl: string | null
+  /** ออนไลน์: ลิงก์ Google Meet (ได้หลายลิงก์) */
+  meetUrls: string[]
   /** ออนไซต์: ลิงก์คลิป YouTube ที่สอนวันนั้น (ได้หลายคลิป) */
   videoUrls: string[]
   forDate: string | null
@@ -212,7 +219,7 @@ export type Stop = {
   countPeriods: boolean
   countTrips: boolean
   /** คาบสอนชดเชย */
-  makeup?: { id: string; mode: MakeupMode; meetUrl: string | null; forDate: string | null; reason: ClosureReason | null; note: string }
+  makeup?: { id: string; mode: MakeupMode; meetUrls: string[]; forDate: string | null; reason: ClosureReason | null; note: string }
 }
 /** คาบที่ปิดนี้ยังขาดอีกกี่คาบ (ต่อห้อง · ห้องที่ชดครบแล้ว = 0) */
 export const makeupLeft = (s: Pick<Stop, 'classes' | 'closed'>) =>

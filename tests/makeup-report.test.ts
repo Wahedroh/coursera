@@ -95,8 +95,9 @@ describe('สรุปและหลักฐาน', () => {
     expect((await put('start', 'evi/NOPE.jpg')).status).toBe(404)
     expect((await put('start', 'face/x/1.jpg')).status).toBe(400)
     expect((await put('other', k1)).status).toBe(400)
-    expect((await putJson(`/api/teacher/makeup-report/${id}/meet`, { meetUrl: 'http://x' }, cookie)).status).toBe(400)
-    m = await json(await putJson(`/api/teacher/makeup-report/${id}/meet`, { meetUrl: 'https://meet.google.com/abc' }, cookie))
+    expect((await putJson(`/api/teacher/makeup-report/${id}/meet`, { meetUrls: ['https://meet.google.com/abc', 'http://x'] }, cookie)).status).toBe(400)
+    m = await json(await putJson(`/api/teacher/makeup-report/${id}/meet`, { meetUrls: ['https://meet.google.com/abc', ' https://meet.google.com/def ', 'https://meet.google.com/abc'] }, cookie))
+    expect(m.meetUrls).toEqual(['https://meet.google.com/abc', 'https://meet.google.com/def'])
     expect(missingEvidence(m)).toEqual([])
 
     // เปลี่ยนรูป: ไฟล์เก่าถูกลบ · ไฟล์ที่ใช้อยู่ไม่ถูกเก็บกวาด
@@ -126,7 +127,7 @@ describe('สรุปและหลักฐาน', () => {
     const { ids } = await json(await add(b, '09:00', '10:20', { mode: 'onsite' }))
     await add(a, '09:00', '10:00', { date: '2030-02-01' })
     expect((await putJson(`/api/teacher/makeup-report/${ids[0]}/evidence/chat`, { key: 'evi/A.jpg' }, cookie)).status).toBe(400)
-    expect((await putJson(`/api/teacher/makeup-report/${ids[0]}/meet`, { meetUrl: '' }, cookie)).status).toBe(400)
+    expect((await putJson(`/api/teacher/makeup-report/${ids[0]}/meet`, { meetUrls: [] }, cookie)).status).toBe(400)
     const jan = await json(await getJson('/api/teacher/makeup-report?month=2030-01', cookie))
     expect(jan).toHaveLength(1)
     expect(missingEvidence(jan[0])).toHaveLength(3)

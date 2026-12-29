@@ -28,7 +28,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 /** หนึ่งคาบต่อหนึ่งหน้า: รายละเอียด · มา/ลา/ขาด · รูปหลักฐาน */
 function DetailPage({ m, teacher }: { m: MakeupReportItem; teacher: string }) {
   const a = m.attendance && attendanceSummary(m.attendance)
-  const links = m.mode === 'onsite' ? m.videoUrls : m.meetUrl ? [m.meetUrl] : []
+  const links = m.mode === 'onsite' ? m.videoUrls : m.meetUrls
   return (
     <section data-page className={page} style={size}>
       <header className="border-b-[3px] border-stone-800 pb-3">

@@ -38,6 +38,9 @@ describe('ลิงก์ปฏิทินของครู', () => {
   it('สร้างลิงก์ → ดึงไฟล์ .ics ได้ มีคาบสอน สอบ กำหนดส่ง สิ่งที่ต้องทำ · ไม่มีชื่อนักเรียน', async () => {
     const cookie = await loginTeacher()
     await seed(cookie)
+    // สอนชดออนไลน์ 2 ลิงก์: ลิงก์แรกเป็น URL ของนัด · ทุกลิงก์อยู่ในรายละเอียด
+    const { classId } = await seedClass(getDb(env), { schoolName: 'โรงเรียนบี', name: 'โรงเรียนบี ชั้น 6' })
+    await postJson('/api/teacher/makeups', { closureId: null, classIds: [classId], date: todayBangkok(Date.now() + DAY), start: '19:00', end: '20:00', mode: 'online', meetUrls: ['https://meet.google.com/abc', 'https://meet.google.com/def'] }, { cookie })
     const r = await json(await postJson('/api/teacher/calendar-feed', {}, { cookie }))
     expect(r.url).toMatch(/^http:\/\/x\/api\/ical\/[A-Za-z0-9_-]{40,}\.ics$/)
     expect(r.webcal).toBe(r.url.replace('http:', 'webcal:'))
@@ -55,6 +58,8 @@ describe('ลิงก์ปฏิทินของครู', () => {
     expect(flat).toContain('SUMMARY:ครบกำหนดส่ง: ใบงานเวกเตอร์ · โรงเรียนเอ ชั้น 4')
     expect(flat).toContain('SUMMARY:☐ ปริ้นข้อสอบ\\, ชุด A')
     expect(flat).toContain('SUMMARY:สอบย้อนหลัง สอบย่อย 1 (1 คน) · โรงเรียนเอ ชั้น 4')
+    expect(flat).toMatch(/URL[^\r]*:https:\/\/meet\.google\.com\/abc\r/)
+    expect(flat).toContain('โรงเรียนบี ชั้น 6\\nhttps://meet.google.com/abc\\nhttps://meet.google.com/def')
     expect(flat).not.toContain('ชื่อลับมาก')
     expect(flat).not.toContain('นามสกุลลับ')
     // คาบวันจันทร์ 08:30 เวลาไทย = 01:30 UTC

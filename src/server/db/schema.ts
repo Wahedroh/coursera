@@ -634,6 +634,7 @@ export const makeupClasses = sqliteTable(
     end: text('end').notNull(),
     periods: integer('periods'),
     mode: text('mode').$type<'onsite' | 'online'>().notNull(),
+    /** ออนไลน์: ลิงก์ Google Meet (หลายลิงก์ = บรรทัดละลิงก์) */
     meetUrl: text('meet_url'),
     /** ออนไซต์: คลิป YouTube ที่สอนวันนั้น (หลายคลิป = บรรทัดละลิงก์) */
     videoUrl: text('video_url'),
