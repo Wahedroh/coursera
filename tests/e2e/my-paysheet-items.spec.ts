@@ -17,7 +17,7 @@ test('ใบสรุปค่าสอนรายเดือน: แถวร
   const schools = await (await t.request.get('/api/teacher/classes')).json()
   const cls = schools.flatMap((s: { classes: { id: string; name: string }[] }) => s.classes).find((c: { name: string }) => c.name === 'โรงเรียนทดสอบ ชั้น 1')
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
-  const onl = await t.request.post('/api/teacher/makeups', { data: { closureId: null, mode: 'online', meetUrl: 'https://meet.google.com/x', classIds: [cls.id], date: today, start: '05:00', end: '06:40' } })
+  const onl = await t.request.post('/api/teacher/makeups', { data: { closureId: null, mode: 'online', meetUrls: ['https://meet.google.com/x'], classIds: [cls.id], date: today, start: '05:00', end: '06:40' } })
   expect(onl.status()).toBe(200)
   try {
     await t.goto('/teacher/workload')

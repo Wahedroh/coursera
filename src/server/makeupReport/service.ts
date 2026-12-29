@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm'
 import { ATTENDANCE_STATUSES, todayBangkok, type AttendanceStatus } from '../../shared/attendance'
 import { evidenceKinds, type AttendanceCount, type Evidence, type EvidenceKind, type MakeupReportItem } from '../../shared/makeupReport'
-import type { MakeupItem } from '../../shared/workload'
+import { joinLinks, type MakeupItem } from '../../shared/workload'
 import type { Db } from '../db/client'
 import { makeupClasses, makeupEvidence, schoolClosures, storedFiles } from '../db/schema'
 import { apiError } from '../http'
@@ -94,11 +94,11 @@ export async function removeEvidence(db: Db, bucket: R2Bucket, id: string, kind:
     .returning({ key: makeupEvidence.key })
   if (old) await removeFiles(db, bucket, [old.key])
 }
-export async function setMeetUrl(db: Db, id: string, meetUrl: string): Promise<void> {
+export async function setMeetUrls(db: Db, id: string, meetUrls: string[]): Promise<void> {
   if ((await modeOf(db, id)) !== 'online') throw apiError('invalid_request', 'คาบนี้สอนที่โรงเรียน ไม่ใช้ลิงก์ Meet', 400)
-  await db.update(makeupClasses).set({ meetUrl: meetUrl || null }).where(eq(makeupClasses.id, id))
+  await db.update(makeupClasses).set({ meetUrl: joinLinks(meetUrls) }).where(eq(makeupClasses.id, id))
 }
 export async function setVideoUrls(db: Db, id: string, videoUrls: string[]): Promise<void> {
   if ((await modeOf(db, id)) !== 'onsite') throw apiError('invalid_request', 'คาบออนไลน์ใช้ลิงก์ Meet ไม่ใช้คลิป YouTube', 400)
-  await db.update(makeupClasses).set({ videoUrl: videoUrls.join('\n') || null }).where(eq(makeupClasses.id, id))
+  await db.update(makeupClasses).set({ videoUrl: joinLinks(videoUrls) }).where(eq(makeupClasses.id, id))
 }

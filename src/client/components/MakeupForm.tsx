@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { addMinutes, makeupPeriods, missedLeft, type MissedDay } from '../../shared/makeupReport'
-import { CLOSURE_LABEL } from '../../shared/workload'
+import { CLOSURE_LABEL, MAX_LINKS } from '../../shared/workload'
 import { Button, Loading } from '../ui'
 import Icon from './Icon'
 
@@ -36,7 +36,7 @@ export default function MakeupForm({
   const [start, setStart] = useState('09:00')
   const [end, setEnd] = useState('')
   const [manual, setManual] = useState('')
-  const [meetUrl, setMeetUrl] = useState('')
+  const [meets, setMeets] = useState([''])
   const [note, setNote] = useState('')
   const [notify, setNotify] = useState(!!preset)
   const [busy, setBusy] = useState(false)
@@ -83,7 +83,7 @@ export default function MakeupForm({
     setBusy(true)
     try {
       await api('/api/teacher/makeups', {
-        body: { closureId: rooms[0].closureId, classIds: picked, date, start, end: until, mode, meetUrl: mode === 'online' ? meetUrl : '', notifyStudents: notify && !past, forDate: rooms[0].date, note, periods: manual ? Number(manual) : null },
+        body: { closureId: rooms[0].closureId, classIds: picked, date, start, end: until, mode, meetUrls: mode === 'online' ? meets.map((u) => u.trim()).filter(Boolean) : [], notifyStudents: notify && !past, forDate: rooms[0].date, note, periods: manual ? Number(manual) : null },
       })
       onDone(`${past ? 'บันทึก' : 'นัด'}สอนชดเชย${mode === 'online' ? 'ออนไลน์' : ''} ${day(date)} ${start}–${until} แล้ว`)
     } catch (err) {
@@ -178,7 +178,26 @@ export default function MakeupForm({
           {over.className} ขาดอยู่ {missedLeft(over)} คาบ แต่เวลานี้เท่ากับ {count(over)} คาบ ลดเวลา หรือเลือกจำนวนคาบที่นับ
         </p>
       )}
-      {mode === 'online' && <input aria-label="ลิงก์ Google Meet" className={input} placeholder="https://meet.google.com/…" value={meetUrl} onChange={(e) => setMeetUrl(e.target.value)} />}
+      {mode === 'online' && (
+        <>
+          {meets.map((u, i) => (
+            <input
+              key={i}
+              type="url"
+              aria-label={`ลิงก์ Google Meet${i ? ` ${i + 1}` : ''}`}
+              className={input}
+              placeholder={i ? `ลิงก์ Meet ที่ ${i + 1}` : 'https://meet.google.com/…'}
+              value={u}
+              onChange={(e) => setMeets(meets.map((x, j) => (j === i ? e.target.value : x)))}
+            />
+          ))}
+          {meets.length < MAX_LINKS && !!meets.at(-1)?.trim() && (
+            <button type="button" className="min-h-11 self-start text-sm font-bold underline" onClick={() => setMeets([...meets, ''])}>
+              + เพิ่มลิงก์ Meet
+            </button>
+          )}
+        </>
+      )}
       <input aria-label="หมายเหตุคาบชดเชย" className={input} placeholder="หมายเหตุ (ไม่บังคับ)" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       {!past && (
         <label className="flex min-h-11 items-center gap-2">

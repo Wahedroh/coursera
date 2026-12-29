@@ -49,13 +49,15 @@ function NextClass({ n, now }: { n: NonNullable<Data['next']>; now: number }) {
         <Icon n="alarm" /> {live ? 'กำลังเรียนอยู่' : until(n.start - now)} · {today ? 'วันนี้' : dayFmt.format(n.start)} {hm.format(n.start)}–{hm.format(n.end)} น.
       </b>
       {n.online && (
-        <p>
-          <Icon n="laptop" /> เรียนออนไลน์{' '}
-          {n.meetUrl && (
-            <a href={n.meetUrl} target="_blank" rel="noreferrer" className="font-bold text-board underline">
-              เข้า Google Meet
+        <p className="flex flex-wrap gap-x-3">
+          <span>
+            <Icon n="laptop" /> เรียนออนไลน์
+          </span>
+          {n.meetUrls.map((u, i) => (
+            <a key={u} href={u} target="_blank" rel="noreferrer" className="font-bold text-board underline">
+              เข้า Google Meet{n.meetUrls.length > 1 ? ` ${i + 1}` : ''}
             </a>
-          )}
+          ))}
         </p>
       )}
       {n.note && <p className="text-stone-600">{n.note}</p>}

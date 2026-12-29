@@ -191,10 +191,12 @@ export default function TeacherRoute() {
                   ) : s.makeup ? (
                     <div className="flex flex-wrap items-center gap-2 pt-1.5">
                       {s.makeup.mode === 'online' ? (
-                        s.nav ? (
-                          <a href={s.nav} target="_blank" rel="noreferrer" className="rounded-lg bg-violet-600 text-white px-2.5 py-1 text-xs font-bold">
-                            <Icon n="video" /> เปิด Meet
-                          </a>
+                        s.makeup.meetUrls.length ? (
+                          s.makeup.meetUrls.map((u, i, all) => (
+                            <a key={u} href={u} target="_blank" rel="noreferrer" className="rounded-lg bg-violet-600 text-white px-2.5 py-1 text-xs font-bold">
+                              <Icon n="video" /> เปิด Meet{all.length > 1 ? ` ${i + 1}` : ''}
+                            </a>
+                          ))
                         ) : (
                           <span className="text-xs text-violet-800">ยังไม่ได้ใส่ลิงก์ Meet</span>
                         )

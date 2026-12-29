@@ -6,6 +6,8 @@ import {
   navUrl,
   parsePlace,
   slotPeriods,
+  joinLinks,
+  splitLinks,
   type Appointment,
   type AppointmentInput,
   type MakeupInput,
@@ -29,7 +31,7 @@ import { apiError } from '../http'
 import type { PayDayLine } from '../../shared/teachingPay'
 import { createAnnouncements } from '../announcements/service'
 import { currentTerm } from '../terms/service'
-import { missedLeft, makeupPeriods, splitClips, type MissedDay } from '../../shared/makeupReport'
+import { missedLeft, makeupPeriods, type MissedDay } from '../../shared/makeupReport'
 import { removeFiles } from '../storage/service'
 
 const DAY = 86400_000
@@ -208,10 +210,10 @@ function planDay(ctx: Ctx, date: string, paused: boolean): DayPlan {
         closed: null,
         lat: online ? null : (sch?.lat ?? null),
         lng: online ? null : (sch?.lng ?? null),
-        nav: online ? (m.meetUrl ?? '') : navUrl({ lat: sch?.lat ?? null, lng: sch?.lng ?? null, name: sch?.name ?? '' }),
+        nav: online ? (splitLinks(m.meetUrl)[0] ?? '') : navUrl({ lat: sch?.lat ?? null, lng: sch?.lng ?? null, name: sch?.name ?? '' }),
         countPeriods: sch?.countPeriods ?? true,
         countTrips: online ? false : (sch?.countTrips ?? true),
-        makeup: { id: m.id, mode: m.mode as MakeupMode, meetUrl: m.meetUrl, forDate: m.forDate ?? (cl ? cl.fromDate : null), reason: cl ? (cl.reason as ClosureReason) : null, note: m.note || (cl?.note ?? '') },
+        makeup: { id: m.id, mode: m.mode as MakeupMode, meetUrls: splitLinks(m.meetUrl), forDate: m.forDate ?? (cl ? cl.fromDate : null), reason: cl ? (cl.reason as ClosureReason) : null, note: m.note || (cl?.note ?? '') },
       })
       continue
     }
@@ -545,7 +547,6 @@ export async function deleteAppointment(db: Db, id: string): Promise<void> {
 const thaiDay = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
 
 export async function createMakeups(db: Db, input: MakeupInput, t: number): Promise<string[]> {
-  if (input.mode === 'online' && input.meetUrl && !/^https:\/\//.test(input.meetUrl)) throw apiError('invalid_request', 'ลิงก์ต้องขึ้นต้นด้วย https://', 400)
   const [closure] = input.closureId ? await db.select().from(schoolClosures).where(eq(schoolClosures.id, input.closureId)) : []
   if (input.closureId && !closure) throw apiError('closure_not_found', 'ไม่พบรายการปิดนี้', 404)
   const ids = [...new Set(input.classIds)]
@@ -555,7 +556,7 @@ export async function createMakeups(db: Db, input: MakeupInput, t: number): Prom
   const fits = new Map(closure ? await fitMissed(db, closure, ids, input) : [])
   let annIds: string[] = []
   if (input.notifyStudents) {
-    const where = input.mode === 'online' ? `ออนไลน์ทาง Google Meet${input.meetUrl ? `\n${input.meetUrl}` : ' (ครูจะส่งลิงก์ให้)'}` : 'ที่โรงเรียน (เรียนในห้องตามปกติ)'
+    const where = input.mode === 'online' ? `ออนไลน์ทาง Google Meet${input.meetUrls.length ? `\n${input.meetUrls.join('\n')}` : ' (ครูจะส่งลิงก์ให้)'}` : 'ที่โรงเรียน (เรียนในห้องตามปกติ)'
     annIds = await createAnnouncements(db, ids, { title: `สอนชดเชย ${thaiDay.format(Date.parse(input.date))} ${input.start}–${input.end}`, body: where, pinned: true, expiresOn: input.date }, t)
   }
   const out: string[] = []
@@ -569,7 +570,7 @@ export async function createMakeups(db: Db, input: MakeupInput, t: number): Prom
       start: input.start,
       end: input.end,
       mode: input.mode,
-      meetUrl: input.mode === 'online' ? input.meetUrl || null : null,
+      meetUrl: input.mode === 'online' ? joinLinks(input.meetUrls) : null,
       forDate: fits.get(classId)?.date ?? input.forDate,
       note: input.note,
       periods: fits.get(classId)?.periods ?? input.periods,
@@ -702,8 +703,8 @@ export async function makeupItems(db: Db, where: SQL | undefined): Promise<Makeu
     end: m.end,
     periods: slotPeriods(m),
     mode: m.mode as MakeupMode,
-    meetUrl: m.meetUrl,
-    videoUrls: splitClips(m.videoUrl),
+    meetUrls: splitLinks(m.meetUrl),
+    videoUrls: splitLinks(m.videoUrl),
     forDate: m.forDate,
     note: m.note,
     closure: cReason ? { reason: cReason as ClosureReason, note: cNote ?? '' } : null,
@@ -806,5 +807,5 @@ export async function makeupsOn(db: Db, date: string) {
     .from(makeupClasses)
     .innerJoin(classes, eq(classes.id, makeupClasses.classId))
     .where(and(eq(makeupClasses.date, date), eq(classes.archived, false)))
-  return rows.map(({ videoUrl, ...m }) => ({ ...m, videoUrls: splitClips(videoUrl) }))
+  return rows.map(({ meetUrl, videoUrl, ...m }) => ({ ...m, meetUrls: splitLinks(meetUrl), videoUrls: splitLinks(videoUrl) }))
 }

@@ -7,7 +7,7 @@ import { getDb, now } from '../db/client'
 import type { AppEnv } from '../env'
 import { apiError, parseBody } from '../http'
 import { termMissedDays } from '../workload/service'
-import { makeupReport, makeupReportOne, putEvidence, removeEvidence, setMeetUrl, setVideoUrls, termMakeupReport } from './service'
+import { makeupReport, makeupReportOne, putEvidence, removeEvidence, setMeetUrls, setVideoUrls, termMakeupReport } from './service'
 
 /** สรุปสอนชดเชย + หลักฐาน (ครูเท่านั้น) */
 export const teacherMakeupReportRoutes = new Hono<AppEnv>()
@@ -37,7 +37,7 @@ teacherMakeupReportRoutes.get('/makeup-report/missed', async (c) => c.json(await
 teacherMakeupReportRoutes.get('/makeup-report/:id', async (c) => c.json(await makeupReportOne(getDb(c.env), c.req.param('id'))))
 teacherMakeupReportRoutes.put('/makeup-report/:id/meet', async (c) => {
   const id = c.req.param('id')
-  await setMeetUrl(getDb(c.env), id, (await parseBody(c, meetInputSchema)).meetUrl)
+  await setMeetUrls(getDb(c.env), id, (await parseBody(c, meetInputSchema)).meetUrls)
   return c.json(await makeupReportOne(getDb(c.env), id))
 })
 teacherMakeupReportRoutes.put('/makeup-report/:id/video', async (c) => {

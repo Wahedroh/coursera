@@ -289,7 +289,7 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await expect(t.getByTestId('month-totals')).toContainText('คาบ')
   // ค่าสอน 3 กลุ่ม อยู่ล่างสุด · รวมทุกโรงเรียน · ชดออนไลน์คาบละ 262.5 ไม่มีค่าเดินทาง
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
-  const onl = await t.request.post('/api/teacher/makeups', { data: { closureId: null, mode: 'online', meetUrl: 'https://meet.google.com/x', classIds: [cls.id], date: today, start: '05:00', end: '05:50' } })
+  const onl = await t.request.post('/api/teacher/makeups', { data: { closureId: null, mode: 'online', meetUrls: ['https://meet.google.com/x'], classIds: [cls.id], date: today, start: '05:00', end: '05:50' } })
   expect(onl.status()).toBe(200)
   await t.reload()
   const pay = t.getByTestId('teaching-pay')
@@ -328,6 +328,8 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await t.getByRole('button', { name: '↺ ชด 3 คาบ' }).click()
   await t.getByRole('radio', { name: 'ออนไลน์ (Google Meet)' }).click()
   await t.getByLabel('ลิงก์ Google Meet').fill('https://meet.google.com/abc-defg-hij')
+  await t.getByRole('button', { name: '+ เพิ่มลิงก์ Meet' }).click()
+  await t.getByLabel('ลิงก์ Google Meet 2').fill('https://meet.google.com/xyz-uvwx-rst')
   // ชดน้อยกว่าที่ขาดได้ · เกินไม่ได้ (คาบเดิม 100 นาทีนับ 3 คาบ → คาบละ ~33 นาที)
   await expect(t.getByTestId('makeup-form')).toContainText('เหลือ 3 คาบ')
   await t.getByLabel('เวลาจบสอนชดเชย').fill('13:00')
@@ -338,7 +340,8 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await expect(t.getByText(/นัดสอนชดเชยออนไลน์/)).toBeVisible()
   await t.getByRole('button', { name: 'วันถัดไป' }).click()
   await expect(t.getByTestId('day-stops')).toContainText('สอนชดเชยออนไลน์ โรงเรียนทดสอบ ชั้น 1 (2 คาบ)')
-  await expect(t.getByRole('link', { name: 'เปิด Meet' })).toHaveAttribute('href', 'https://meet.google.com/abc-defg-hij')
+  await expect(t.getByRole('link', { name: 'เปิด Meet 1' })).toHaveAttribute('href', 'https://meet.google.com/abc-defg-hij')
+  await expect(t.getByRole('link', { name: 'เปิด Meet 2' })).toHaveAttribute('href', 'https://meet.google.com/xyz-uvwx-rst')
   await expect(t.getByTestId('day-summary')).toContainText('2 คาบ · 0 ที่')
   await t.getByRole('button', { name: 'วันก่อน' }).click()
   // คาบที่ปิดบอกว่าชดไปกี่คาบ ขาดอีกกี่คาบ

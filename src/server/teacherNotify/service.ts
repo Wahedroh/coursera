@@ -114,7 +114,7 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
         } else if (t >= end - wait) {
           if (!evidence.end) await add({ ...base, title: `${shoot} · ใกล้หมดคาบ`, body: `${who} · รูปที่ 2 ก่อนหมดคาบ · แตะเพื่อแนบ`, dedupeKey: `evi:end:${m.id}` })
         } else if (!evidence.start) {
-          await add({ ...base, title: shoot, body: `${who} · รูปที่ 1${m.mode === 'online' && !m.meetUrl ? ' และใส่ลิงก์ Meet' : ''} · แตะเพื่อแนบ`, dedupeKey: `evi:start:${m.id}` })
+          await add({ ...base, title: shoot, body: `${who} · รูปที่ 1${m.mode === 'online' && !m.meetUrls.length ? ' และใส่ลิงก์ Meet' : ''} · แตะเพื่อแนบ`, dedupeKey: `evi:start:${m.id}` })
         }
       }
     }

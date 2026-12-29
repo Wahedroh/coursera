@@ -3,6 +3,7 @@ import { todayBangkok } from '../../shared/attendance'
 import { absencesLeft, attendancePct, MIN_ATTENDANCE_PCT } from '../../shared/remedial'
 import { UPCOMING_DAYS, type StudentHomeCards, type UpcomingItem } from '../../shared/studentHome'
 import { slotActiveOn } from '../../shared/timetable'
+import { splitLinks } from '../../shared/workload'
 import { addDays } from '../../shared/leave'
 import type { Db } from '../db/client'
 import { remedials, timetableSlots } from '../db/schema'
@@ -26,10 +27,10 @@ async function nextClass(db: Db, classId: string, t: number) {
   const closed = await closedChecker(db, today, last)
   for (let i = 0; i <= LOOKAHEAD_DAYS; i++) {
     const d = addDays(today, i)
-    const found: { start: number; end: number; online: boolean; meetUrl: string | null; note: string }[] = []
+    const found: { start: number; end: number; online: boolean; meetUrls: string[]; note: string }[] = []
     if (!closed(classId, d))
-      for (const s of slots) if (s.weekday === weekdayOf(d) && slotActiveOn(s, d)) found.push({ start: at(d, s.start), end: at(d, s.end), online: false, meetUrl: null, note: '' })
-    for (const m of makeups) if (m.date === d) found.push({ start: at(d, m.start), end: at(d, m.end), online: m.mode === 'online', meetUrl: m.meetUrl, note: m.note })
+      for (const s of slots) if (s.weekday === weekdayOf(d) && slotActiveOn(s, d)) found.push({ start: at(d, s.start), end: at(d, s.end), online: false, meetUrls: [], note: '' })
+    for (const m of makeups) if (m.date === d) found.push({ start: at(d, m.start), end: at(d, m.end), online: m.mode === 'online', meetUrls: splitLinks(m.meetUrl), note: m.note })
     const left = found.filter((x) => x.end > t).sort((a, b) => a.start - b.start)
     if (left.length) return left[0]
   }

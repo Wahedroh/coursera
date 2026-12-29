@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
-import { addMinutes, clipUrl, EVIDENCE_MINUTES, evidenceKinds, evidenceLabel, evidenceTotal, makeupStarted, MAX_CLIPS, missingEvidence, type EvidenceKind, type MakeupReportItem } from '../../shared/makeupReport'
+import { addMinutes, clipUrl, EVIDENCE_MINUTES, evidenceKinds, evidenceLabel, evidenceTotal, makeupStarted, missingEvidence, type EvidenceKind, type MakeupReportItem } from '../../shared/makeupReport'
+import { isMeetLink, MAX_LINKS, type MakeupMode } from '../../shared/workload'
 import { useFileViewer } from '../components/FileViewer'
 import Icon from '../components/Icon'
 import MakeupPdfButton from '../components/MakeupPdfButton'
@@ -12,76 +13,83 @@ import TeacherLayout from './TeacherLayout'
 import { MissedLines, ModeChip } from './TeacherMakeups'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 
-const linkInput = 'min-h-11 min-w-0 flex-1 rounded-xl border-2 border-line bg-white px-3'
-
-/** ออนไลน์: ลิงก์ Meet ลิงก์เดียว */
-function MeetField({ saved, busy, save }: { saved: string; busy: boolean; save: (url: string) => void }) {
-  const [url, setUrl] = useState(saved)
-  const same = url.trim() === saved
-  return (
-    <form
-      className="flex flex-col gap-1"
-      onSubmit={(e) => {
-        e.preventDefault()
-        save(url.trim())
-      }}
-    >
-      <label className="font-semibold" htmlFor="meet">
-        ลิงก์ Google Meet
-      </label>
-      <div className="flex gap-2">
-        <input id="meet" type="url" className={linkInput} placeholder="https://meet.google.com/…" value={url} onChange={(e) => setUrl(e.target.value)} />
-        <Button type="submit" variant={same ? 'ghost' : 'primary'} disabled={busy || same}>
-          {saved && same ? '✓' : 'บันทึก'}
-        </Button>
-      </div>
-    </form>
-  )
+/** ลิงก์ของคาบ (เพิ่มได้หลายลิงก์): ออนไลน์ = Meet · ออนไซต์ = คลิป YouTube ที่สอนวันนั้น */
+const LINK = {
+  online: {
+    label: 'ลิงก์ Google Meet',
+    item: 'ลิงก์',
+    placeholder: 'https://meet.google.com/…',
+    clean: (u: string) => (isMeetLink(u) ? u : null),
+    wrong: 'ลิงก์ต้องขึ้นต้นด้วย https:// เช่น https://meet.google.com/…',
+  },
+  onsite: {
+    label: 'ลิงก์ YouTube คลิปที่สอนวันนั้น',
+    item: 'คลิป',
+    placeholder: 'https://youtu.be/…',
+    clean: clipUrl,
+    wrong: 'ใช้ลิงก์ของคลิป YouTube เช่น https://youtu.be/…',
+  },
 }
-
-/** ออนไซต์: คลิป YouTube ที่สอนวันนั้น (เพิ่มได้หลายคลิป) */
-function ClipsField({ clips, busy, save }: { clips: string[]; busy: boolean; save: (urls: string[]) => void }) {
+function LinksField({ mode, links, busy, save }: { mode: MakeupMode; links: string[]; busy: boolean; save: (urls: string[]) => void }) {
+  const { label, item, placeholder, clean, wrong } = LINK[mode]
   const [url, setUrl] = useState('')
   const value = url.trim()
-  const clip = clipUrl(value)
-  const problem = !value ? null : !clip ? 'ใช้ลิงก์ของคลิป YouTube เช่น https://youtu.be/…' : clips.includes(clip) ? 'เพิ่มคลิปนี้ไว้แล้ว' : null
-  // บันทึกสำเร็จ = คลิปอยู่ในรายการแล้ว → ล้างช่องให้วางลิงก์ถัดไป (ไม่สำเร็จ ลิงก์ยังอยู่ในช่อง)
-  useEffect(() => setUrl((u) => (clips.includes(clipUrl(u) ?? '') ? '' : u)), [clips])
+  const link = clean(value)
+  const problem = !value ? null : !link ? wrong : links.includes(link) ? `เพิ่ม${item}นี้ไว้แล้ว` : null
+  // บันทึกสำเร็จ = ลิงก์อยู่ในรายการแล้ว → ล้างช่องให้วางลิงก์ถัดไป (ไม่สำเร็จ ลิงก์ยังอยู่ในช่อง)
+  useEffect(() => setUrl((u) => (links.includes(clean(u.trim()) ?? '') ? '' : u)), [links, clean])
   return (
     <div className="flex flex-col gap-1">
-      <label className="font-semibold" htmlFor="clip">
-        ลิงก์ YouTube คลิปที่สอนวันนั้น
+      <label className="font-semibold" htmlFor="evidence-link">
+        {label}
       </label>
-      {clips.length > 0 && (
-        <ol className="flex flex-col" data-testid="clips">
-          {clips.map((u, i) => (
+      {links.length > 0 && (
+        <ol className="flex flex-col" data-testid="links">
+          {links.map((u, i) => (
             <li key={u} className="flex items-center gap-3 border-b border-line">
               <a href={u} target="_blank" rel="noreferrer" className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
-                <b className="shrink-0">คลิป {i + 1}</b>
+                <b className="shrink-0">
+                  {item} {i + 1}
+                </b>
                 <span className="truncate text-sm underline">{u.replace('https://', '')}</span>
               </a>
-              <button type="button" aria-label={`ลบคลิป ${i + 1}`} className="min-h-11 px-2 text-sm text-rose-700 underline" disabled={busy} onClick={() => window.confirm(`ลบคลิป ${i + 1}?`) && save(clips.filter((x) => x !== u))}>
+              <button
+                type="button"
+                aria-label={`ลบ${item} ${i + 1}`}
+                className="min-h-11 px-2 text-sm text-rose-700 underline"
+                disabled={busy}
+                onClick={() => window.confirm(`ลบ${item} ${i + 1}?`) && save(links.filter((x) => x !== u))}
+              >
                 ลบ
               </button>
             </li>
           ))}
         </ol>
       )}
-      {clips.length < MAX_CLIPS ? (
+      {links.length < MAX_LINKS ? (
         <form
           className="flex gap-2 pt-1"
           onSubmit={(e) => {
             e.preventDefault()
-            if (clip && !problem) save([...clips, clip])
+            if (link && !problem) save([...links, link])
           }}
         >
-          <input id="clip" type="url" className={linkInput} placeholder={clips.length ? 'วางลิงก์คลิปถัดไป' : 'https://youtu.be/…'} value={url} onChange={(e) => setUrl(e.target.value)} />
-          <Button type="submit" variant={value ? 'primary' : 'ghost'} disabled={busy || !clip || !!problem}>
+          <input
+            id="evidence-link"
+            type="url"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-line bg-white px-3"
+            placeholder={links.length ? `วาง${item === 'คลิป' ? 'ลิงก์คลิป' : item}ถัดไป` : placeholder}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <Button type="submit" variant={value ? 'primary' : 'ghost'} disabled={busy || !link || !!problem}>
             เพิ่ม
           </Button>
         </form>
       ) : (
-        <p className="text-sm text-stone-600">ใส่ได้สูงสุด {MAX_CLIPS} คลิปต่อคาบ</p>
+        <p className="text-sm text-stone-600">
+          ใส่ได้สูงสุด {MAX_LINKS} {item}ต่อคาบ
+        </p>
       )}
       {problem && (
         <p role="alert" className="text-sm text-rose-700">
@@ -155,11 +163,13 @@ export default function TeacherMakeupDetail() {
                 {missing.length ? `${evidenceTotal(m.mode) - missing.length}/${evidenceTotal(m.mode)}` : '✓ ครบ'}
               </b>
             </div>
-            {m.mode === 'online' ? (
-              <MeetField key={m.id} saved={m.meetUrl ?? ''} busy={busy === 'link'} save={(meetUrl) => saveLink('meet', { meetUrl })} />
-            ) : (
-              <ClipsField key={m.id} clips={m.videoUrls} busy={busy === 'link'} save={(videoUrls) => saveLink('video', { videoUrls })} />
-            )}
+            <LinksField
+              key={m.id}
+              mode={m.mode}
+              links={m.mode === 'online' ? m.meetUrls : m.videoUrls}
+              busy={busy === 'link'}
+              save={(urls) => (m.mode === 'online' ? saveLink('meet', { meetUrls: urls }) : saveLink('video', { videoUrls: urls }))}
+            />
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {evidenceKinds(m.mode).map((k) => {
                 const key = m.evidence[k]

@@ -167,12 +167,12 @@ describe('ตั้งรายโรงเรียน: นับคาบ / �
   })
   it('แยกโรงเรียน: ชดออนไลน์นับเป็น onlinePeriods ของโรงเรียนนั้น ไม่นับไปโรงเรียน · ชดที่โรงเรียนเป็นคาบปกติ · มีแต่ออนไลน์ก็ขึ้นแถว', async () => {
     const { cookie, a2, b } = await setup()
-    const add = (body: Record<string, unknown>) => postJson('/api/teacher/makeups', { closureId: null, mode: 'online', meetUrl: 'https://meet.google.com/x', ...body }, { cookie })
+    const add = (body: Record<string, unknown>) => postJson('/api/teacher/makeups', { closureId: null, mode: 'online', meetUrls: ['https://meet.google.com/x'], ...body }, { cookie })
     // 2024-01-06 = เสาร์ (ไม่มีคาบปกติ) · ดรุณ ชั้น 1 ออนไลน์ 2 คาบ · บำรุงฯ ออนไลน์ 1 คาบ
     expect((await add({ classIds: [a2], date: '2024-01-06', start: '19:00', end: '20:40' })).status).toBe(200)
     expect((await add({ classIds: [b.classId], date: '2024-01-06', start: '21:00', end: '21:50' })).status).toBe(200)
     // ชดที่โรงเรียน (ดรุณ 1 คาบ) = คาบปกติ ได้เต็ม · นับไปโรงเรียน 1 ครั้ง
-    expect((await add({ classIds: [a2], date: '2024-01-06', start: '09:00', end: '09:50', mode: 'onsite', meetUrl: undefined })).status).toBe(200)
+    expect((await add({ classIds: [a2], date: '2024-01-06', start: '09:00', end: '09:50', mode: 'onsite', meetUrls: undefined })).status).toBe(200)
     const w = await json(await getJson('/api/teacher/workload?from=2024-01-06&to=2024-01-06', cookie))
     const row = (n: string) => w.bySchool.find((x: { name: string }) => x.name === n)
     expect(row('ดรุณ')).toMatchObject({ periods: 3, onlinePeriods: 2, trips: 1, visits: 1 })
@@ -180,7 +180,7 @@ describe('ตั้งรายโรงเรียน: นับคาบ / �
   })
   it('ใบสรุปค่าสอนรายวัน: แถวรายวันรายโรงเรียน (ห้อง · คาบ · ออนไลน์ · ไป) · รวมแล้วเท่ากับยอดรายโรงเรียน', async () => {
     const { cookie, a2 } = await setup()
-    await postJson('/api/teacher/makeups', { closureId: null, mode: 'online', meetUrl: 'https://meet.google.com/x', classIds: [a2], date: '2024-01-06', start: '19:00', end: '20:40' }, { cookie })
+    await postJson('/api/teacher/makeups', { closureId: null, mode: 'online', meetUrls: ['https://meet.google.com/x'], classIds: [a2], date: '2024-01-06', start: '19:00', end: '20:40' }, { cookie })
     const from = '2024-01-01'
     const to = '2024-01-31'
     const w = await json(await getJson(`/api/teacher/workload?from=${from}&to=${to}`, cookie))
@@ -256,7 +256,7 @@ describe('สอนชดเชย', () => {
     // ม.5 ชดแทนวันที่ 7 · ม.1 ชดออนไลน์แทนวันที่ 7 · คาบชดของวันที่ 8 ไม่ทำให้วันที่ 7 ชดแล้ว
     await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite', forDate: '2030-01-07' }, { cookie })
     expect((await closedOn('2030-01-07')).madeUp).toEqual([{ classId: a.classId, date: '2030-01-12', mode: 'onsite', periods: 2 }])
-    await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a2], date: '2030-01-13', start: '19:00', end: '19:50', mode: 'online', meetUrl: 'https://meet.google.com/abc-defg-hij', forDate: '2030-01-08' }, { cookie })
+    await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a2], date: '2030-01-13', start: '19:00', end: '19:50', mode: 'online', meetUrls: ['https://meet.google.com/abc-defg-hij'], forDate: '2030-01-08' }, { cookie })
     expect((await closedOn('2030-01-07')).madeUp.map((m: { classId: string }) => m.classId)).toEqual([a.classId])
     expect((await closedOn('2030-01-08')).madeUp).toEqual([{ classId: a2, date: '2030-01-13', mode: 'online', periods: 1 }])
     // ช่วงเดียวกันในหน้าภาระสอนก็มีข้อมูลเดียวกัน
@@ -303,8 +303,8 @@ describe('สอนชดเชย', () => {
 
     // ส. 12 ม.ค.: ม.5 ที่โรงเรียน 2 คาบ · ม.1 ออนไลน์ 1 คาบ (ประกาศให้นักเรียน พร้อมลิงก์ Meet)
     expect((await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite' }, { cookie })).status).toBe(200)
-    expect((await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a2], date: '2030-01-12', start: '19:00', end: '19:50', mode: 'online', meetUrl: 'http://meet' }, { cookie })).status).toBe(400)
-    const { ids } = await json(await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a2], date: '2030-01-12', start: '19:00', end: '19:50', mode: 'online', meetUrl: 'https://meet.google.com/abc-defg-hij', notifyStudents: true }, { cookie }))
+    expect((await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a2], date: '2030-01-12', start: '19:00', end: '19:50', mode: 'online', meetUrls: ['http://meet'] }, { cookie })).status).toBe(400)
+    const { ids } = await json(await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a2], date: '2030-01-12', start: '19:00', end: '19:50', mode: 'online', meetUrls: ['https://meet.google.com/abc-defg-hij'], notifyStudents: true }, { cookie }))
     const ann = await json(await getJson('/api/student/announcements', await studentCookie(s1.id)))
     expect(ann[0]).toMatchObject({ title: expect.stringContaining('สอนชดเชย'), body: expect.stringContaining('https://meet.google.com/abc-defg-hij') })
 
@@ -369,7 +369,7 @@ describe('สอนชดเชย', () => {
       { name: 'บำรุงอิสลาม', owed: 2, classes: [{ id: b.classId, name: 'บำรุงอิสลาม ชั้น 3', owed: 2, closures: [{ id: c8, from: '2030-01-08', to: '2030-01-08', reason: 'other', note: 'น้ำท่วม', closed: 2, madeUp: 0 }] }] },
     ])
     // ชดบางส่วน → ค้างลดลง · ตั้งว่าไม่ต้องชด → หายจากรายการ
-    await postJson('/api/teacher/makeups', { closureId: c8, classIds: [b.classId], date: '2030-01-12', start: '13:00', end: '13:50', mode: 'online', meetUrl: 'https://meet.google.com/abc-defg-hij', forDate: '2030-01-08' }, { cookie })
+    await postJson('/api/teacher/makeups', { closureId: c8, classIds: [b.classId], date: '2030-01-12', start: '13:00', end: '13:50', mode: 'online', meetUrls: ['https://meet.google.com/abc-defg-hij'], forDate: '2030-01-08' }, { cookie })
     expect((await owed()).schools.find((x: { name: string }) => x.name === 'บำรุงอิสลาม').owed).toBe(1)
     await putJson(`/api/teacher/closures/${c8}/makeup`, { needed: false }, cookie)
     expect(await owed()).toMatchObject({ total: 1, schools: [{ name: 'ดรุณ', owed: 1 }] })
@@ -406,7 +406,7 @@ describe('เพิ่มคาบสอนชดเชยเอง (ไม่�
     const { cookie, a, a2 } = await setup()
     const add = (body: Record<string, unknown>) => postJson('/api/teacher/makeups', { closureId: null, mode: 'onsite', ...body }, { cookie })
     expect((await add({ classIds: [a.classId], date: '2030-01-05', start: '09:00', end: '10:40', forDate: '2030-01-03', note: 'ครูไปอบรม', periods: 3 })).status).toBe(200)
-    expect((await add({ classIds: [a2], date: '2030-01-19', start: '19:00', end: '19:50', mode: 'online', meetUrl: 'https://meet.google.com/x' })).status).toBe(200)
+    expect((await add({ classIds: [a2], date: '2030-01-19', start: '19:00', end: '19:50', mode: 'online', meetUrls: ['https://meet.google.com/x'] })).status).toBe(200)
     expect((await add({ classIds: [a.classId], date: '2030-01-05', start: '09:00', end: '10:40', periods: 20 })).status).toBe(400)
 
     const list = await json(await getJson('/api/teacher/makeups?from=2030-01-01', cookie))

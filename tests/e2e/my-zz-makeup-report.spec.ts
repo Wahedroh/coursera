@@ -78,11 +78,17 @@ test('สรุปสอนชดเชย: ชดไม่เกินที่
     const url = new URL(t.url()).pathname
     ids.push(url.split('/').pop()!)
     const ev = t.getByTestId('evidence')
+    const add = ev.getByRole('button', { name: 'เพิ่ม', exact: true })
     await expect(ev).toContainText('ราว 20:40 น.')
     await expect(ev).toContainText('ราว 22:20 น.')
     if (shot) await t.screenshot({ path: `${shot}-empty.png`, fullPage: true })
     await ev.getByLabel('ลิงก์ Google Meet').fill('https://meet.google.com/abc-defg-hij')
-    await ev.getByRole('button', { name: 'บันทึก' }).click()
+    await add.click()
+    await expect(t.getByTestId('evidence-count')).toHaveText('1/4')
+    // เพิ่มลิงก์ที่ 2 ได้ (นับเป็นหลักฐานอย่างเดียวเหมือนเดิม)
+    await ev.getByLabel('ลิงก์ Google Meet').fill('https://meet.google.com/xyz-uvwx-rst')
+    await add.click()
+    await expect(ev.getByTestId('links').getByRole('listitem')).toHaveCount(2)
     await expect(t.getByTestId('evidence-count')).toHaveText('1/4')
     for (const [kind, text, w, h] of [['start', 'ตัวอย่าง: แคปหน้าจอ 1', 1200, 750], ['end', 'ตัวอย่าง: แคปหน้าจอ 2', 1200, 750], ['chat', 'ตัวอย่าง: แชตส่งลิงก์', 1200, 900]] as const) {
       const box = t.getByTestId(`evidence-${kind}`)
@@ -112,6 +118,7 @@ test('สรุปสอนชดเชย: ชดไม่เกินที่
     expect(one.name).toContain('สอนชดเชย-โรงเรียนทดสอบ ชั้น 1-')
     expect([one.pages, one.images]).toEqual([1, 4])
     expect(one.raw).toContain('https://meet.google.com/abc-defg-hij')
+    expect(one.raw).toContain('https://meet.google.com/xyz-uvwx-rst')
 
     // รายสัปดาห์ (ส.–ศ.) ที่หน้าภาระสอน: ตารางรวมหน้าแรก + คาบละหน้า · เลือกโรงเรียนได้
     await t.getByRole('link', { name: '← สรุปสอนชดเชย' }).click()
@@ -138,10 +145,9 @@ test('สรุปสอนชดเชย: ชดไม่เกินที่
     const clip = ev.getByLabel('ลิงก์ YouTube คลิปที่สอนวันนั้น')
     await clip.fill('https://drive.google.com/x')
     await expect(ev.getByRole('alert')).toContainText('คลิป YouTube')
-    const add = ev.getByRole('button', { name: 'เพิ่ม', exact: true })
     await expect(add).toBeDisabled()
     // หลายคลิป: เพิ่มแล้วช่องว่างพร้อมวางลิงก์ถัดไป · คลิปซ้ำเพิ่มไม่ได้ · ลบทีละคลิปได้
-    const clips = ev.getByTestId('clips').getByRole('listitem')
+    const clips = ev.getByTestId('links').getByRole('listitem')
     for (const [i, url] of ['https://www.youtube.com/live/dQw4w9WgXcQ?si=abc', 'https://youtube.com/shorts/bbbbbbbbbbb', 'https://youtu.be/ccccccccccc?si=x'].entries()) {
       await clip.fill(url)
       await add.click()
