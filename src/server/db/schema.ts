@@ -644,6 +644,20 @@ export const makeupClasses = sqliteTable(
   (t) => [index('makeup_classes_date_idx').on(t.date), index('makeup_classes_closure_idx').on(t.closureId)],
 )
 
+/** รูปหลักฐานการสอนชดเชย (ช่องละรูป: หลังเริ่ม · ก่อนหมดคาบ · ลิงก์ที่ส่งนักเรียน) — ครูเห็นคนเดียว */
+export const makeupEvidence = sqliteTable(
+  'makeup_evidence',
+  {
+    makeupId: text('makeup_id')
+      .notNull()
+      .references(() => makeupClasses.id),
+    kind: text('kind').$type<'start' | 'end' | 'chat'>().notNull(),
+    key: text('key').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.makeupId, t.kind] })],
+)
+
 /** ความคืบหน้าการดูคลิปของนักเรียน (เปอร์เซ็นต์สูงสุดที่เคยดู) — ครูเห็นรายชื่อคนที่ดูแล้ว */
 export const videoProgress = sqliteTable(
   'video_progress',

@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNotNull, lte, or } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, lte, or, type SQL } from 'drizzle-orm'
 import { todayBangkok } from '../../shared/attendance'
 import {
   closureText,
@@ -23,12 +23,14 @@ import {
   type WorkloadTargets,
 } from '../../shared/workload'
 import { newId, type Db } from '../db/client'
-import { announcements, classes, makeupClasses, schoolClosures, schools, settings, teacherAppointments, timetableSlots } from '../db/schema'
+import { announcements, classes, makeupClasses, makeupEvidence, schoolClosures, schools, settings, teacherAppointments, timetableSlots } from '../db/schema'
 import { slotActiveOn } from '../../shared/timetable'
 import { apiError } from '../http'
 import type { PayDayLine } from '../../shared/teachingPay'
 import { createAnnouncements } from '../announcements/service'
 import { currentTerm } from '../terms/service'
+import { missedLeft, makeupPeriods, type MissedDay } from '../../shared/makeupReport'
+import { removeFiles } from '../storage/service'
 
 const DAY = 86400_000
 /** ตารางสอนหยุดชั่วคราว (ช่วงปิดเทอม) — อ่านตรงจาก settings เพื่อไม่ให้ import วนกับ timetable/service */
@@ -79,7 +81,7 @@ async function allSlots(db: Db): Promise<SlotRow[]> {
     .where(eq(classes.archived, false))
     .orderBy(timetableSlots.weekday, timetableSlots.start)
 }
-async function closuresBetween(db: Db, from: string, to: string): Promise<ClosureRow[]> {
+export async function closuresBetween(db: Db, from: string, to: string): Promise<ClosureRow[]> {
   return db.select().from(schoolClosures).where(and(lte(schoolClosures.fromDate, to), gte(schoolClosures.toDate, from))).orderBy(asc(schoolClosures.fromDate))
 }
 
@@ -534,13 +536,13 @@ const thaiDay = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', weekday: 'sh
 
 export async function createMakeups(db: Db, input: MakeupInput, t: number): Promise<string[]> {
   if (input.mode === 'online' && input.meetUrl && !/^https:\/\//.test(input.meetUrl)) throw apiError('invalid_request', 'ลิงก์ต้องขึ้นต้นด้วย https://', 400)
-  if (input.closureId) {
-    const [c] = await db.select({ id: schoolClosures.id }).from(schoolClosures).where(eq(schoolClosures.id, input.closureId))
-    if (!c) throw apiError('closure_not_found', 'ไม่พบรายการปิดนี้', 404)
-  }
+  const [closure] = input.closureId ? await db.select().from(schoolClosures).where(eq(schoolClosures.id, input.closureId)) : []
+  if (input.closureId && !closure) throw apiError('closure_not_found', 'ไม่พบรายการปิดนี้', 404)
   const ids = [...new Set(input.classIds)]
   const cls = await db.select({ id: classes.id }).from(classes).where(and(inArray(classes.id, ids), eq(classes.archived, false)))
   if (cls.length !== ids.length) throw apiError('class_not_found', 'ไม่พบห้องเรียนนี้', 404)
+  // ชดได้ไม่เกินคาบที่ขาดของวันนั้น (ตรวจครบทุกห้องก่อนบันทึก)
+  const fits = new Map(closure ? await fitMissed(db, closure, ids, input) : [])
   let annIds: string[] = []
   if (input.notifyStudents) {
     const where = input.mode === 'online' ? `ออนไลน์ทาง Google Meet${input.meetUrl ? `\n${input.meetUrl}` : ' (ครูจะส่งลิงก์ให้)'}` : 'ที่โรงเรียน (เรียนในห้องตามปกติ)'
@@ -558,9 +560,9 @@ export async function createMakeups(db: Db, input: MakeupInput, t: number): Prom
       end: input.end,
       mode: input.mode,
       meetUrl: input.mode === 'online' ? input.meetUrl || null : null,
-      forDate: input.forDate,
+      forDate: fits.get(classId)?.date ?? input.forDate,
       note: input.note,
-      periods: input.periods,
+      periods: fits.get(classId)?.periods ?? input.periods,
       announcementId: annIds[i] ?? null,
       createdAt: t,
     })
@@ -569,15 +571,113 @@ export async function createMakeups(db: Db, input: MakeupInput, t: number): Prom
   return out
 }
 
+/** คาบที่งดของแต่ละห้องในแต่ละวันของการปิด ตามตารางที่ใช้ในวันนั้น */
+function closedDays(c: ClosureRow, cls: ClassRow[], slots: SlotRow[]): { classId: string; date: string; periods: number; minutes: number }[] {
+  const out = new Map<string, { classId: string; date: string; periods: number; minutes: number }>()
+  for (let d = c.fromDate; d <= c.toDate; d = addDays(d, 1)) {
+    const wd = isoWeekday(d)
+    for (const sl of slots) {
+      if (sl.weekday !== wd || !slotActiveOn(sl, d)) continue
+      const k = cls.find((x) => x.id === sl.classId)
+      if (!k || !classOn(k, d) || (c.schoolId && k.schoolId !== c.schoolId) || (c.classId && k.id !== c.classId)) continue
+      const x = out.get(`${k.id}|${d}`) ?? { classId: k.id, date: d, periods: 0, minutes: 0 }
+      x.periods += slotPeriods(sl)
+      x.minutes += mins(sl.end) - mins(sl.start)
+      out.set(`${k.id}|${d}`, x)
+    }
+  }
+  return [...out.values()]
+}
+/** ลาบางคาบ: งดเท่าที่ลา (ไม่เกินคาบของห้องวันนั้น) */
+const closedCount = (c: ClosureRow, periods: number) => (c.classId && c.periods ? Math.min(periods, c.periods) : periods)
+/** ลาเฉพาะห้องในวันที่ปิดทั้งโรงเรียนอยู่แล้ว → นับที่การปิดโรงเรียน (ไม่นับซ้ำ) */
+const coveredBySchool = (c: ClosureRow, all: ClosureRow[]) =>
+  !!c.classId && all.some((x) => !x.classId && (x.schoolId === null || x.schoolId === c.schoolId) && x.fromDate <= c.fromDate && c.fromDate <= x.toDate)
+async function makeupsFor(db: Db, closureIds: string[]): Promise<MakeupRow[]> {
+  const out: MakeupRow[] = []
+  for (let i = 0; i < closureIds.length; i += 90) out.push(...(await db.select().from(makeupClasses).where(inArray(makeupClasses.closureId, closureIds.slice(i, i + 90))).orderBy(makeupClasses.date, makeupClasses.start)))
+  return out
+}
+
+/** คาบที่ขาดแยก ห้อง × วัน และคาบชดแต่ละครั้งนับให้วันไหน (ไม่ได้ระบุวัน → เติมวันแรกที่ยังไม่ครบ) */
+export async function missedDays(db: Db, closures: ClosureRow[]): Promise<{ days: MissedDay[]; dayOf: Map<string, MissedDay> }> {
+  if (!closures.length) return { days: [], dayOf: new Map() }
+  const [cls, sch, slots, made] = await Promise.all([
+    historyClasses(db),
+    db.select({ id: schools.id, name: schools.name }).from(schools),
+    historySlots(db),
+    makeupsFor(db, closures.map((c) => c.id)),
+  ])
+  const days: MissedDay[] = []
+  const dayOf = new Map<string, MissedDay>()
+  for (const c of closures) {
+    if (coveredBySchool(c, closures)) continue
+    const mine: MissedDay[] = closedDays(c, cls, slots).map((x) => {
+      const k = cls.find((y) => y.id === x.classId)!
+      return {
+        closureId: c.id,
+        classId: k.id,
+        className: k.name,
+        schoolId: k.schoolId,
+        schoolName: sch.find((s) => s.id === k.schoolId)?.name ?? '',
+        date: x.date,
+        reason: c.reason as ClosureReason,
+        note: c.note,
+        needed: c.makeupNeeded,
+        closed: closedCount(c, x.periods),
+        madeUp: 0,
+        minutesPerPeriod: x.minutes / x.periods,
+      }
+    })
+    const linked = made.filter((m) => m.closureId === c.id)
+    // ที่ระบุวันไว้ก่อน แล้วค่อยเติมที่ไม่ระบุ
+    const named = (m: MakeupRow) => mine.find((d) => d.classId === m.classId && d.date === m.forDate)
+    for (const m of [...linked.filter(named), ...linked.filter((x) => !named(x))]) {
+      const own = mine.filter((d) => d.classId === m.classId)
+      const day = named(m) ?? own.find((d) => missedLeft(d) > 0) ?? own.at(-1)
+      if (!day) continue
+      day.madeUp += slotPeriods(m)
+      dayOf.set(m.id, day)
+    }
+    days.push(...mine)
+  }
+  return { days, dayOf }
+}
+
+/** คาบที่ขาดทั้งเทอม (รวมวันปิดที่ตั้งไว้ล่วงหน้า) — ให้ครูเลือกว่าจะชดของวันไหน */
+export async function termMissedDays(db: Db): Promise<MissedDay[]> {
+  const term = await currentTerm(db)
+  const { days } = await missedDays(db, await closuresBetween(db, todayBangkok(term.startedAt), '9999-12-31'))
+  return days.sort((a, b) => a.date.localeCompare(b.date) || a.className.localeCompare(b.className, 'th'))
+}
+
+/** ชดแต่ละห้องนับให้วันไหน กี่คาบ · เกินคาบที่ขาด = ไม่ให้บันทึก */
+async function fitMissed(db: Db, closure: ClosureRow, classIds: string[], input: MakeupInput): Promise<[string, { date: string; periods: number }][]> {
+  const { days } = await missedDays(db, [closure])
+  return classIds.map((id) => {
+    const own = days.filter((d) => d.classId === id)
+    const need = (d: MissedDay) => input.periods ?? makeupPeriods(input, d.minutesPerPeriod)
+    const day = input.forDate ? own.find((d) => d.date === input.forDate) : (own.find((d) => need(d) <= missedLeft(d)) ?? own.find((d) => missedLeft(d) > 0) ?? own[0])
+    if (!day) throw apiError('not_missed', 'ห้องที่เลือกไม่ได้ขาดสอนในวันนั้น', 400)
+    const left = missedLeft(day)
+    if (!left) throw apiError('makeup_over', `${day.className} ชดของวันที่ ${thaiDate.format(Date.parse(day.date))} ครบแล้ว (${day.closed} คาบ)`, 400)
+    if (need(day) > left) throw apiError('makeup_over', `${day.className} ยังขาดของวันที่ ${thaiDate.format(Date.parse(day.date))} อยู่ ${left} คาบ แต่ครั้งนี้ ${need(day)} คาบ ลดเวลาหรือจำนวนคาบลง`, 400)
+    return [id, { date: day.date, periods: need(day) }]
+  })
+}
+
 /** คาบสอนชดเชยตั้งแต่วันที่ from (ย้อนหลังและล่วงหน้า) */
 export async function listMakeups(db: Db, from: string): Promise<MakeupItem[]> {
+  return makeupItems(db, and(gte(makeupClasses.date, from), eq(classes.archived, false)))
+}
+export async function makeupItems(db: Db, where: SQL | undefined): Promise<MakeupItem[]> {
   const rows = await db
     .select({ m: makeupClasses, className: classes.name, schoolName: schools.name, cReason: schoolClosures.reason, cNote: schoolClosures.note })
     .from(makeupClasses)
     .innerJoin(classes, eq(classes.id, makeupClasses.classId))
     .innerJoin(schools, eq(schools.id, classes.schoolId))
     .leftJoin(schoolClosures, eq(schoolClosures.id, makeupClasses.closureId))
-    .where(and(gte(makeupClasses.date, from), eq(classes.archived, false)))
+    .where(where)
     .orderBy(makeupClasses.date, makeupClasses.start)
   return rows.map(({ m, className, schoolName, cReason, cNote }) => ({
     id: m.id,
@@ -596,7 +696,9 @@ export async function listMakeups(db: Db, from: string): Promise<MakeupItem[]> {
   }))
 }
 
-export async function deleteMakeup(db: Db, id: string): Promise<void> {
+export async function deleteMakeup(db: Db, bucket: R2Bucket, id: string): Promise<void> {
+  const files = await db.delete(makeupEvidence).where(eq(makeupEvidence.makeupId, id)).returning({ key: makeupEvidence.key })
+  if (files.length) await removeFiles(db, bucket, files.map((f) => f.key))
   const [m] = await db.delete(makeupClasses).where(eq(makeupClasses.id, id)).returning()
   if (!m) throw apiError('makeup_not_found', 'ไม่พบคาบชดเชยนี้', 404)
   if (m.announcementId) await db.delete(announcements).where(eq(announcements.id, m.announcementId))
@@ -611,27 +713,21 @@ export async function setMakeupNeeded(db: Db, closureId: string, needed: boolean
 export async function makeupSummary(db: Db, from: string, to: string): Promise<MakeupSummary> {
   const closures = await closuresBetween(db, from, to)
   const [cls, sch, slots] = await Promise.all([activeClasses(db), db.select({ id: schools.id, name: schools.name, countPeriods: schools.countPeriods }).from(schools), allSlots(db)])
-  const made = closures.length ? await db.select().from(makeupClasses).where(inArray(makeupClasses.closureId, closures.map((c) => c.id))) : []
+  const made = await makeupsFor(db, closures.map((c) => c.id))
   const school = new Map(sch.map((s) => [s.id, s]))
   const out: MakeupSummary['closures'] = []
   for (const c of closures) {
-    // ลาเฉพาะห้องในวันที่ปิดทั้งโรงเรียนอยู่แล้ว → นับที่การปิดโรงเรียน (ไม่นับซ้ำ)
-    if (c.classId && closures.some((x) => !x.classId && (x.schoolId === null || x.schoolId === c.schoolId) && x.fromDate <= c.fromDate && c.fromDate <= x.toDate)) continue
+    if (coveredBySchool(c, closures)) continue
     const rows = new Map<string, { id: string; name: string; schoolName: string; closed: number; madeUp: number; online: number }>()
     const blank = (k: ClassRow) => ({ id: k.id, name: k.name, schoolName: school.get(k.schoolId)?.name ?? '', closed: 0, madeUp: 0, online: 0 })
-    for (let d = c.fromDate; d <= c.toDate; d = addDays(d, 1)) {
-      const wd = isoWeekday(d)
-      for (const sl of slots) {
-        if (sl.weekday !== wd || !slotActiveOn(sl, d)) continue
-        const k = cls.find((x) => x.id === sl.classId)
-        if (!k || (c.schoolId && k.schoolId !== c.schoolId) || (c.classId && k.id !== c.classId) || school.get(k.schoolId)?.countPeriods === false) continue
-        const row = rows.get(k.id) ?? blank(k)
-        row.closed += slotPeriods(sl)
-        rows.set(k.id, row)
-      }
+    for (const x of closedDays(c, cls, slots)) {
+      const k = cls.find((y) => y.id === x.classId)!
+      if (school.get(k.schoolId)?.countPeriods === false) continue
+      const row = rows.get(k.id) ?? blank(k)
+      row.closed += x.periods
+      rows.set(k.id, row)
     }
-    // ลาบางคาบ: งดเท่าที่ลา (ไม่เกินคาบของห้องวันนั้น)
-    if (c.classId && c.periods) for (const r of rows.values()) r.closed = Math.min(r.closed, c.periods)
+    for (const r of rows.values()) r.closed = closedCount(c, r.closed)
     for (const m of made.filter((x) => x.closureId === c.id)) {
       const k = cls.find((x) => x.id === m.classId)
       if (!k) continue
@@ -692,7 +788,7 @@ export async function owedMakeups(db: Db): Promise<OwedMakeups> {
 /** คาบชดเชยของวันนี้ (ใช้กับแจ้งเตือนครู) */
 export async function makeupsOn(db: Db, date: string) {
   return db
-    .select({ id: makeupClasses.id, classId: makeupClasses.classId, start: makeupClasses.start, end: makeupClasses.end, mode: makeupClasses.mode })
+    .select({ id: makeupClasses.id, classId: makeupClasses.classId, start: makeupClasses.start, end: makeupClasses.end, mode: makeupClasses.mode, meetUrl: makeupClasses.meetUrl })
     .from(makeupClasses)
     .innerJoin(classes, eq(classes.id, makeupClasses.classId))
     .where(and(eq(makeupClasses.date, date), eq(classes.archived, false)))

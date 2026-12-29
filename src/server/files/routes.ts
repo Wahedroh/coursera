@@ -44,6 +44,10 @@ fileRoutes.post('/', async (c) => {
     // รูปหน้าข้อสอบ (สอบย้อนหลัง) — นักเรียนเปิดได้เฉพาะตอนกำลังสอบชุดนั้น
     if (s.kind !== 'teacher') throw unauthorized()
     key = `exam/${newId()}.${EXT[type]}`
+  } else if (kind === 'evidence') {
+    // หลักฐานสอนชดเชย (มีหน้านักเรียน): เปิดได้เฉพาะครู
+    if (s.kind !== 'teacher') throw unauthorized()
+    key = `evi/${newId()}.${EXT[type]}`
   } else if (kind === 'quiz') {
     // รูปโจทย์เกมการ์ด (ครูเห็นบนจอหน้าห้องเท่านั้น)
     if (s.kind !== 'teacher') throw unauthorized()

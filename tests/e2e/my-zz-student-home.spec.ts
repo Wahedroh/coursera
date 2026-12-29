@@ -96,6 +96,11 @@ test('หน้าแรกนักเรียนแบบใหม่: สิ
 test('หน้าแรกนักเรียน: ไม่มีอะไรค้าง → บอกชัด · ห้องไม่มีแชท ช่องนั้นเป็น “ไข่และแต้ม”', async ({ browser }) => {
   const s = await (await browser.newContext()).newPage()
   for (const p of ['assignments', 'announcements', 'practice', 'fees']) await s.route(`**/api/student/${p}`, (r) => r.fulfill({ json: [] }))
+  // นัดสอบของวันนี้ที่ spec อื่นสร้างไว้ ไม่นับ
+  await s.route('**/api/student/home-cards', async (r) => {
+    const res = await r.fetch()
+    await r.fulfill({ response: res, json: { ...(await res.json()), upcoming: [], remedials: [] } })
+  })
   await s.route('**/api/student/chat/unread', (r) => r.fulfill({ json: { enabled: false, unread: 0 } }))
   await login(s)
   await expect(s.getByTestId('todo')).toContainText('ไม่มีอะไรค้างแล้ว')

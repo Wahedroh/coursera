@@ -1,0 +1,132 @@
+import { readFileSync } from 'node:fs'
+import { expect, test, type Page } from '@playwright/test'
+import { PDFDocument } from 'pdf-lib'
+import { teacherNav } from './nav'
+
+/** รูปตัวอย่าง (ไม่ใช่ภาพจริง) */
+const photo = (t: Page, text: string, w: number, h: number) =>
+  t.evaluate(
+    ([text, w, h]) => {
+      const c = document.createElement('canvas')
+      c.width = w as number
+      c.height = h as number
+      const x = c.getContext('2d')!
+      x.fillStyle = '#cfe3f7'
+      x.fillRect(0, 0, c.width, c.height)
+      x.fillStyle = '#17324d'
+      x.font = `bold ${Math.round(c.width / 14)}px sans-serif`
+      x.textAlign = 'center'
+      x.fillText(text as string, c.width / 2, c.height / 2)
+      return c.toDataURL('image/jpeg').split(',')[1]
+    },
+    [text, w, h] as const,
+  )
+
+test('สรุปสอนชดเชย: ชดไม่เกินที่ขาด → แนบหลักฐาน → มา/ลา/ขาด → PDF มีรูปในไฟล์', async ({ browser }) => {
+  const shot = process.env.SHOT
+  const t = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: shot ? 2 : 1 })).newPage()
+  await t.goto('/teacher/login')
+  await t.getByLabel('รหัสผ่านครู').fill('teacher-pass')
+  await t.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
+  await expect(t.getByRole('button', { name: /^เมนูห้องเรียน/ })).toBeVisible()
+  // ข้อมูลเฉพาะของ spec นี้: พฤหัสฯ 2 สัปดาห์ก่อน ขาด 3 คาบ ชดเมื่อวาน
+  const schools = (await (await t.request.get('/api/teacher/classes')).json()) as { schoolId: string; classes: { id: string; name: string }[] }[]
+  const school = schools.find((s) => s.classes.some((c) => c.name === 'โรงเรียนทดสอบ ชั้น 1'))!
+  const cls = school.classes.find((c) => c.name === 'โรงเรียนทดสอบ ชั้น 1')!
+  const ymd = (n: number) => new Date(Date.now() + 7 * 3600_000 + n * 86400_000).toISOString().slice(0, 10)
+  const missed = ymd(-14)
+  const weekday = new Date(`${missed}T00:00:00Z`).getUTCDay() || 7
+  const slot = await (await t.request.post('/api/teacher/timetable', { data: { classId: cls.id, weekday, start: '05:00', end: '08:00', validFrom: missed, validTo: missed } })).json()
+  await t.request.put(`/api/teacher/timetable/${slot.id}/periods`, { data: { periods: 3 } })
+  const closure = await (await t.request.post('/api/teacher/closures', { data: { schoolId: school.schoolId, from: missed, to: missed, reason: 'leave', note: 'ไม่สบาย (ตัวอย่าง)' } })).json()
+  const ids: string[] = []
+  try {
+    const left = ((await (await t.request.get('/api/teacher/makeup-report/missed')).json()) as { closureId: string; classId: string; closed: number }[]).find((m) => m.closureId === closure.id && m.classId === cls.id)!.closed
+
+    await teacherNav(t, 'สรุปสอนชดเชย')
+    await t.getByRole('button', { name: '+ เพิ่มคาบสอนชดเชย' }).click()
+    const f = t.getByTestId('makeup-form')
+    await f.getByLabel('โรงเรียนของคาบชดเชย').selectOption(school.schoolId)
+    await f.getByLabel('ชดของวันที่ขาดสอน').selectOption(`${closure.id}|${missed}`)
+    await expect(f).toContainText(`เหลือ ${left} คาบ`)
+    if (!(await f.getByLabel(`ห้องชดเชย ${cls.name}`).isChecked())) await f.getByLabel(`ห้องชดเชย ${cls.name}`).check()
+    await f.getByRole('radio', { name: 'ออนไลน์ (Google Meet)' }).click()
+    await f.getByLabel('วันที่สอนชดเชย').fill(ymd(-1))
+    await f.getByLabel('เวลาเริ่มสอนชดเชย').fill('10:00')
+    await f.getByLabel('เวลาจบสอนชดเชย').fill('23:30')
+    await expect(f.getByRole('alert')).toContainText(`ขาดอยู่ ${left} คาบ`)
+    await expect(f.getByRole('button', { name: 'บันทึกคาบชดเชย' })).toBeDisabled()
+    if (shot) await f.screenshot({ path: `${shot}-form.png` })
+    await f.getByLabel('เวลาเริ่มสอนชดเชย').fill('20:30')
+    await f.getByLabel('เวลาจบสอนชดเชย').fill('22:30')
+    await f.getByRole('button', { name: 'บันทึกคาบชดเชย' }).click()
+    await expect(t.getByText(/^บันทึกสอนชดเชยออนไลน์/)).toBeVisible()
+
+    // เช็กชื่อ: ลา 1 คน
+    const day = (await (await t.request.post(`/api/teacher/classes/${cls.id}/attendance`, { data: { date: ymd(-1) } })).json()) as { day: { id: string }; records: { studentId: string }[] }
+    await t.request.put(`/api/teacher/attendance/${day.day.id}/records/${day.records[0].studentId}`, { data: { status: 'leave' } })
+    await t.goto(`/teacher/makeups?month=${ymd(-1).slice(0, 7)}`)
+    const item = t.getByTestId('makeup-item').filter({ hasText: 'ไม่สบาย (ตัวอย่าง)' })
+    await expect(item).toContainText('หลักฐาน 0/4')
+    await expect(item.getByTestId('makeup-attendance')).toContainText(`ลา 1 · ขาด 0 จาก ${day.records.length} คน`)
+    if (shot) await t.screenshot({ path: `${shot}-list.png` })
+    await item.getByRole('link', { name: /^หลักฐาน/ }).click()
+
+    // แนบหลักฐาน 4 อย่าง
+    const url = new URL(t.url()).pathname
+    ids.push(url.split('/').pop()!)
+    const ev = t.getByTestId('evidence')
+    await expect(ev).toContainText('ราว 20:40 น.')
+    await expect(ev).toContainText('ราว 22:20 น.')
+    if (shot) await t.screenshot({ path: `${shot}-empty.png`, fullPage: true })
+    await ev.getByLabel('ลิงก์ Google Meet').fill('https://meet.google.com/abc-defg-hij')
+    await ev.getByRole('button', { name: 'บันทึก' }).click()
+    await expect(t.getByTestId('evidence-count')).toHaveText('1/4')
+    for (const [kind, text, w, h] of [['start', 'ตัวอย่าง: แคปหน้าจอ 1', 1200, 750], ['end', 'ตัวอย่าง: แคปหน้าจอ 2', 1200, 750], ['chat', 'ตัวอย่าง: แชตส่งลิงก์', 1200, 900]] as const) {
+      const box = t.getByTestId(`evidence-${kind}`)
+      await box.locator('input[type=file]').setInputFiles({ name: `${kind}.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from(await photo(t, text, w, h), 'base64') })
+      await expect(box.getByRole('img')).toBeVisible()
+    }
+    await expect(t.getByTestId('evidence-count')).toHaveText('✓ ครบ')
+    if (shot) await t.screenshot({ path: `${shot}-done.png`, fullPage: true })
+
+    // PDF ของคาบนี้: 1 หน้า A4 · มีรูปหน้าเอกสาร + หลักฐาน 3 รูปฝังในไฟล์ · ลิงก์ Meet กดได้
+    const images = async (path: string) => {
+      const pdf = await PDFDocument.load(readFileSync(path))
+      const n = pdf.context.enumerateIndirectObjects().filter(([, o]) => /\/Subtype \/Image/.test(String((o as { dict?: unknown }).dict ?? ''))).length
+      return { pages: pdf.getPageCount(), images: n, raw: readFileSync(path).toString('latin1') }
+    }
+    const make = async (name: string | RegExp, path: string) => {
+      await t.getByRole('button', { name }).click()
+      const link = t.getByRole('link', { name: 'ดาวน์โหลด PDF' })
+      await expect(link).toBeVisible({ timeout: 30_000 })
+      // ชื่อไฟล์ไทย: ตรวจที่ลิงก์ (เบราว์เซอร์ในเครื่องที่ไม่มี locale UTF-8 จะตั้งชื่อเป็น download)
+      const fileName = await link.getAttribute('download')
+      const [d] = await Promise.all([t.waitForEvent('download'), link.click()])
+      await d.saveAs(path)
+      return { name: fileName, ...(await images(path)) }
+    }
+    const one = await make('สร้าง PDF', `${shot ?? test.info().outputPath('x')}-one.pdf`)
+    expect(one.name).toContain('สอนชดเชย-โรงเรียนทดสอบ ชั้น 1-')
+    expect([one.pages, one.images]).toEqual([1, 4])
+    expect(one.raw).toContain('https://meet.google.com/abc-defg-hij')
+
+    // ทั้งเดือน: ตารางรวมหน้าแรก + คาบละหน้า
+    await t.getByRole('link', { name: '← สรุปสอนชดเชย' }).click()
+    await expect(item).toContainText('✓ หลักฐานครบ')
+    const count = await t.getByTestId('makeup-item').filter({ hasNotText: 'นัดไว้' }).count()
+    const all = await make(/^สร้าง PDF /, `${shot ?? test.info().outputPath('x')}-month.pdf`)
+    expect(all.pages).toBe(count + 1)
+
+    // แจ้งเตือน: ตั้งค่าเปิดไว้ก่อน
+    await t.goto('/teacher/notifications')
+    await t.getByRole('button', { name: 'ตั้งค่า', exact: true }).click()
+    await expect(t.getByTestId('notify-settings')).toContainText('หลักฐานสอนชดเชย')
+  } finally {
+    // เก็บกวาด
+    const rows = (await (await t.request.get('/api/teacher/makeup-report')).json()) as { id: string; missed: { note: string } | null }[]
+    for (const id of new Set([...ids, ...rows.filter((r) => r.missed?.note === 'ไม่สบาย (ตัวอย่าง)').map((r) => r.id)])) await t.request.delete(`/api/teacher/makeups/${id}`)
+    await t.request.delete(`/api/teacher/closures/${closure.id}`)
+    await t.request.delete(`/api/teacher/timetable/${slot.id}`)
+  }
+})

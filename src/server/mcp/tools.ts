@@ -69,6 +69,7 @@ const NOTIFY_LABEL: Record<string, string> = {
   'before-class': 'ก่อนเข้าสอน',
   'school-end': 'จบวันที่โรงเรียน',
   navigate: 'ออกเดินทาง',
+  evidence: 'หลักฐานสอนชดเชย',
   plan: 'แผนการสอน',
   released: 'เผยแพร่ตามเวลา',
   selfie: 'เซลฟี่หน้าห้อง',

@@ -64,6 +64,8 @@ import TeacherScanLabScan from './pages/TeacherScanLabScan'
 import StudentPractice from './pages/StudentPractice'
 import StudentPracticeRun from './pages/StudentPracticeRun'
 import TeacherCompanions from './pages/TeacherCompanions'
+import TeacherMakeups from './pages/TeacherMakeups'
+import TeacherMakeupDetail from './pages/TeacherMakeupDetail'
 import TeacherRoute from './pages/TeacherRoute'
 import TeacherScheduled from './pages/TeacherScheduled'
 import TeacherLibrary from './pages/TeacherLibrary'
@@ -113,6 +115,8 @@ export default function App() {
         <Route path="/teacher/lessons" element={<TeacherLessons />} />
         <Route path="/teacher/workload/pay-sheet" element={<TeacherPaySheet />} />
         <Route path="/teacher/companions" element={<TeacherCompanions />} />
+        <Route path="/teacher/makeups" element={<TeacherMakeups />} />
+        <Route path="/teacher/makeups/:id" element={<TeacherMakeupDetail />} />
         <Route path="/teacher/route" element={<TeacherRoute />} />
         <Route path="/teacher/scheduled" element={<TeacherScheduled />} />
         <Route path="/teacher/leaves" element={<TeacherLeaves />} />

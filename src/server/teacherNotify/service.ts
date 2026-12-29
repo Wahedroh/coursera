@@ -4,13 +4,15 @@ import { todayBangkok } from '../../shared/attendance'
 import { DEFAULT_TEACHER_NOTIFY, inQuietHours, teacherNotifySchema, type TeacherInbox, type TeacherNotification, type TeacherNotifySettings } from '../../shared/teacherNotify'
 import { bangkokClock, slotTimes } from '../../shared/timetable'
 import { newId, type Db } from '../db/client'
-import { attendanceDays, schools, settings, teacherNotifications, teacherPushSubscriptions } from '../db/schema'
+import { attendanceDays, classes, schools, settings, teacherNotifications, teacherPushSubscriptions } from '../db/schema'
 import { apiError } from '../http'
 import { httpPushSender, type PushSender } from '../push/service'
 import { isPushEndpoint, vapidAuthorization, vapidKeys } from '../push/vapid'
 import { isPaused, listSlots } from '../timetable/service'
 import { closedChecker, dayPlan, makeupsOn } from '../workload/service'
 import { googleNavUrl } from '../../shared/workload'
+import { EVIDENCE_MINUTES, missingEvidence } from '../../shared/makeupReport'
+import { evidenceOf } from '../makeupReport/service'
 
 const KEY = 'teacher_notify'
 const RECENT = 24 * 3600_000
@@ -92,17 +94,43 @@ export async function generateTeacherNotifications(db: Db, t: number): Promise<n
   }
 
   const paused = await isPaused(db)
+  const makeups = await makeupsOn(db, date)
+
+  // สอนชดเชย: ถ่าย/แคปหลักฐานหลังเริ่ม 10 นาที · ก่อนหมดคาบ 10 นาที · จบแล้วยังไม่ครบ (ภายใน 3 ชม.)
+  if (s.makeupEvidence.on && makeups.length) {
+    const wait = EVIDENCE_MINUTES * 60_000
+    const due = makeups.map((m) => ({ m, ...slotTimes(m, dayStart) })).filter((x) => t >= x.start + wait && t < x.end + 3 * 3600_000)
+    if (due.length) {
+      const have = await evidenceOf(db, due.map((x) => x.m.id))
+      const names = new Map((await db.select({ id: classes.id, name: classes.name }).from(classes)).map((c) => [c.id, c.name]))
+      for (const { m, end } of due) {
+        const evidence = have.get(m.id) ?? {}
+        const base = { kind: 'evidence', url: `/teacher/makeups/${m.id}` }
+        const who = `${names.get(m.classId) ?? ''} · ${m.start}–${m.end}`
+        const shoot = m.mode === 'online' ? '💻 แคปหน้าจอการสอนชด' : '📷 ถ่ายบรรยากาศในห้อง (สอนชด)'
+        const missing = missingEvidence({ ...m, evidence })
+        if (t >= end) {
+          if (missing.length) await add({ ...base, title: `📎 สอนชดจบแล้ว ยังขาดหลักฐาน ${missing.length} อย่าง`, body: `${who} · ${missing.join(' · ')}`, dedupeKey: `evi:after:${m.id}` })
+        } else if (t >= end - wait) {
+          if (!evidence.end) await add({ ...base, title: `${shoot} · ใกล้หมดคาบ`, body: `${who} · รูปที่ 2 ก่อนหมดคาบ · แตะเพื่อแนบ`, dedupeKey: `evi:end:${m.id}` })
+        } else if (!evidence.start) {
+          await add({ ...base, title: shoot, body: `${who} · รูปที่ 1${m.mode === 'online' && !m.meetUrl ? ' และใส่ลิงก์ Meet' : ''} · แตะเพื่อแนบ`, dedupeKey: `evi:start:${m.id}` })
+        }
+      }
+    }
+  }
+
   if (!paused) {
     // โรงเรียนที่ปิด/งดสอนวันนี้: ไม่เตือนยืนยันการสอน หรือลืมเช็กชื่อ
     const closed = await closedChecker(db, date, date)
     const slots: { id: string; classId: string; start: string; end: string; online?: boolean }[] = [
       ...(await listSlots(db, date)).filter((x) => x.weekday === weekday && !closed(x.classId, date)),
       // คาบสอนชดเชยวันนี้ (ออนไลน์ไม่เตือนยืนยันการสอนแบบเซลฟี)
-      ...(await makeupsOn(db, date)).map((m) => ({ id: `mk:${m.id}`, classId: m.classId, start: m.start, end: m.end, online: m.mode === 'online' })),
+      ...makeups.map((m) => ({ id: `mk:${m.id}`, classId: m.classId, start: m.start, end: m.end, online: m.mode === 'online' })),
     ]
     if (slots.length) {
-      const classes = await db.all<{ id: string; name: string }>(sql`SELECT id, name FROM classes`)
-      const name = (id: string) => classes.find((c) => c.id === id)?.name ?? ''
+      const rows = await db.all<{ id: string; name: string }>(sql`SELECT id, name FROM classes`)
+      const name = (id: string) => rows.find((c) => c.id === id)?.name ?? ''
       for (const sl of slots) {
         const occ = slotTimes(sl, dayStart)
         if (s.selfie.on && s.selfie.url && !sl.online && t >= occ.start && t < occ.end && !(await selfieDone(db, sl.id, date)))
@@ -201,9 +229,9 @@ export async function drainTeacher(db: Db, t: number, send: PushSender = httpPus
   const [pending] = await db.all<{ n: number }>(sql`SELECT count(*) AS n FROM teacher_notifications WHERE pushed_at IS NULL AND created_at >= ${t - RECENT}`)
   if (!pending?.n) return 0
   const s = await getNotifySettings(db)
-  // ช่วงห้ามรบกวน: เก็บไว้ส่งทีหลัง ยกเว้นแจ้งเตือนนำทางไปสอน (ต้องออกเดินทางตามเวลา)
+  // ช่วงห้ามรบกวน: เก็บไว้ส่งทีหลัง ยกเว้นเรื่องที่ต้องทำตามเวลา: นำทางไปสอน · ถ่ายหลักฐานสอนชด (มักสอนออนไลน์ตอนค่ำ)
   if (inQuietHours(s.quiet, bangkokClock(t).minute)) {
-    const [nav] = await db.all<{ n: number }>(sql`SELECT count(*) AS n FROM teacher_notifications WHERE pushed_at IS NULL AND kind = 'navigate' AND created_at >= ${t - RECENT}`)
+    const [nav] = await db.all<{ n: number }>(sql`SELECT count(*) AS n FROM teacher_notifications WHERE pushed_at IS NULL AND kind IN ('navigate', 'evidence') AND created_at >= ${t - RECENT}`)
     if (!nav?.n) return 0
   }
   const subs = await db.select().from(teacherPushSubscriptions).limit(TEACHER_PUSH_PER_RUN)
