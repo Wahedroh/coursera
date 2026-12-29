@@ -10,6 +10,8 @@ import { Button } from '../ui'
 export default function WorkCamera({ title, onSend, onClose }: { title: string; onSend: (photo: Blob) => Promise<void>; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null)
   const [stream, setStream] = useState<MediaStream | null>(null)
+  /** กล้องส่งภาพแรกมาแล้ว (เปิดกล้องสำเร็จแต่ยังไม่มีภาพ = ถ่ายไม่ติด) */
+  const [ready, setReady] = useState(false)
   const [camError, setCamError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
@@ -35,6 +37,7 @@ export default function WorkCamera({ title, onSend, onClose }: { title: string; 
   }, [retry])
   // ปิดดูรูปแล้ววิดีโอถูกสร้างใหม่ ต้องต่อกล้องอีกครั้ง
   useEffect(() => {
+    setReady(false)
     if (video.current) video.current.srcObject = stream
   }, [stream, shot])
   useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot])
@@ -84,7 +87,7 @@ export default function WorkCamera({ title, onSend, onClose }: { title: string; 
             <p className="text-xs opacity-75">บางเครื่องนับการเปิดคลังรูปเป็นออกจากหน้าสอบ 1 ครั้ง</p>
           </div>
         ) : (
-          <video ref={video} autoPlay muted playsInline aria-label="กล้องถ่ายวิธีทำ" className="max-h-full max-w-full rounded-xl bg-black object-contain" />
+          <video ref={video} autoPlay muted playsInline onLoadedData={() => setReady(true)} aria-label="กล้องถ่ายวิธีทำ" className="max-h-full max-w-full rounded-xl bg-black object-contain" />
         )}
       </div>
       {error && (
@@ -108,8 +111,8 @@ export default function WorkCamera({ title, onSend, onClose }: { title: string; 
               ปิดกล้อง
             </Button>
             {!camError && (
-              <Button className="flex-1" disabled={!stream} onClick={() => video.current && void snapshot(video.current, WORK_SIZE.width, 0.8).then(take)}>
-                {stream ? '📷 ถ่ายรูป' : 'กำลังเปิดกล้อง…'}
+              <Button className="flex-1" disabled={!stream || !ready} onClick={() => video.current && void snapshot(video.current, WORK_SIZE.width, 0.8).then(take)}>
+                {stream && ready ? '📷 ถ่ายรูป' : 'กำลังเปิดกล้อง…'}
               </Button>
             )}
           </>
