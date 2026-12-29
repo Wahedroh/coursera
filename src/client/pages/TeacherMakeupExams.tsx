@@ -4,9 +4,10 @@ import { api } from '../api'
 import { epochToLocal, localToEpoch } from '../lib/format'
 import { downloadA4Pdf } from '../lib/pdf'
 import { fileUrl } from '../lib/upload'
-import { EXAM_LETTERS, leftText, MAKEUP_STATUS_LABEL, PROCTOR_KIND_LABEL, PROCTOR_RETENTION_DAYS, proctorDeleteAt, type ExamSetSummary, type MakeupStatus, type TeacherMakeupDetail, type TeacherMakeupRow, type TeacherMakeups } from '../../shared/makeupExam'
+import { countLabel, EXAM_LETTERS, leftText, MAKEUP_STATUS_LABEL, PROCTOR_KIND_LABEL, PROCTOR_RETENTION_DAYS, proctorDeleteAt, type ExamSetSummary, type MakeupStatus, type TeacherMakeupDetail, type TeacherMakeupRow, type TeacherMakeups } from '../../shared/makeupExam'
 import Icon from '../components/Icon'
 import ZipgradeSheet from '../components/ZipgradeSheet'
+import WrittenGrading, { marksOf, readMarks, type Marks } from '../components/WrittenGrading'
 import { useFileViewer } from '../components/FileViewer'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
@@ -333,7 +334,7 @@ function ApproveForm({
               <select aria-label="ชุดข้อสอบ" className={input} value={setId} onChange={(e) => setSetId(e.target.value)}>
                 {sets.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.title} ({s.count} ข้อ · {s.kind === 'typed' ? 'พิมพ์ในระบบ' : 'PDF'})
+                    {s.title} ({countLabel(s)} · {s.kind === 'typed' ? 'พิมพ์ในระบบ' : 'PDF'})
                   </option>
                 ))}
               </select>
@@ -387,6 +388,7 @@ export function TeacherMakeupExamDetail() {
   const [d, setD] = useState<TeacherMakeupDetail | null>(null)
   const [score, setScore] = useState('')
   const [note, setNote] = useState('')
+  const [marks, setMarks] = useState<Marks>({ points: [], correct: '' })
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const sheet = useRef<HTMLDivElement>(null)
@@ -401,7 +403,9 @@ export function TeacherMakeupExamDetail() {
     api<TeacherMakeupDetail>(`/api/teacher/makeup-exams/${id}`)
       .then((x) => {
         setD(x)
-        setScore(String(x.finalScore ?? x.autoScore ?? x.graded?.capped ?? ''))
+        // มีข้ออัตนัย: คะแนนปรนัยอย่างเดียวยังไม่ใช่คะแนนรวม
+        setScore(String(x.finalScore ?? x.autoScore ?? (x.written.length ? '' : (x.graded?.capped ?? ''))))
+        setMarks(marksOf(x))
         setNote(x.teacherNote)
       })
       .catch((e) => setError(handle(e)))
@@ -411,7 +415,7 @@ export function TeacherMakeupExamDetail() {
   async function grade() {
     setError(null)
     try {
-      await api(`/api/teacher/makeup-exams/${id}/grade`, { method: 'PUT', body: { score: Number(score), note } })
+      await api(`/api/teacher/makeup-exams/${id}/grade`, { method: 'PUT', body: { score: Number(score), note, ...(d?.written.length ? { points: readMarks(d, marks).points, choiceCorrect: d.graded || !d.key.length ? null : readMarks(d, marks).correct } : {}) } })
       setFlash('บันทึกคะแนนแล้ว · ลงช่องสอบเดิมในสมุดคะแนน')
       load()
     } catch (e) {
@@ -471,15 +475,26 @@ export function TeacherMakeupExamDetail() {
             </Card>
           )}
           <div className="grid gap-4 lg:grid-cols-2 items-start [&>*]:min-w-0">
+            {d.written.length > 0 && (
+              <WrittenGrading
+                d={d}
+                marks={marks}
+                onChange={(m) => {
+                  setMarks(m)
+                  // ให้คะแนนยังไม่ครบ = ล้างช่องคะแนนรวม กันบันทึกคะแนนเก่า
+                  setScore(String(readMarks(d, m).total?.capped ?? ''))
+                }}
+              />
+            )}
             <Card className="p-4 flex flex-col gap-3">
-              {d.graded && (
+              {d.graded && !d.written.length && (
                 <p className="text-lg" data-testid="auto-score">
                   ตรวจอัตโนมัติ: ถูก <b>{d.graded.correct}</b>/{d.graded.total} ข้อ = <b>{d.graded.raw}</b>
                   {d.graded.capped < d.graded.raw && <> → เพดาน {d.capPct}% = <b>{d.graded.capped}</b></>} / {d.item.maxScore}
                   {d.key.some((k) => k < 0) && <span className="block text-xs text-amber-800">รวมข้อให้คะแนนฟรี 🎁 {d.key.filter((k) => k < 0).length} ข้อ (ทุกคนได้)</span>}
                 </p>
               )}
-              {!d.graded && d.capPct < 100 && (
+              {!d.graded && !d.written.length && d.capPct < 100 && (
                 <label className="text-sm font-semibold">
                   คะแนนดิบจาก ZipGrade / กระดาษ{' '}
                   <input
@@ -519,9 +534,9 @@ export function TeacherMakeupExamDetail() {
                 </ul>
                 {d.startedAt && d.submittedAt && <p className="text-xs text-stone-500">ใช้เวลา {Math.round((d.submittedAt - d.startedAt) / 60_000)} นาที</p>}
               </div>
-              {d.examSet && !d.key.some((k) => k >= 0) && d.startedAt && (
+              {d.examSet && d.key.length > 0 && !d.key.some((k) => k >= 0) && d.startedAt && (
                 <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900" data-testid="zipgrade-mode">
-                  📄 ชุดนี้ไม่มีเฉลยในระบบ — ดาวน์โหลด <b>กระดาษคำตอบที่ฝนให้แล้ว</b> (ด้านล่าง) ไปสแกนใน ZipGrade แล้วกรอกคะแนนดิบ ระบบคิดเพดาน {d.capPct}% ให้
+                  📄 ชุดนี้ไม่มีเฉลยในระบบ — ดาวน์โหลด <b>กระดาษคำตอบที่ฝนให้แล้ว</b> (ด้านล่าง) ไปสแกนใน ZipGrade {d.written.length ? 'แล้วกรอกจำนวนข้อที่ถูกในช่องให้คะแนนรายข้อ ระบบรวมคะแนนให้' : `แล้วกรอกคะแนนดิบ ระบบคิดเพดาน ${d.capPct}% ให้`}
                 </p>
               )}
               {d.key.some((k) => k >= 0) && d.startedAt && (
@@ -545,7 +560,7 @@ export function TeacherMakeupExamDetail() {
               )}
             </Card>
             {d.proctor && d.startedAt && <ProctorPhotos d={d} />}
-            {d.startedAt && d.examSet && (
+            {d.startedAt && d.examSet && d.key.length > 0 && (
               <Card className="p-3 flex flex-col gap-2">
                 <div className="flex items-center gap-2">
                   <b className="mr-auto">กระดาษคำตอบ ZipGrade (ฝนให้แล้ว)</b>

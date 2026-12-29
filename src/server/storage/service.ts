@@ -158,11 +158,14 @@ export async function purgeOrphans(db: Db, bucket: R2Bucket, t: number): Promise
     UNION SELECT (j.value ->> 'image') FROM exam_sets e, json_each(e.questions) j WHERE (j.value ->> 'image') IS NOT NULL
     UNION SELECT image_key FROM makeup_exams WHERE image_key IS NOT NULL
     UNION SELECT key FROM makeup_photos`)
+  const written = await db.all<{ k: string }>(sql`
+    SELECT key AS k FROM makeup_work
+    UNION SELECT (j.value ->> 'image') FROM exam_sets e, json_each(e.written) j WHERE (j.value ->> 'image') IS NOT NULL`)
   // รูปหน้านักเรียน: ที่ใช้อยู่ + ที่รอครูอนุมัติ
   const faces = await db.all<{ k: string }>(sql`
     SELECT approved_key AS k FROM student_faces WHERE approved_key IS NOT NULL
     UNION SELECT pending_key FROM student_faces WHERE pending_key IS NOT NULL`)
-  const used = new Set([...refs, ...quiz, ...extra, ...exams, ...faces].map((r) => r.k))
+  const used = new Set([...refs, ...quiz, ...extra, ...exams, ...written, ...faces].map((r) => r.k))
   const orphans: { key: string; size: number }[] = []
   let cursor: string | undefined
   do {
@@ -184,6 +187,7 @@ export const STORAGE_GROUPS = [
   { id: 'quiz', label: 'รูปโจทย์ (เกมการ์ด/คำถามท้ายคลิป)' },
   { id: 'pay', label: 'QR รับเงินค่าเอกสาร' },
   { id: 'exam', label: 'ข้อสอบย้อนหลัง (PDF/รูป)' },
+  { id: 'work', label: 'รูปวิธีทำข้ออัตนัย (สอบย้อนหลัง)' },
   { id: 'proctor', label: 'ภาพคุมสอบ (ลบเองหลังสอบ 7 วัน)' },
   { id: 'face', label: 'รูปหน้านักเรียน' },
   { id: 'evi', label: 'หลักฐานสอนชดเชย' },

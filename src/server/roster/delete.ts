@@ -1,6 +1,6 @@
 import { eq, inArray } from 'drizzle-orm'
 import type { Db } from '../db/client'
-import { announcementReads, attendanceRecords, eggs, feeCharges, pointEvents, scores, sessions, studentAvatars, students, submissions, notifications, pushSubscriptions, cardAnswers, cardGameLeaves, cardGameReady, studentNotes, videoProgress, assignmentClosed, leaveRequests, remedials, makeupExams, makeupEvents, makeupPhotos, petSpans, petStages, bossClaims, studentFaces, chatMessages, chatMutes, chatReads, chatReports, pollAnswers, practiceAttempts } from '../db/schema'
+import { announcementReads, attendanceRecords, eggs, feeCharges, pointEvents, scores, sessions, studentAvatars, students, submissions, notifications, pushSubscriptions, cardAnswers, cardGameLeaves, cardGameReady, studentNotes, videoProgress, assignmentClosed, leaveRequests, remedials, makeupExams, makeupEvents, makeupPhotos, makeupWork, petSpans, petStages, bossClaims, studentFaces, chatMessages, chatMutes, chatReads, chatReports, pollAnswers, practiceAttempts } from '../db/schema'
 import { apiError } from '../http'
 import { removeFiles } from '../storage/service'
 
@@ -13,8 +13,9 @@ export async function deleteStudent(db: Db, bucket: R2Bucket, id: string): Promi
   const rems = await db.select({ keys: remedials.imageKeys }).from(remedials).where(eq(remedials.studentId, id))
   const mks = await db.select({ id: makeupExams.id, k: makeupExams.imageKey }).from(makeupExams).where(eq(makeupExams.studentId, id))
   const photos = mks.length ? await db.select({ k: makeupPhotos.key }).from(makeupPhotos).where(inArray(makeupPhotos.examId, mks.map((m) => m.id))) : []
+  const work = mks.length ? await db.select({ k: makeupWork.key }).from(makeupWork).where(inArray(makeupWork.examId, mks.map((m) => m.id))) : []
   const [face] = await db.select({ a: studentFaces.approvedKey, p: studentFaces.pendingKey }).from(studentFaces).where(eq(studentFaces.studentId, id))
-  const keys = [...(face ? [face.a, face.p].filter((k): k is string => !!k) : []), ...subs.flatMap((x) => [...x.imageKeys, ...x.annotatedKeys]), ...leaves.flatMap((x) => (x.k ? [x.k] : [])), ...rems.flatMap((x) => x.keys), ...mks.flatMap((x) => (x.k ? [x.k] : [])), ...photos.map((x) => x.k)]
+  const keys = [...(face ? [face.a, face.p].filter((k): k is string => !!k) : []), ...subs.flatMap((x) => [...x.imageKeys, ...x.annotatedKeys]), ...leaves.flatMap((x) => (x.k ? [x.k] : [])), ...rems.flatMap((x) => x.keys), ...mks.flatMap((x) => (x.k ? [x.k] : [])), ...photos.map((x) => x.k), ...work.map((x) => x.k)]
   await db.batch([
     db.delete(sessions).where(eq(sessions.studentId, id)),
     db.delete(submissions).where(eq(submissions.studentId, id)),
@@ -35,7 +36,7 @@ export async function deleteStudent(db: Db, bucket: R2Bucket, id: string): Promi
     db.delete(assignmentClosed).where(eq(assignmentClosed.studentId, id)),
     db.delete(leaveRequests).where(eq(leaveRequests.studentId, id)),
     db.delete(remedials).where(eq(remedials.studentId, id)),
-    ...(mks.length ? [db.delete(makeupEvents).where(inArray(makeupEvents.examId, mks.map((m) => m.id))), db.delete(makeupPhotos).where(inArray(makeupPhotos.examId, mks.map((m) => m.id)))] : []),
+    ...(mks.length ? [db.delete(makeupEvents).where(inArray(makeupEvents.examId, mks.map((m) => m.id))), db.delete(makeupPhotos).where(inArray(makeupPhotos.examId, mks.map((m) => m.id))), db.delete(makeupWork).where(inArray(makeupWork.examId, mks.map((m) => m.id)))] : []),
     db.delete(makeupExams).where(eq(makeupExams.studentId, id)),
     db.delete(petSpans).where(eq(petSpans.studentId, id)),
     db.delete(petStages).where(eq(petStages.studentId, id)),

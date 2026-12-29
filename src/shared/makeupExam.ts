@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { fillKeySchema } from './cardgame'
+import { checkFill, closeParens, FILL_TEXT_MAX, type FillKey } from './mathAnswer'
 
 /** ออกจากหน้าจอครบกี่ครั้งส่งคำตอบอัตโนมัติ */
 export const MAKEUP_LEAVE_LIMIT = 3
@@ -73,21 +75,47 @@ export const examQuestionSchema = z
   .refine((x) => x.q.length > 0 || !!x.image, { message: 'ต้องมีโจทย์เป็นข้อความหรือรูป' })
 export type ExamQuestion = z.infer<typeof examQuestionSchema>
 
+// ---------- ข้ออัตนัย (ต่อท้ายปรนัย · ไม่สลับข้อ) ----------
+export const MAX_WRITTEN = 20
+/** รูปวิธีทำต่อข้อไม่เกิน */
+export const MAX_WORK_PHOTOS = 4
+/** fill = พิมพ์คำตอบสุดท้าย (ระบบเทียบเฉลยให้) · work = ถ่ายรูปวิธีทำส่ง (ครูให้คะแนน) · มีทั้งสองอย่างได้ */
+export type WrittenQuestion = { q: string; image?: string; points: number; work: boolean; fill?: FillKey }
+export const writtenQuestionSchema = z
+  .object({
+    q: z.string().trim().max(1000).default(''),
+    image: z.string().regex(/^quiz\/[A-Za-z0-9]+\.(jpg|png|webp)$/).optional(),
+    points: z.number().positive().max(100),
+    work: z.boolean(),
+    fill: fillKeySchema.optional(),
+  })
+  .refine((x) => x.work || !!x.fill, { message: 'ข้ออัตนัยต้องมีคำตอบสุดท้าย หรือให้ส่งรูปวิธีทำ' })
+const writtenPart = {
+  written: z.array(writtenQuestionSchema).max(MAX_WRITTEN).default([]),
+  /** คะแนนต่อข้อของปรนัย (ใช้ชั่งน้ำหนักกับอัตนัย) */
+  choicePoints: z.number().positive().max(100).default(1),
+}
+
 export const examSetInputSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('typed'), title: z.string().trim().min(1).max(120), questions: z.array(examQuestionSchema).min(1).max(MAX_EXAM_QUESTIONS) }),
+  z
+    .object({ kind: z.literal('typed'), title: z.string().trim().min(1).max(120), questions: z.array(examQuestionSchema).max(MAX_EXAM_QUESTIONS), ...writtenPart })
+    .refine((x) => x.questions.length + x.written.length > 0, { message: 'ต้องมีข้อสอบอย่างน้อย 1 ข้อ' })
+    .refine((x) => x.written.every((w) => w.q.length > 0 || !!w.image), { message: 'ข้ออัตนัยต้องมีโจทย์เป็นข้อความหรือรูป' }),
   z
     .object({
       kind: z.literal('pages'),
       title: z.string().trim().min(1).max(120),
       pageKeys: z.array(z.string().regex(/^exam\/[A-Za-z0-9]+\.(jpg|png|webp)$/)).min(1).max(40),
       choiceCount: z.number().int().min(2).max(5),
-      answers: z.array(z.number().int().min(-1).max(4)).min(1).max(MAX_EXAM_QUESTIONS),
+      answers: z.array(z.number().int().min(-1).max(4)).max(MAX_EXAM_QUESTIONS),
+      ...writtenPart,
     })
+    .refine((x) => x.answers.length + x.written.length > 0, { message: 'ต้องมีข้อสอบอย่างน้อย 1 ข้อ' })
     .refine((x) => x.answers.every((a) => a < x.choiceCount), { message: 'เฉลยเกินจำนวนตัวเลือก' }),
 ])
 export type ExamSetInput = z.infer<typeof examSetInputSchema>
-export type ExamSet = { id: string; title: string; kind: 'typed' | 'pages'; questions: ExamQuestion[]; pageKeys: string[]; answers: number[]; choiceCount: number; updatedAt: number }
-export type ExamSetSummary = { id: string; title: string; kind: 'typed' | 'pages'; count: number; updatedAt: number; /** ไม่มีเฉลยในระบบ ตรวจด้วย ZipGrade */ zipgrade: boolean }
+export type ExamSet = { id: string; title: string; kind: 'typed' | 'pages'; questions: ExamQuestion[]; pageKeys: string[]; answers: number[]; choiceCount: number; written: WrittenQuestion[]; choicePoints: number; updatedAt: number }
+export type ExamSetSummary = { id: string; title: string; kind: 'typed' | 'pages'; /** จำนวนข้อปรนัย */ count: number; /** จำนวนข้ออัตนัย */ written: number; updatedAt: number; /** ไม่มีเฉลยในระบบ ตรวจด้วย ZipGrade */ zipgrade: boolean }
 
 /** เฉลยต่อข้อ (ลำดับต้นฉบับ) */
 export const answerKey = (s: Pick<ExamSet, 'kind' | 'questions' | 'answers'>) => (s.kind === 'typed' ? s.questions.map((q) => q.answer) : s.answers)
@@ -122,10 +150,32 @@ export function examLayout(questions: { choices: string[] }[], seed: number | nu
 /** ตรวจ: คะแนน = ถูก/ทั้งหมด × คะแนนเต็ม (ทศนิยม 2 ตำแหน่ง) แล้วไม่เกินเพดาน · ข้อฟรีนับว่าถูกทุกคน */
 export function gradeMakeup(answers: number[], key: number[], maxScore: number, capPct: number): { correct: number; total: number; raw: number; capped: number } {
   const correct = key.filter((k, i) => isFree(k) || answers[i] === k).length
-  const raw = Math.round((correct / key.length) * maxScore * 100) / 100
+  const raw = key.length ? Math.round((correct / key.length) * maxScore * 100) / 100 : 0
   const cap = Math.round(((maxScore * capPct) / 100) * 100) / 100
   return { correct, total: key.length, raw, capped: Math.min(raw, cap) }
 }
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+export const countLabel = (s: Pick<ExamSetSummary, 'count' | 'written'>) => (!s.written ? `${s.count} ข้อ` : s.count ? `ปรนัย ${s.count} + อัตนัย ${s.written} ข้อ` : `อัตนัย ${s.written} ข้อ`)
+/** คะแนนเต็มของชุด = ปรนัย × คะแนนต่อข้อ + คะแนนของข้ออัตนัย */
+export const setPoints = (choices: number, choicePoints: number, written: { points: number }[]) => round2(choices * choicePoints + written.reduce((n, w) => n + w.points, 0))
+
+/** รวมปรนัย + อัตนัย แล้วเทียบเป็นคะแนนเต็มของรายการสอบ (ชุดเต็มเท่ารายการสอบ = ไม่ต้องเทียบ) แล้วไม่เกินเพดาน */
+export function totalMakeup(p: { correct: number; choices: number; choicePoints: number; written: { points: number }[]; given: number[]; maxScore: number; capPct: number }): { got: number; full: number; raw: number; capped: number } {
+  const full = setPoints(p.choices, p.choicePoints, p.written)
+  const got = round2(p.correct * p.choicePoints + p.given.reduce((n, x) => n + x, 0))
+  const raw = full ? round2((got / full) * p.maxScore) : 0
+  return { got, full, raw, capped: Math.min(raw, round2((p.maxScore * p.capPct) / 100)) }
+}
+
+/** ตรวจคำตอบสุดท้ายที่พิมพ์: true/false · null = ข้อนี้ไม่มีคำตอบสุดท้าย */
+export const fillRight = (w: Pick<WrittenQuestion, 'fill'>, text: string): boolean | null => {
+  if (!w.fill) return null
+  const r = checkFill(w.fill, closeParens(text))
+  return r.ok && r.correct
+}
+/** คะแนนที่ระบบให้เองได้: ข้อที่มีแต่คำตอบสุดท้าย (ถูก = เต็ม) · null = ครูต้องดูวิธีทำ */
+export const autoPoints = (w: WrittenQuestion, text: string): number | null => (w.work ? null : fillRight(w, text) ? w.points : 0)
 
 // ---------- คำขอ / อนุมัติ ----------
 export const makeupRequestSchema = z.object({
@@ -158,9 +208,17 @@ export const makeupGrantSchema = approveBase
   .refine((x) => x.closesAt > x.opensAt, { message: 'เวลาปิดต้องหลังเวลาเปิด' })
   .refine((x) => x.mode === 'paper' || !!x.examSetId, { message: 'กรุณาเลือกชุดข้อสอบ' })
 export const makeupRejectSchema = z.object({ note: z.string().trim().max(200).default('') })
-export const makeupGradeSchema = z.object({ score: z.number().min(0).max(1000), note: z.string().trim().max(200).default('') })
+export const makeupGradeSchema = z.object({
+  score: z.number().min(0).max(1000),
+  note: z.string().trim().max(200).default(''),
+  /** คะแนนรายข้ออัตนัย (null = ยังไม่ให้) */
+  points: z.array(z.number().min(0).max(100).nullable()).max(MAX_WRITTEN).optional(),
+  /** จำนวนข้อปรนัยที่ถูก (ตรวจด้วย ZipGrade) */
+  choiceCorrect: z.number().int().min(0).max(MAX_EXAM_QUESTIONS).nullable().optional(),
+})
+export type MakeupGrade = z.infer<typeof makeupGradeSchema>
 export const makeupStartSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'รหัส 6 หลัก'), deviceId: z.string().min(8).max(80), /** ยินยอมให้เก็บภาพตาม PDPA (จำเป็นเมื่อครูเปิดคุมสอบด้วยกล้อง) */ consent: z.boolean().default(false) })
-export const makeupAnswersSchema = z.object({ answers: z.array(z.number().int().min(-1).max(4)).max(MAX_EXAM_QUESTIONS) })
+export const makeupAnswersSchema = z.object({ answers: z.array(z.number().int().min(-1).max(4)).max(MAX_EXAM_QUESTIONS), /** คำตอบสุดท้ายของข้ออัตนัย */ texts: z.array(z.string().max(FILL_TEXT_MAX)).max(MAX_WRITTEN).optional() })
 export const makeupEventSchema = z.object({ kind: z.enum(['leave', 'return', 'camera-off']), ms: z.number().int().min(0).max(86_400_000).optional() })
 
 // ---------- มุมมองนักเรียน ----------
@@ -181,6 +239,8 @@ export type StudentMakeup = {
     closesAt: number | null
     durationMin: number | null
     proctor: boolean
+    /** จำนวนข้อที่ต้องถ่ายรูปวิธีทำส่ง (ให้เตรียมกระดาษก่อนเริ่ม) */
+    work: number
     teacherNote: string
   } | null
 }
@@ -197,6 +257,11 @@ export type StudentExamPaper = {
   choiceCount: number
   /** คำตอบที่บันทึกไว้ ตามลำดับที่นักเรียนเห็น */
   answers: number[]
+  /** ข้ออัตนัย (เลขข้อต่อจากปรนัย) — ไม่มีเฉลย */
+  written: { q: string; image?: string; points: number; work: boolean; fill?: { unit?: string; plain?: boolean } }[]
+  texts: string[]
+  /** รูปวิธีทำที่ส่งแล้ว ต่อข้อ */
+  work: string[][]
   startedAt: number
   durationMin: number
   endsAt: number
@@ -250,6 +315,10 @@ export type TeacherMakeupDetail = TeacherMakeupRow & {
   /** คำตอบตามลำดับต้นฉบับ */
   answers: number[]
   graded: { correct: number; total: number; raw: number; capped: number } | null
+  /** ข้ออัตนัย: ที่นักเรียนตอบ + คะแนนที่ครูให้ (null = ยังไม่ให้) */
+  written: { text: string; right: boolean | null; photos: string[]; points: number | null }[]
+  /** จำนวนข้อปรนัยที่ถูก ที่ครูกรอกจาก ZipGrade */
+  choiceCorrect: number | null
   events: { at: number; kind: string; ms: number | null }[]
   photos: { at: number; kind: ProctorKind; key: string }[]
   /** ทุกครั้งของนักเรียนคนนี้ในรายการสอบนี้ (ใหม่ → เก่า) รวมครั้งนี้ */
