@@ -106,15 +106,9 @@ export default function TeacherClass() {
               <div className="text-xl font-extrabold tracking-[0.3em]">{data.class.joinCode}</div>
             </div>
           </div>
-          {/* แถวปุ่ม: เมนูห้อง (dropdown) — แผงเมนูยึดกับแถวนี้ */}
+          {/* งานประจำ 4 ปุ่ม + เมนูห้อง (dropdown) — แผงเมนูยึดกับกล่องนี้ */}
           <div className="relative flex flex-wrap items-center gap-2">
             <ClassMenu classId={data.class.id} />
-            <Link to={`/teacher/classes/${data.class.id}/gradebook`} className="rounded-2xl bg-board px-4 py-2.5 font-bold text-white">
-              ตารางทวงงาน
-            </Link>
-            <Link to={`/teacher/classes/${data.class.id}/scores`} className="rounded-2xl bg-board px-4 py-2.5 font-bold text-white">
-              คะแนนสอบ
-            </Link>
           </div>
           {flash && <Card className="p-3 bg-ok-soft border-green-200 text-ok font-semibold">{flash}</Card>}
           <AddStudentForm

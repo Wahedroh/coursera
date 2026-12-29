@@ -1,4 +1,4 @@
-import type { IconName } from './Icon'
+import Icon, { type IconName } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { OverviewKind } from '../../shared/overview'
@@ -8,21 +8,22 @@ export type MenuEntry = {
   label: string
   kind: OverviewKind
   path: (id: string) => string
-  primary?: boolean
+  /** งานที่ใช้ทุกคาบ: ปุ่มไอคอนแถวบนสุด */
+  quick?: IconName
   /** หน้าที่ดูรวมทุกห้องได้อยู่แล้ว */
   all?: { label: string; to: string; icon?: IconName }
   /** ข้อความเมื่อห้องยังไม่มีรายการ */
   empty?: string
 }
 export const CLASS_MENU: MenuEntry[] = [
-  { label: 'ตารางทวงงาน', kind: 'gradebook', empty: 'ยังไม่มีงานเทอมนี้', path: (id) => `/teacher/classes/${id}/gradebook`, primary: true },
-  { label: 'คะแนนสอบ', kind: 'scores', empty: 'ยังไม่มีรายการสอบเทอมนี้', path: (id) => `/teacher/classes/${id}/scores`, primary: true },
+  { label: 'ตารางทวงงาน', kind: 'gradebook', empty: 'ยังไม่มีงานเทอมนี้', path: (id) => `/teacher/classes/${id}/gradebook`, quick: 'clipboard' },
+  { label: 'คะแนนสอบ', kind: 'scores', empty: 'ยังไม่มีรายการสอบเทอมนี้', path: (id) => `/teacher/classes/${id}/scores`, quick: 'exam' },
+  { label: 'เช็กชื่อ', kind: 'attendance', empty: 'ยังไม่ได้เช็กชื่อเทอมนี้', path: (id) => `/teacher/classes/${id}/attendance`, quick: 'check' },
+  { label: 'ผังห้อง & แต้ม', kind: 'seating', path: (id) => `/teacher/classes/${id}/seating`, quick: 'group' },
   { label: '+ สร้างงาน', kind: 'new-assignment', all: { label: '+ สร้างงาน (เลือกได้หลายห้อง)', to: '/teacher/assignments/new' }, empty: 'ยังไม่มีงานเทอมนี้', path: (id) => `/teacher/assignments/new?classId=${id}` },
   { label: 'ก่อนเข้าห้อง & สอนถึงไหน', kind: 'lessons', all: { icon: 'books', label: 'แผนการสอน (แก้หัวข้อ/ผูกห้อง)', to: '/teacher/lessons' }, path: (id) => `/teacher/classes/${id}/brief` },
-  { label: 'เช็กชื่อ', kind: 'attendance', empty: 'ยังไม่ได้เช็กชื่อเทอมนี้', path: (id) => `/teacher/classes/${id}/attendance` },
   { label: 'จัดกลุ่มคละความสามารถ', kind: 'groups', path: (id) => `/teacher/classes/${id}/groups` },
   { label: 'โพลสด 1 ข้อ', kind: 'poll', path: (id) => `/teacher/classes/${id}/poll` },
-  { label: 'ผังห้อง & แต้ม', kind: 'seating', path: (id) => `/teacher/classes/${id}/seating` },
   { label: 'รูปหน้า & ฝึกจำ', kind: 'faces', path: (id) => `/teacher/classes/${id}/faces` },
   { label: 'เกรด', kind: 'grades', path: (id) => `/teacher/classes/${id}/grades` },
   { label: '0 · ร · มส', kind: 'at-risk', path: (id) => `/teacher/classes/${id}/at-risk` },
@@ -38,9 +39,33 @@ export const CLASS_MENU: MenuEntry[] = [
   { label: 'ค่าเอกสาร', kind: 'fees', empty: 'ยังไม่มีรายการค่าเอกสาร', path: (id) => `/teacher/classes/${id}/fees` },
 ]
 
+type MenuItem = { label: string; to: string; quick?: IconName }
+
+/** ปุ่มไอคอน 4 ช่องแถวเดียว: ตารางทวงงาน · คะแนนสอบ · เช็กชื่อ · ผังห้อง & แต้ม */
+function QuickRow({ items, inMenu, onPick }: { items: MenuItem[]; inMenu?: boolean; onPick?: () => void }) {
+  return (
+    <div className={`grid grid-cols-4 gap-1.5 ${inMenu ? '' : 'w-full sm:w-auto sm:gap-2'}`} data-testid={inMenu ? undefined : 'class-quick'}>
+      {items.map((m) => (
+        <Link
+          key={m.label}
+          role={inMenu ? 'menuitem' : undefined}
+          to={m.to}
+          onClick={onPick}
+          className="flex min-h-16 flex-col items-center gap-1 rounded-2xl bg-board px-1 py-2 text-center text-xs font-bold leading-tight text-white sm:px-3"
+        >
+          <span aria-hidden className="text-2xl leading-none">
+            <Icon n={m.quick!} />
+          </span>
+          {m.label}
+        </Link>
+      ))}
+    </div>
+  )
+}
+
 /** ปุ่ม "เมนูห้องเรียน ▾" + แผงเมนู · ปิดเมื่อแตะข้างนอก/กด Esc/เลือกเมนู
  *  แผงยึดกับแถวหัวหน้า (parent ต้องเป็น relative) จะได้ไม่ล้นขอบจอมือถือ */
-function MenuDropdown({ id, hint, items, align = 'right' }: { id: string; hint?: string; items: { label: string; to: string; primary?: boolean }[]; align?: 'left' | 'right' }) {
+function MenuDropdown({ id, hint, items, align = 'right' }: { id: string; hint?: string; items: MenuItem[]; align?: 'left' | 'right' }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -54,6 +79,7 @@ function MenuDropdown({ id, hint, items, align = 'right' }: { id: string; hint?:
       document.removeEventListener('keydown', esc)
     }
   }, [open])
+  const quick = items.filter((m) => m.quick)
   return (
     <div ref={box}>
       <button
@@ -70,14 +96,19 @@ function MenuDropdown({ id, hint, items, align = 'right' }: { id: string; hint?:
         <div className={`pointer-events-none absolute inset-x-0 top-full z-30 pt-2 pb-28 md:pb-0 ${align === 'left' ? 'sm:right-auto' : 'sm:left-auto'} sm:w-[30rem]`}>
           <div id={id} role="menu" aria-label="เมนูห้องเรียน" className="pointer-events-auto rounded-2xl border-2 border-line bg-white p-3 shadow-xl">
             {hint && <p className="mb-2 text-xs text-stone-500">{hint}</p>}
+            {quick.length > 0 && (
+              <div className="mb-1.5">
+                <QuickRow items={quick} inMenu onPick={() => setOpen(false)} />
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {items.map((m) => (
+              {items.filter((m) => !m.quick).map((m) => (
                 <Link
                   key={m.label}
                   role="menuitem"
                   to={m.to}
                   onClick={() => setOpen(false)}
-                  className={`rounded-xl px-3 py-2 text-sm font-bold ${m.primary ? 'bg-board text-white' : 'bg-stone-50 hover:bg-board-soft'}`}
+                  className="rounded-xl bg-stone-50 px-3 py-2 text-sm font-bold hover:bg-board-soft"
                 >
                   {m.label}
                 </Link>
@@ -96,12 +127,18 @@ export function OverviewMenu() {
     <MenuDropdown
       id="overview-menu"
       hint="เลือกเมนู → เห็นทุกห้องแยกโรงเรียน/ชั้น แล้วเลือกห้องที่จะจัดการ"
-      items={CLASS_MENU.map((m) => ({ label: m.label, to: `/teacher/menu/${m.kind}`, primary: m.primary }))}
+      items={CLASS_MENU.map((m) => ({ label: m.label, to: `/teacher/menu/${m.kind}`, quick: m.quick }))}
     />
   )
 }
 
-/** เมนูของห้องเดียว (หน้าห้องเรียน) */
+/** หน้าห้องเรียน: 4 งานประจำเป็นปุ่มไอคอนแถวเดียว · ที่เหลืออยู่ในเมนู (parent ต้องเป็น relative) */
 export default function ClassMenu({ classId }: { classId: string }) {
-  return <MenuDropdown id="class-menu" align="left" items={CLASS_MENU.map((m) => ({ label: m.label, to: m.path(classId), primary: m.primary }))} />
+  const items = CLASS_MENU.map((m) => ({ label: m.label, to: m.path(classId), quick: m.quick }))
+  return (
+    <>
+      <QuickRow items={items.filter((m) => m.quick)} />
+      <MenuDropdown id="class-menu" align="left" items={items.filter((m) => !m.quick)} />
+    </>
+  )
 }
