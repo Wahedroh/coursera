@@ -98,3 +98,7 @@ export async function setMeetUrl(db: Db, id: string, meetUrl: string): Promise<v
   if ((await modeOf(db, id)) !== 'online') throw apiError('invalid_request', 'คาบนี้สอนที่โรงเรียน ไม่ใช้ลิงก์ Meet', 400)
   await db.update(makeupClasses).set({ meetUrl: meetUrl || null }).where(eq(makeupClasses.id, id))
 }
+export async function setVideoUrl(db: Db, id: string, videoUrl: string): Promise<void> {
+  if ((await modeOf(db, id)) !== 'onsite') throw apiError('invalid_request', 'คาบออนไลน์ใช้ลิงก์ Meet ไม่ใช้คลิป YouTube', 400)
+  await db.update(makeupClasses).set({ videoUrl: videoUrl || null }).where(eq(makeupClasses.id, id))
+}

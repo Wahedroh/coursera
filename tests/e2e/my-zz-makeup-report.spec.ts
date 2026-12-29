@@ -131,6 +131,23 @@ test('สรุปสอนชดเชย: ชดไม่เกินที่
     await t.getByRole('button', { name: 'สัปดาห์ถัดไป' }).click()
     await expect(t.getByRole('link', { name: 'ดาวน์โหลด PDF' })).toHaveCount(0)
 
+    // ออนไซต์: แนบลิงก์คลิป YouTube ที่สอนวันนั้น → อยู่ใน PDF (กดได้)
+    const on = await (await t.request.post('/api/teacher/makeups', { data: { closureId: closure.id, classIds: [cls.id], date: ymd(-1), start: '08:00', end: '09:00', periods: 1, mode: 'onsite', forDate: missed } })).json()
+    await t.goto(`/teacher/makeups/${on.ids[0]}`)
+    await expect(t.getByTestId('evidence-count')).toHaveText('0/3')
+    const clip = ev.getByLabel('ลิงก์ YouTube คลิปที่สอนวันนั้น')
+    await clip.fill('https://drive.google.com/x')
+    await expect(ev.getByRole('alert')).toContainText('คลิป YouTube')
+    await expect(ev.getByRole('button', { name: 'บันทึก' })).toBeDisabled()
+    await clip.fill('https://www.youtube.com/live/dQw4w9WgXcQ?si=abc')
+    await ev.getByRole('button', { name: 'บันทึก' }).click()
+    await expect(t.getByTestId('evidence-count')).toHaveText('1/3')
+    await expect(clip).toHaveValue('https://youtu.be/dQw4w9WgXcQ')
+    await expect(ev.getByRole('link', { name: 'เปิดดูคลิป' })).toHaveAttribute('href', 'https://youtu.be/dQw4w9WgXcQ')
+    if (shot) await t.screenshot({ path: `${shot}-onsite.png`, fullPage: true })
+    const onsite = await make('สร้าง PDF', `${shot ?? test.info().outputPath('x')}-onsite.pdf`)
+    expect(onsite.raw).toContain('https://youtu.be/dQw4w9WgXcQ')
+
     // แจ้งเตือน: ตั้งค่าเปิดไว้ก่อน
     await t.goto('/teacher/notifications')
     await t.getByRole('button', { name: 'ตั้งค่า', exact: true }).click()

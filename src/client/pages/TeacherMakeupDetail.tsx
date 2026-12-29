@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { addMinutes, EVIDENCE_MINUTES, evidenceKinds, evidenceLabel, evidenceTotal, makeupStarted, missingEvidence, type EvidenceKind, type MakeupReportItem } from '../../shared/makeupReport'
+import { parseYouTubeId } from '../../shared/videos'
 import { useFileViewer } from '../components/FileViewer'
 import Icon from '../components/Icon'
 import MakeupPdfButton from '../components/MakeupPdfButton'
@@ -12,27 +13,69 @@ import TeacherLayout from './TeacherLayout'
 import { MissedLines, ModeChip } from './TeacherMakeups'
 import { useTeacherErrorHandler } from './useTeacherGuard'
 
+const LINK = {
+  online: { path: 'meet', field: 'meetUrl', label: 'ลิงก์ Google Meet', placeholder: 'https://meet.google.com/…', open: 'เปิด Meet' },
+  onsite: { path: 'video', field: 'videoUrl', label: 'ลิงก์ YouTube คลิปที่สอนวันนั้น', placeholder: 'https://youtu.be/…', open: 'เปิดดูคลิป' },
+} as const
+
+/** ลิงก์ของคาบ: ออนไลน์ = Meet · ออนไซต์ = คลิป YouTube ที่สอนวันนั้น */
+function LinkField({ m, busy, save }: { m: MakeupReportItem; busy: boolean; save: (url: string) => Promise<void> }) {
+  const { label, placeholder, open, field } = LINK[m.mode]
+  const saved = m[field] ?? ''
+  const [url, setUrl] = useState(saved)
+  // บันทึกแล้วระบบจัดรูปลิงก์ให้ (เช่น youtu.be) → ช่องแสดงตามที่บันทึก
+  useEffect(() => setUrl(saved), [saved])
+  const value = url.trim()
+  const wrong = m.mode === 'onsite' && value !== '' && !parseYouTubeId(value)
+  const same = value === saved
+  return (
+    <form
+      className="flex flex-col gap-1"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save(value).then(() => m.mode === 'onsite' && setUrl((u) => (parseYouTubeId(u) ? `https://youtu.be/${parseYouTubeId(u)}` : u)))
+      }}
+    >
+      <label className="font-semibold" htmlFor="evidence-link">
+        {label}
+      </label>
+      <div className="flex gap-2">
+        <input id="evidence-link" type="url" className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-line bg-white px-3" placeholder={placeholder} value={url} onChange={(e) => setUrl(e.target.value)} />
+        <Button type="submit" variant={same ? 'ghost' : 'primary'} disabled={busy || same || wrong}>
+          {saved && same ? '✓' : 'บันทึก'}
+        </Button>
+      </div>
+      {wrong && (
+        <p role="alert" className="text-sm text-rose-700">
+          ใช้ลิงก์ของคลิป YouTube เช่น https://youtu.be/…
+        </p>
+      )}
+      {saved && same && (
+        <a href={saved} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center self-start text-sm underline">
+          {open}
+        </a>
+      )}
+    </form>
+  )
+}
+
 /** หลักฐานของคาบสอนชดหนึ่งครั้ง (แจ้งเตือนเปิดมาที่หน้านี้) */
 export default function TeacherMakeupDetail() {
   const { id = '' } = useParams()
   const handle = useTeacherErrorHandler()
   const [m, setM] = useState<MakeupReportItem | null>(null)
-  const [meet, setMeet] = useState('')
-  const [busy, setBusy] = useState<EvidenceKind | 'meet' | null>(null)
+  const [busy, setBusy] = useState<EvidenceKind | 'link' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const viewer = useFileViewer()
   const fail = useCallback((e: unknown) => setError(handle(e)), [handle])
   useEffect(() => {
     setM(null)
     api<MakeupReportItem>(`/api/teacher/makeup-report/${id}`)
-      .then((r) => {
-        setM(r)
-        setMeet(r.meetUrl ?? '')
-      })
+      .then(setM)
       .catch(fail)
   }, [id, fail])
 
-  async function run(what: EvidenceKind | 'meet', work: () => Promise<MakeupReportItem>) {
+  async function run(what: EvidenceKind | 'link', work: () => Promise<MakeupReportItem>) {
     setBusy(what)
     setError(null)
     try {
@@ -78,25 +121,7 @@ export default function TeacherMakeupDetail() {
                 {missing.length ? `${evidenceTotal(m.mode) - missing.length}/${evidenceTotal(m.mode)}` : '✓ ครบ'}
               </b>
             </div>
-            {m.mode === 'online' && (
-              <form
-                className="flex flex-col gap-1"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void run('meet', () => api<MakeupReportItem>(`/api/teacher/makeup-report/${id}/meet`, { method: 'PUT', body: { meetUrl: meet } }))
-                }}
-              >
-                <label className="font-semibold" htmlFor="meet">
-                  ลิงก์ Google Meet
-                </label>
-                <div className="flex gap-2">
-                  <input id="meet" type="url" className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-line bg-white px-3" placeholder="https://meet.google.com/…" value={meet} onChange={(e) => setMeet(e.target.value)} />
-                  <Button type="submit" variant={meet.trim() === (m.meetUrl ?? '') ? 'ghost' : 'primary'} disabled={busy === 'meet' || meet.trim() === (m.meetUrl ?? '')}>
-                    {m.meetUrl && meet.trim() === m.meetUrl ? '✓' : 'บันทึก'}
-                  </Button>
-                </div>
-              </form>
-            )}
+            <LinkField key={m.mode} m={m} busy={busy === 'link'} save={(url) => run('link', () => api<MakeupReportItem>(`/api/teacher/makeup-report/${id}/${LINK[m.mode].path}`, { method: 'PUT', body: { [LINK[m.mode].field]: url } }))} />
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {evidenceKinds(m.mode).map((k) => {
                 const key = m.evidence[k]

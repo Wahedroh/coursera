@@ -635,6 +635,8 @@ export const makeupClasses = sqliteTable(
     periods: integer('periods'),
     mode: text('mode').$type<'onsite' | 'online'>().notNull(),
     meetUrl: text('meet_url'),
+    /** ออนไซต์: คลิป YouTube ที่สอนวันนั้น */
+    videoUrl: text('video_url'),
     /** แทนคาบของวันที่ (ไม่ผูกกับวันปิดโรงเรียนก็ได้) และหมายเหตุ */
     forDate: text('for_date'),
     note: text('note').notNull().default(''),

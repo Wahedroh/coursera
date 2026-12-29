@@ -703,6 +703,7 @@ export async function makeupItems(db: Db, where: SQL | undefined): Promise<Makeu
     periods: slotPeriods(m),
     mode: m.mode as MakeupMode,
     meetUrl: m.meetUrl,
+    videoUrl: m.videoUrl,
     forDate: m.forDate,
     note: m.note,
     closure: cReason ? { reason: cReason as ClosureReason, note: cNote ?? '' } : null,
@@ -801,7 +802,7 @@ export async function owedMakeups(db: Db): Promise<OwedMakeups> {
 /** คาบชดเชยของวันนี้ (ใช้กับแจ้งเตือนครู) */
 export async function makeupsOn(db: Db, date: string) {
   return db
-    .select({ id: makeupClasses.id, classId: makeupClasses.classId, start: makeupClasses.start, end: makeupClasses.end, mode: makeupClasses.mode, meetUrl: makeupClasses.meetUrl })
+    .select({ id: makeupClasses.id, classId: makeupClasses.classId, start: makeupClasses.start, end: makeupClasses.end, mode: makeupClasses.mode, meetUrl: makeupClasses.meetUrl, videoUrl: makeupClasses.videoUrl })
     .from(makeupClasses)
     .innerJoin(classes, eq(classes.id, makeupClasses.classId))
     .where(and(eq(makeupClasses.date, date), eq(classes.archived, false)))
