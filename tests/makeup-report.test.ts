@@ -132,6 +132,12 @@ describe('สรุปและหลักฐาน', () => {
     expect(missingEvidence(jan[0])).toHaveLength(2)
     expect(await json(await getJson('/api/teacher/makeup-report', cookie))).toHaveLength(2)
     expect((await getJson('/api/teacher/makeup-report?month=2030-13', cookie)).status).toBe(400)
+    // สัปดาห์ ส.–ศ.
+    const week = async (q: string) => (await json(await getJson(`/api/teacher/makeup-report?${q}`, cookie))).map((m: { date: string }) => m.date)
+    expect(await week('from=2030-01-05&to=2030-01-11')).toEqual(['2030-01-09'])
+    expect(await week('from=2030-01-26&to=2030-02-01')).toEqual(['2030-02-01'])
+    expect(await week('from=2030-01-12&to=2030-01-18')).toEqual([])
+    for (const q of ['from=2030-01-05', 'from=x&to=2030-01-11']) expect((await getJson(`/api/teacher/makeup-report?${q}`, cookie)).status).toBe(400)
     expect((await getJson('/api/teacher/makeup-report')).status).toBe(401)
     expect(durationText('20:30', '22:30')).toBe('2 ชม.')
     expect(durationText('13:40', '15:00')).toBe('1 ชม. 20 นาที')
