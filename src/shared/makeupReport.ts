@@ -43,12 +43,12 @@ export function evidenceLabel(kind: EvidenceKind, mode: MakeupMode): string {
 }
 export type Evidence = Partial<Record<EvidenceKind, string>>
 /** หลักฐานที่ยังขาด (ออนไลน์นับลิงก์ Meet · ออนไซต์นับลิงก์คลิป YouTube) */
-export function missingEvidence(m: { mode: MakeupMode; meetUrl: string | null; videoUrl: string | null; evidence: Evidence }): string[] {
+export function missingEvidence(m: { mode: MakeupMode; meetUrl: string | null; videoUrls: string[]; evidence: Evidence }): string[] {
   const out = evidenceKinds(m.mode)
     .filter((k) => !m.evidence[k])
     .map((k) => evidenceLabel(k, m.mode))
   if (m.mode === 'online' && !m.meetUrl) out.push('ลิงก์ Google Meet')
-  if (m.mode === 'onsite' && !m.videoUrl) out.push('ลิงก์คลิป YouTube')
+  if (m.mode === 'onsite' && !m.videoUrls.length) out.push('ลิงก์คลิป YouTube')
   return out
 }
 export const evidenceTotal = (mode: MakeupMode) => (mode === 'online' ? 4 : 3)
@@ -62,15 +62,21 @@ export const meetInputSchema = z.object({
     .refine((u) => u === '' || /^https:\/\/[^\s]+$/.test(u), 'ลิงก์ต้องขึ้นต้นด้วย https://'),
 })
 
-/** ลิงก์ YouTube ทุกรูปแบบ → https://youtu.be/<รหัส> · ว่าง = เอาออก */
-export const videoLinkSchema = z.object({
-  videoUrl: z
-    .string()
-    .trim()
-    .max(500)
-    .refine((u) => u === '' || parseYouTubeId(u) !== null, 'ลิงก์ YouTube ไม่ถูกต้อง')
-    .transform((u) => (u ? `https://youtu.be/${parseYouTubeId(u)}` : '')),
+/** ลิงก์ YouTube ทุกรูปแบบ → https://youtu.be/<รหัส> · ไม่ใช่คลิป YouTube = null */
+export const clipUrl = (input: string) => {
+  const id = parseYouTubeId(input)
+  return id && `https://youtu.be/${id}`
+}
+export const MAX_CLIPS = 10
+/** คลิปทั้งหมดของคาบ (ส่งรายการเต็มทุกครั้ง · คลิปซ้ำเก็บครั้งเดียว · ว่าง = เอาออกหมด) */
+export const clipsInputSchema = z.object({
+  videoUrls: z
+    .array(z.string().max(500).refine((u) => clipUrl(u) !== null, 'ลิงก์ YouTube ไม่ถูกต้อง'))
+    .max(MAX_CLIPS)
+    .transform((us) => [...new Set(us.map((u) => clipUrl(u)!))]),
 })
+/** คอลัมน์ video_url: บรรทัดละลิงก์ */
+export const splitClips = (v: string | null) => (v ? v.split('\n') : [])
 
 // ---------- สรุป ----------
 export type AttendanceCount = Record<AttendanceStatus, number>

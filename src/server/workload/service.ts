@@ -29,7 +29,7 @@ import { apiError } from '../http'
 import type { PayDayLine } from '../../shared/teachingPay'
 import { createAnnouncements } from '../announcements/service'
 import { currentTerm } from '../terms/service'
-import { missedLeft, makeupPeriods, type MissedDay } from '../../shared/makeupReport'
+import { missedLeft, makeupPeriods, splitClips, type MissedDay } from '../../shared/makeupReport'
 import { removeFiles } from '../storage/service'
 
 const DAY = 86400_000
@@ -703,7 +703,7 @@ export async function makeupItems(db: Db, where: SQL | undefined): Promise<Makeu
     periods: slotPeriods(m),
     mode: m.mode as MakeupMode,
     meetUrl: m.meetUrl,
-    videoUrl: m.videoUrl,
+    videoUrls: splitClips(m.videoUrl),
     forDate: m.forDate,
     note: m.note,
     closure: cReason ? { reason: cReason as ClosureReason, note: cNote ?? '' } : null,
@@ -801,9 +801,10 @@ export async function owedMakeups(db: Db): Promise<OwedMakeups> {
 
 /** คาบชดเชยของวันนี้ (ใช้กับแจ้งเตือนครู) */
 export async function makeupsOn(db: Db, date: string) {
-  return db
+  const rows = await db
     .select({ id: makeupClasses.id, classId: makeupClasses.classId, start: makeupClasses.start, end: makeupClasses.end, mode: makeupClasses.mode, meetUrl: makeupClasses.meetUrl, videoUrl: makeupClasses.videoUrl })
     .from(makeupClasses)
     .innerJoin(classes, eq(classes.id, makeupClasses.classId))
     .where(and(eq(makeupClasses.date, date), eq(classes.archived, false)))
+  return rows.map(({ videoUrl, ...m }) => ({ ...m, videoUrls: splitClips(videoUrl) }))
 }

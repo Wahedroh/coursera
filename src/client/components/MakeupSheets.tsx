@@ -28,7 +28,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 /** หนึ่งคาบต่อหนึ่งหน้า: รายละเอียด · มา/ลา/ขาด · รูปหลักฐาน */
 function DetailPage({ m, teacher }: { m: MakeupReportItem; teacher: string }) {
   const a = m.attendance && attendanceSummary(m.attendance)
-  const link = m.mode === 'online' ? m.meetUrl : m.videoUrl
+  const links = m.mode === 'onsite' ? m.videoUrls : m.meetUrl ? [m.meetUrl] : []
   return (
     <section data-page className={page} style={size}>
       <header className="border-b-[3px] border-stone-800 pb-3">
@@ -57,13 +57,16 @@ function DetailPage({ m, teacher }: { m: MakeupReportItem; teacher: string }) {
             {m.missed && ` จากที่ขาด ${m.missed.closed} คาบ (${m.missed.madeUp >= m.missed.closed ? 'ชดครบแล้ว' : `ยังเหลือ ${m.missed.closed - m.missed.madeUp} คาบ`})`}
           </Row>
           <Row label={m.mode === 'online' ? 'ลิงก์ Google Meet' : 'คลิปการสอน (YouTube)'}>
-            {link ? (
-              <span data-href={link} className="break-all text-blue-700 underline">
-                {link}
-              </span>
-            ) : (
-              'ยังไม่ได้ใส่'
-            )}
+            {links.length
+              ? links.map((u, i) => (
+                  <div key={u}>
+                    {links.length > 1 && `${i + 1}. `}
+                    <span data-href={u} className="break-all text-blue-700 underline">
+                      {u}
+                    </span>
+                  </div>
+                ))
+              : 'ยังไม่ได้ใส่'}
           </Row>
           {m.note && <Row label="หมายเหตุ">{m.note}</Row>}
         </tbody>
