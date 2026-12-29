@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { todayBangkok } from '../../shared/attendance'
 import { monthRange } from '../../shared/calendar'
 import { joinClasses, shortSchool, sortEntries, type BoardEntry, type CalendarBoard } from '../../shared/calendarBoard'
-import { CLOSURE_LABEL, closureText, type ClosureReason, type Stop } from '../../shared/workload'
+import { CLOSURE_LABEL, closureText, makeupLeft, type ClosureReason, type Stop } from '../../shared/workload'
 import type { Db } from '../db/client'
 import { teacherItems } from '../teacherWeek/service'
 import { isPaused } from '../timetable/service'
@@ -13,8 +13,8 @@ const addDay = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) +
 const span = (s: Stop) => (s.end ? `${s.start}–${s.end}` : s.start)
 const classList = (s: Stop) => s.classes.map((c) => `${c.name}${c.periods ? ` ${c.periods} คาบ` : ''}`).join(', ')
 
-/** งดสอนที่ต้องชดเชย แต่ยังมีห้องที่ยังไม่ได้ชด */
-const owed = (s: Stop) => !!s.closed?.makeupNeeded && s.classes.some((c) => !s.closed!.madeUp.some((m) => m.classId === c.id))
+/** งดสอนที่ต้องชดเชย แต่ยังมีห้องที่ชดไม่ครบ */
+const owed = (s: Stop) => !!s.closed?.makeupNeeded && makeupLeft(s).some((c) => c.left > 0)
 
 function stopEntries(stops: Stop[]): BoardEntry[] {
   const out: BoardEntry[] = []

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { getDb, newId } from '../src/server/db/client'
 import { classes } from '../src/server/db/schema'
 import { generateTeacherNotifications } from '../src/server/teacherNotify/service'
-import { countTrips, navUrl, parsePlace, slotPeriods } from '../src/shared/workload'
+import { countTrips, makeupLeft, navUrl, parsePlace, slotPeriods } from '../src/shared/workload'
 import { paySheet, teachingPay } from '../src/shared/teachingPay'
 import { del, getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass, seedStudent, studentCookie } from './helpers'
 
@@ -255,21 +255,37 @@ describe('สอนชดเชย', () => {
     expect((await closedOn('2030-01-07')).madeUp).toEqual([])
     // ม.5 ชดแทนวันที่ 7 · ม.1 ชดออนไลน์แทนวันที่ 7 · คาบชดของวันที่ 8 ไม่ทำให้วันที่ 7 ชดแล้ว
     await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite', forDate: '2030-01-07' }, { cookie })
-    expect((await closedOn('2030-01-07')).madeUp).toEqual([{ classId: a.classId, date: '2030-01-12', mode: 'onsite' }])
+    expect((await closedOn('2030-01-07')).madeUp).toEqual([{ classId: a.classId, date: '2030-01-12', mode: 'onsite', periods: 2 }])
     await postJson('/api/teacher/makeups', { closureId: cid, classIds: [a2], date: '2030-01-13', start: '19:00', end: '19:50', mode: 'online', meetUrl: 'https://meet.google.com/abc-defg-hij', forDate: '2030-01-08' }, { cookie })
     expect((await closedOn('2030-01-07')).madeUp.map((m: { classId: string }) => m.classId)).toEqual([a.classId])
-    expect((await closedOn('2030-01-08')).madeUp).toEqual([{ classId: a2, date: '2030-01-13', mode: 'online' }])
+    expect((await closedOn('2030-01-08')).madeUp).toEqual([{ classId: a2, date: '2030-01-13', mode: 'online', periods: 1 }])
     // ช่วงเดียวกันในหน้าภาระสอนก็มีข้อมูลเดียวกัน
     const w = await json(await getJson('/api/teacher/workload?from=2030-01-07&to=2030-01-07', cookie))
     expect(w.days[0].stops.find((s: { closed: unknown }) => s.closed).closed.madeUp).toHaveLength(1)
   })
 
-  it('คาบชดที่ไม่ระบุวันแทน: นับว่าชดแล้วเฉพาะการปิดวันเดียว', async () => {
+  it('ชดบางส่วน: บอกจำนวนคาบที่ชด · ชดครบเมื่อครบทุกคาบ · ปฏิทินใหญ่ยังค้างจนกว่าจะครบ', async () => {
+    const { cookie, a } = await setup()
+    const { id: cid } = await json(await postJson('/api/teacher/closures', { schoolId: a.schoolId, from: '2030-01-07', to: '2030-01-07', reason: 'leave', note: '' }, { cookie }))
+    const left = async () => {
+      const stop = (await json(await getJson('/api/teacher/route/day?date=2030-01-07', cookie))).stops.find((s: { closed: unknown }) => s.closed)
+      return makeupLeft(stop).find((c) => c.id === a.classId)!.left
+    }
+    const add = (date: string) => postJson('/api/teacher/makeups', { closureId: cid, classIds: [a.classId], date, start: '09:00', end: '09:50', mode: 'online', periods: 1 }, { cookie })
+    expect(await left()).toBe(2)
+    await add('2030-01-12')
+    expect(await left()).toBe(1)
+    await add('2030-01-13')
+    expect(await left()).toBe(0)
+    expect((await add('2030-01-14')).status).toBe(400)
+  })
+
+  it('คาบชดที่ไม่ระบุวันแทน: การปิดวันเดียวนับให้วันนั้น', async () => {
     const { cookie, a } = await setup()
     const { id: one } = await json(await postJson('/api/teacher/closures', { schoolId: a.schoolId, from: '2030-01-07', to: '2030-01-07', reason: 'school-event', note: '' }, { cookie }))
     await postJson('/api/teacher/makeups', { closureId: one, classIds: [a.classId], date: '2030-01-12', start: '09:00', end: '10:40', mode: 'onsite' }, { cookie })
     const day = await json(await getJson('/api/teacher/route/day?date=2030-01-07', cookie))
-    expect(day.stops.find((s: { closed: unknown }) => s.closed).closed.madeUp).toEqual([{ classId: a.classId, date: '2030-01-12', mode: 'onsite' }])
+    expect(day.stops.find((s: { closed: unknown }) => s.closed).closed.madeUp).toEqual([{ classId: a.classId, date: '2030-01-12', mode: 'onsite', periods: 2 }])
   })
 
   it('ค้างชดเชย → นัดที่โรงเรียน (นับเดินทาง) + ออนไลน์ Meet (ไม่นับเดินทาง) → ครบ · วันหยุดราชการก็ต้องชดเชย', async () => {
@@ -443,7 +459,7 @@ describe('ลาบางคาบ (เฉพาะห้อง)', () => {
     m = await summary()
     expect(m.totals).toMatchObject({ closed: 2, madeUp: 2, owed: 0 })
     const day = (await json(await getJson('/api/teacher/workload?from=2030-01-07&to=2030-01-07', cookie))).days[0]
-    expect(day.stops[2].closed.madeUp).toEqual([{ classId: b.classId, date: '2030-01-12', mode: 'onsite' }])
+    expect(day.stops[2].closed.madeUp).toEqual([{ classId: b.classId, date: '2030-01-12', mode: 'onsite', periods: 2 }])
   })
 
   it('ลาทั้งห้อง (ไม่ระบุคาบ) · ลาเกินคาบที่มี = ทั้งห้อง · ตรวจข้อมูล', async () => {
