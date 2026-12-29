@@ -200,8 +200,8 @@ export type Stop = {
     /** ลาเฉพาะห้อง (บางคาบ) ไม่ใช่ปิดทั้งโรงเรียน */
     classOnly: boolean
     makeupNeeded: boolean
-    /** คาบชดเชยที่สอนแทนคาบที่ปิดนี้แล้ว (ต่อห้อง) — ห้องในจุดนี้ที่อยู่ในรายการ = ชดแล้ว */
-    madeUp: { classId: string; date: string; mode: MakeupMode }[]
+    /** คาบชดเชยที่นับให้คาบที่ปิดนี้ (ต่อห้อง · periods = นับให้จุดนี้กี่คาบ) — ครบหรือยังดูที่ makeupLeft */
+    madeUp: { classId: string; date: string; mode: MakeupMode; periods: number }[]
   } | null
   lat: number | null
   lng: number | null
@@ -212,6 +212,9 @@ export type Stop = {
   /** คาบสอนชดเชย */
   makeup?: { id: string; mode: MakeupMode; meetUrl: string | null; forDate: string | null; reason: ClosureReason | null; note: string }
 }
+/** คาบที่ปิดนี้ยังขาดอีกกี่คาบ (ต่อห้อง · ห้องที่ชดครบแล้ว = 0) */
+export const makeupLeft = (s: Pick<Stop, 'classes' | 'closed'>) =>
+  s.classes.map((c) => ({ ...c, left: Math.max(0, c.periods - (s.closed?.madeUp ?? []).filter((m) => m.classId === c.id).reduce((n, m) => n + m.periods, 0)) }))
 export type DayPlan = { date: string; weekday: number; stops: Stop[]; periods: number; closedPeriods: number; trips: number }
 
 /** นับการเดินทาง: จำนวนครั้งที่ย้ายไปอีกที่ (เช้า A + บ่าย B = 2 · A → B → A = 3) ไม่นับที่ที่ปิด

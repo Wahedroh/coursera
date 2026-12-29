@@ -324,7 +324,8 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await t.getByTestId('owed-makeup-banner').click()
   await t.getByLabel('วันที่').fill('2030-01-07')
   // นัดสอนชดเชยออนไลน์ (Google Meet) วันถัดไป
-  await t.getByRole('button', { name: '↺ นัดสอนชดเชย…' }).click()
+  await expect(t.getByTestId('day-stops')).toContainText('ขาดอีก 3 คาบ')
+  await t.getByRole('button', { name: '↺ ชด 3 คาบ' }).click()
   await t.getByRole('radio', { name: 'ออนไลน์ (Google Meet)' }).click()
   await t.getByLabel('ลิงก์ Google Meet').fill('https://meet.google.com/abc-defg-hij')
   // ชดน้อยกว่าที่ขาดได้ · เกินไม่ได้ (คาบเดิม 100 นาทีนับ 3 คาบ → คาบละ ~33 นาที)
@@ -340,9 +341,9 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await expect(t.getByRole('link', { name: 'เปิด Meet' })).toHaveAttribute('href', 'https://meet.google.com/abc-defg-hij')
   await expect(t.getByTestId('day-summary')).toContainText('2 คาบ · 0 ที่')
   await t.getByRole('button', { name: 'วันก่อน' }).click()
-  // คาบที่ปิดบอกว่าชดแล้ว (ชดออนไลน์วันถัดไป)
-  await expect(t.getByTestId('day-stops').getByTestId('made-up')).toContainText(/✓ ชดแล้ว .+ ออนไลน์/)
-  await expect(t.getByTestId('day-stops')).not.toContainText('ต้องสอนชดเชย')
+  // คาบที่ปิดบอกว่าชดไปกี่คาบ ขาดอีกกี่คาบ
+  await expect(t.getByTestId('day-stops').getByTestId('made-up')).toContainText(/ขาดอีก 1 คาบ.*ชดแล้ว 2 จาก 3 คาบ \(.+ ออนไลน์\)/)
+  await expect(t.getByRole('button', { name: '↺ ชด 1 คาบ' })).toBeVisible()
   // เพิ่มคาบสอนชดเชยเอง: เลือกวันที่ขาด → เหลือ 1 คาบ · หมายเหตุ
   const mk = t.getByTestId('makeup-card')
   await expect(mk.getByTestId('makeup-list')).toContainText('โรงเรียนทดสอบ ชั้น 1')
@@ -357,6 +358,9 @@ test('ภาระสอน: ตั้งเป้าคาบ → แก้จ�
   await mk.getByRole('button', { name: 'บันทึกคาบชดเชย' }).click()
   await expect(mk.getByTestId('makeup-list')).toContainText('ครูไปอบรม')
   await expect(mk.getByTestId('makeup-list')).toContainText('แทนคาบ')
+  // ครบแล้ว: ไม่มีปุ่มชด
+  await expect(t.getByTestId('day-stops').getByTestId('made-up')).toContainText('✓ ชดครบ 3 คาบ')
+  await expect(t.getByRole('button', { name: /^↺ ชด/ })).toHaveCount(0)
 
   const link = t.getByLabel('ลิงก์แผนที่ โรงเรียนทดสอบ')
   await link.fill('6.4123, 101.8234')

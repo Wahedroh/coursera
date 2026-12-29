@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
 import { WEEKDAY_LABEL } from '../../shared/timetable'
-import { CLOSURE_LABEL, CLOSURE_REASONS, NAV_LEAD_OPTIONS, navLeadLabel, type Appointment, type Closure, type ClosureReason, type DayPlan, type MakeupItem, type OwedMakeups, type SchoolPlace } from '../../shared/workload'
+import { CLOSURE_LABEL, CLOSURE_REASONS, NAV_LEAD_OPTIONS, makeupLeft, navLeadLabel, type Appointment, type Closure, type ClosureReason, type DayPlan, type MakeupItem, type OwedMakeups, type SchoolPlace, type Stop } from '../../shared/workload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import CompanionDay from '../components/CompanionDay'
 import MakeupForm from '../components/MakeupForm'
@@ -18,6 +18,9 @@ const todayStr = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
 const thai = (d: string) => new Intl.DateTimeFormat('th-TH', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(d))
 const short = (d: string) => new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(d))
+
+/** คาบที่ปิดนี้ยังขาดรวมกี่คาบ */
+const owedPeriods = (s: Stop) => makeupLeft(s).reduce((n, c) => n + c.left, 0)
 
 type CloseTarget = { schoolId: string | null; name: string }
 
@@ -166,16 +169,20 @@ export default function TeacherRoute() {
                       </span>
                       <MadeUpBadge stop={s} />
                       <div className="flex flex-wrap gap-2 w-full">
-                        <button
-                          type="button"
-                          className="rounded-lg bg-blue-100 text-blue-900 px-2.5 py-1 text-xs font-bold"
-                          onClick={() => setMakingUp({ closureId: s.closed!.closureId, date, classIds: s.classes.map((c) => c.id) })}
-                        >
-                          ↺ นัดสอนชดเชย…
-                        </button>
-                        <button type="button" className="rounded-lg bg-white border-2 border-line px-2 py-0.5 text-xs font-bold" onClick={() => void setNeeded(s.closed!.closureId, !s.closed!.makeupNeeded)}>
-                          {s.closed.makeupNeeded ? 'ไม่ต้องชดเชย' : 'ต้องชดเชย'}
-                        </button>
+                        {owedPeriods(s) > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              className={`min-h-9 rounded-lg px-3 py-1 text-sm font-bold ${s.closed.makeupNeeded ? 'bg-board text-white' : 'bg-blue-100 text-blue-900'}`}
+                              onClick={() => setMakingUp({ closureId: s.closed!.closureId, date, classIds: makeupLeft(s).filter((c) => c.left).map((c) => c.id) })}
+                            >
+                              ↺ ชด {owedPeriods(s)} คาบ
+                            </button>
+                            <button type="button" className="rounded-lg bg-white border-2 border-line px-2 py-0.5 text-xs font-bold" onClick={() => void setNeeded(s.closed!.closureId, !s.closed!.makeupNeeded)}>
+                              {s.closed.makeupNeeded ? 'ไม่ต้องชดเชย' : 'ต้องชดเชย'}
+                            </button>
+                          </>
+                        )}
                         <button type="button" className="rounded-lg bg-white border-2 border-line px-2 py-0.5 text-xs font-bold" onClick={() => void removeClosure(s.closed!.closureId)}>
                           {s.closed.classOnly ? 'ยกเลิกการลา' : 'ยกเลิกการปิด'}
                         </button>

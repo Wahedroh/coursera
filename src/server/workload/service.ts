@@ -50,7 +50,7 @@ type SlotRow = { id: string; classId: string; weekday: number; start: string; en
 type MakeupRow = typeof makeupClasses.$inferSelect
 type ClosureRow = typeof schoolClosures.$inferSelect
 type SchoolRow = SchoolPlace & { countPeriods: boolean; countTrips: boolean }
-type Ctx = { classes: Map<string, ClassRow>; schools: Map<string, SchoolRow>; slots: SlotRow[]; closures: ClosureRow[]; appts: Appointment[]; makeups: MakeupRow[]; makeupFor: Map<string, ClosureRow>; madeUpFor: MakeupRow[] }
+type Ctx = { classes: Map<string, ClassRow>; schools: Map<string, SchoolRow>; slots: SlotRow[]; closures: ClosureRow[]; appts: Appointment[]; makeups: MakeupRow[]; makeupFor: Map<string, ClosureRow>; /** คาบชดที่นับให้การปิดในช่วงนี้ + วันที่นับให้ */ madeUpFor: { row: MakeupRow; day: string }[] }
 
 async function activeClasses(db: Db): Promise<ClassRow[]> {
   return db.select({ id: classes.id, name: classes.name, schoolId: classes.schoolId, weeklyPeriods: classes.weeklyPeriods }).from(classes).where(eq(classes.archived, false)).orderBy(classes.name)
@@ -102,9 +102,12 @@ async function loadCtx(db: Db, from: string, to: string, withSlots = true): Prom
   const linked = [...new Set(makeups.map((m) => m.closureId).filter((x): x is string => !!x))]
   const linkedRows = linked.length ? await db.select().from(schoolClosures).where(inArray(schoolClosures.id, linked)) : []
   // คาบชดเชยที่ผูกกับการปิดในช่วงนี้ (วันที่ชดอยู่นอกช่วงก็ได้) — ใช้บอกว่าคาบที่ปิด "ชดแล้ว"
-  const closureIds = closures.map((c) => c.id)
-  const madeUpFor: MakeupRow[] = []
-  for (let i = 0; i < closureIds.length; i += 90) madeUpFor.push(...(await db.select().from(makeupClasses).where(inArray(makeupClasses.closureId, closureIds.slice(i, i + 90)))))
+  const made = await makeupsFor(db, closures.map((c) => c.id))
+  const { dayOf } = assignMissed(closures, cls, slots, made, () => '')
+  const madeUpFor = made.flatMap((row) => {
+    const day = dayOf.get(row.id)?.date
+    return day ? [{ row, day }] : []
+  })
   return {
     classes: classMap,
     schools: new Map(sch.map((s) => [s.id, s])),
@@ -232,15 +235,22 @@ function planDay(ctx: Ctx, date: string, paused: boolean): DayPlan {
     if (teach > 0) addSchool(c, s.start, teach === periods ? s.end : split, teach, null)
     if (teach < periods) addSchool(c, teach > 0 ? split : s.start, s.end, periods - teach, classClosureOf(ctx, c.id, date))
   }
-  // คาบที่ปิด: ห้องไหนสอนชดแล้ว — คาบชดของการปิดนี้ ที่ระบุว่าแทนวันนี้ (ไม่ระบุวัน = นับเฉพาะการปิดวันเดียว)
+  // คาบที่ปิด: ห้องไหนสอนชดแล้วกี่คาบ (วันที่นับให้ = เหมือนหน้าสรุปสอนชดเชย)
+  // ห้องเดียวกันมีหลายช่วงในวันนั้น → นับเติมทีละช่วง ไม่นับซ้ำ
+  const pool = ctx.madeUpFor.filter((m) => m.day === date).map((m) => ({ row: m.row, left: slotPeriods(m.row) }))
   for (const st of stops) {
     if (!st.closed) continue
-    const cl = ctx.closures.find((c) => c.id === st.closed!.closureId)
-    const ids = new Set(st.classes.map((c) => c.id))
-    st.closed.madeUp = ctx.madeUpFor
-      .filter((m) => m.closureId === st.closed!.closureId && ids.has(m.classId) && (m.forDate === date || (m.forDate === null && cl?.fromDate === cl?.toDate)))
-      .sort((x, y) => x.date.localeCompare(y.date) || x.start.localeCompare(y.start))
-      .map((m) => ({ classId: m.classId, date: m.date, mode: m.mode }))
+    for (const c of st.classes) {
+      let need = c.periods
+      for (const m of pool) {
+        if (!need) break
+        if (!m.left || m.row.closureId !== st.closed.closureId || m.row.classId !== c.id) continue
+        const periods = Math.min(need, m.left)
+        need -= periods
+        m.left -= periods
+        st.closed.madeUp.push({ classId: c.id, date: m.row.date, mode: m.row.mode, periods })
+      }
+    }
   }
   const counted = stops.filter((s) => s.countPeriods)
   return {
@@ -599,7 +609,6 @@ async function makeupsFor(db: Db, closureIds: string[]): Promise<MakeupRow[]> {
   return out
 }
 
-/** คาบที่ขาดแยก ห้อง × วัน และคาบชดแต่ละครั้งนับให้วันไหน (ไม่ได้ระบุวัน → เติมวันแรกที่ยังไม่ครบ) */
 export async function missedDays(db: Db, closures: ClosureRow[]): Promise<{ days: MissedDay[]; dayOf: Map<string, MissedDay> }> {
   if (!closures.length) return { days: [], dayOf: new Map() }
   const [cls, sch, slots, made] = await Promise.all([
@@ -608,6 +617,10 @@ export async function missedDays(db: Db, closures: ClosureRow[]): Promise<{ days
     historySlots(db),
     makeupsFor(db, closures.map((c) => c.id)),
   ])
+  return assignMissed(closures, cls, slots, made, (id) => sch.find((s) => s.id === id)?.name ?? '')
+}
+/** คาบที่ขาดแยก ห้อง × วัน และคาบชดแต่ละครั้งนับให้วันไหน (ไม่ได้ระบุวัน → เติมวันแรกที่ยังไม่ครบ) */
+function assignMissed(closures: ClosureRow[], cls: ClassRow[], slots: SlotRow[], made: MakeupRow[], schoolName: (id: string) => string): { days: MissedDay[]; dayOf: Map<string, MissedDay> } {
   const days: MissedDay[] = []
   const dayOf = new Map<string, MissedDay>()
   for (const c of closures) {
@@ -619,7 +632,7 @@ export async function missedDays(db: Db, closures: ClosureRow[]): Promise<{ days
         classId: k.id,
         className: k.name,
         schoolId: k.schoolId,
-        schoolName: sch.find((s) => s.id === k.schoolId)?.name ?? '',
+        schoolName: schoolName(k.schoolId),
         date: x.date,
         reason: c.reason as ClosureReason,
         note: c.note,
