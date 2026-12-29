@@ -121,7 +121,7 @@ describe('สรุปและหลักฐาน', () => {
     expect((await getJson(`/api/teacher/makeup-report/${id}`, cookie)).status).toBe(404)
   })
 
-  it('ออนไซต์ใช้รูป 2 รูป · รายเดือน/ทั้งเทอม · เดือนผิดรูปแบบ', async () => {
+  it('ออนไซต์ใช้รูป 2 รูป + ลิงก์คลิป YouTube · รายเดือน/ทั้งเทอม · เดือนผิดรูปแบบ', async () => {
     const { cookie, a, b, add } = await setup()
     const { ids } = await json(await add(b, '09:00', '10:20', { mode: 'onsite' }))
     await add(a, '09:00', '10:00', { date: '2030-02-01' })
@@ -129,7 +129,16 @@ describe('สรุปและหลักฐาน', () => {
     expect((await putJson(`/api/teacher/makeup-report/${ids[0]}/meet`, { meetUrl: '' }, cookie)).status).toBe(400)
     const jan = await json(await getJson('/api/teacher/makeup-report?month=2030-01', cookie))
     expect(jan).toHaveLength(1)
-    expect(missingEvidence(jan[0])).toHaveLength(2)
+    expect(missingEvidence(jan[0])).toHaveLength(3)
+    // คลิป YouTube ที่สอนวันนั้น: ทุกรูปแบบลิงก์ → youtu.be · ลิงก์อื่นไม่รับ · เว้นว่าง = เอาออก · คาบออนไลน์ใช้ไม่ได้
+    const video = (id: string, videoUrl: string) => putJson(`/api/teacher/makeup-report/${id}/video`, { videoUrl }, cookie)
+    const saved = await json(await video(ids[0], ' https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s '))
+    expect(saved.videoUrl).toBe('https://youtu.be/dQw4w9WgXcQ')
+    expect(missingEvidence(saved)).toHaveLength(2)
+    expect((await video(ids[0], 'https://drive.google.com/file/d/1')).status).toBe(400)
+    expect((await json(await video(ids[0], ''))).videoUrl).toBeNull()
+    const [feb] = await json(await getJson('/api/teacher/makeup-report?month=2030-02', cookie))
+    expect((await video(feb.id, 'https://youtu.be/dQw4w9WgXcQ')).status).toBe(400)
     expect(await json(await getJson('/api/teacher/makeup-report', cookie))).toHaveLength(2)
     expect((await getJson('/api/teacher/makeup-report?month=2030-13', cookie)).status).toBe(400)
     // สัปดาห์ ส.–ศ.

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { AttendanceStatus } from './attendance'
+import { parseYouTubeId } from './videos'
 import type { ClosureReason, MakeupItem, MakeupMode } from './workload'
 
 /** คาบที่ขาดสอนของห้องหนึ่งในวันหนึ่ง */
@@ -41,15 +42,16 @@ export function evidenceLabel(kind: EvidenceKind, mode: MakeupMode): string {
   return kind === 'start' ? `${what} หลังเริ่ม ${EVIDENCE_MINUTES} นาที` : `${what} ก่อนหมดคาบ ${EVIDENCE_MINUTES} นาที`
 }
 export type Evidence = Partial<Record<EvidenceKind, string>>
-/** หลักฐานที่ยังขาด (ออนไลน์นับลิงก์ Meet ด้วย) */
-export function missingEvidence(m: { mode: MakeupMode; meetUrl: string | null; evidence: Evidence }): string[] {
+/** หลักฐานที่ยังขาด (ออนไลน์นับลิงก์ Meet · ออนไซต์นับลิงก์คลิป YouTube) */
+export function missingEvidence(m: { mode: MakeupMode; meetUrl: string | null; videoUrl: string | null; evidence: Evidence }): string[] {
   const out = evidenceKinds(m.mode)
     .filter((k) => !m.evidence[k])
     .map((k) => evidenceLabel(k, m.mode))
   if (m.mode === 'online' && !m.meetUrl) out.push('ลิงก์ Google Meet')
+  if (m.mode === 'onsite' && !m.videoUrl) out.push('ลิงก์คลิป YouTube')
   return out
 }
-export const evidenceTotal = (mode: MakeupMode) => (mode === 'online' ? 4 : 2)
+export const evidenceTotal = (mode: MakeupMode) => (mode === 'online' ? 4 : 3)
 
 export const evidenceInputSchema = z.object({ key: z.string().regex(/^evi\/[A-Za-z0-9]+\.(jpg|png|webp)$/) })
 export const meetInputSchema = z.object({
@@ -58,6 +60,16 @@ export const meetInputSchema = z.object({
     .trim()
     .max(500)
     .refine((u) => u === '' || /^https:\/\/[^\s]+$/.test(u), 'ลิงก์ต้องขึ้นต้นด้วย https://'),
+})
+
+/** ลิงก์ YouTube ทุกรูปแบบ → https://youtu.be/<รหัส> · ว่าง = เอาออก */
+export const videoLinkSchema = z.object({
+  videoUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((u) => u === '' || parseYouTubeId(u) !== null, 'ลิงก์ YouTube ไม่ถูกต้อง')
+    .transform((u) => (u ? `https://youtu.be/${parseYouTubeId(u)}` : '')),
 })
 
 // ---------- สรุป ----------

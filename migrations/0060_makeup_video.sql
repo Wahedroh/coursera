@@ -1,0 +1,1 @@
+ALTER TABLE `makeup_classes` ADD `video_url` text;
