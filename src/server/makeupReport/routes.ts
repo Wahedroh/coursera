@@ -1,13 +1,13 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { monthSchema } from '../../shared/companions'
-import { EVIDENCE_KINDS, evidenceInputSchema, meetInputSchema, videoLinkSchema } from '../../shared/makeupReport'
+import { clipsInputSchema, EVIDENCE_KINDS, evidenceInputSchema, meetInputSchema } from '../../shared/makeupReport'
 import { requireTeacher } from '../auth/middleware'
 import { getDb, now } from '../db/client'
 import type { AppEnv } from '../env'
 import { apiError, parseBody } from '../http'
 import { termMissedDays } from '../workload/service'
-import { makeupReport, makeupReportOne, putEvidence, removeEvidence, setMeetUrl, setVideoUrl, termMakeupReport } from './service'
+import { makeupReport, makeupReportOne, putEvidence, removeEvidence, setMeetUrl, setVideoUrls, termMakeupReport } from './service'
 
 /** สรุปสอนชดเชย + หลักฐาน (ครูเท่านั้น) */
 export const teacherMakeupReportRoutes = new Hono<AppEnv>()
@@ -42,7 +42,7 @@ teacherMakeupReportRoutes.put('/makeup-report/:id/meet', async (c) => {
 })
 teacherMakeupReportRoutes.put('/makeup-report/:id/video', async (c) => {
   const id = c.req.param('id')
-  await setVideoUrl(getDb(c.env), id, (await parseBody(c, videoLinkSchema)).videoUrl)
+  await setVideoUrls(getDb(c.env), id, (await parseBody(c, clipsInputSchema)).videoUrls)
   return c.json(await makeupReportOne(getDb(c.env), id))
 })
 teacherMakeupReportRoutes.put('/makeup-report/:id/evidence/:kind', async (c) => {

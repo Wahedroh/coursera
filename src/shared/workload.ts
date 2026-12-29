@@ -153,8 +153,8 @@ export type MakeupItem = {
   periods: number
   mode: MakeupMode
   meetUrl: string | null
-  /** ออนไซต์: ลิงก์คลิป YouTube ที่สอนวันนั้น */
-  videoUrl: string | null
+  /** ออนไซต์: ลิงก์คลิป YouTube ที่สอนวันนั้น (ได้หลายคลิป) */
+  videoUrls: string[]
   forDate: string | null
   note: string
   closure: { reason: ClosureReason; note: string } | null
