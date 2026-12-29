@@ -428,6 +428,13 @@
       "when": 1798556005399,
       "tag": "0060_makeup_video",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1798566811351,
+      "tag": "0061_written_exam",
+      "breakpoints": true
     }
   ]
 }

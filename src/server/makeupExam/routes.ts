@@ -6,6 +6,7 @@ import { getDb, now } from '../db/client'
 import type { AppEnv, SessionInfo } from '../env'
 import { apiError, parseBody } from '../http'
 import {
+  addWork,
   approveMakeup,
   createExamSet,
   deleteExamSet,
@@ -16,6 +17,7 @@ import {
   makeupEvent,
   pendingMakeupCount,
   rejectMakeup,
+  removeWork,
   retakeMakeup,
   requestMakeup,
   resumeMakeup,
@@ -53,8 +55,7 @@ teacherMakeupRoutes.put('/makeup-exams/:id/reject', async (c) => {
   return c.json({ ok: true })
 })
 teacherMakeupRoutes.put('/makeup-exams/:id/grade', async (c) => {
-  const { score, note } = await parseBody(c, makeupGradeSchema)
-  await gradeMakeupExam(getDb(c.env), c.req.param('id'), score, note, now())
+  await gradeMakeupExam(getDb(c.env), c.req.param('id'), await parseBody(c, makeupGradeSchema), now())
   return c.json({ ok: true })
 })
 
@@ -82,8 +83,8 @@ studentMakeupRoutes.post('/:id/start', async (c) => {
 })
 studentMakeupRoutes.get('/:id/exam', async (c) => c.json(await resumeMakeup(getDb(c.env), c.req.param('id'), me(c).studentId, device(c), now())))
 studentMakeupRoutes.put('/:id/answers', async (c) => {
-  const { answers } = await parseBody(c, makeupAnswersSchema)
-  await saveMakeupAnswers(getDb(c.env), c.req.param('id'), me(c).studentId, device(c), answers, now())
+  const { answers, texts } = await parseBody(c, makeupAnswersSchema)
+  await saveMakeupAnswers(getDb(c.env), c.req.param('id'), me(c).studentId, device(c), answers, texts, now())
   return c.json({ ok: true })
 })
 studentMakeupRoutes.post('/:id/event', async (c) => {
@@ -96,6 +97,17 @@ studentMakeupRoutes.post('/:id/photo', async (c) => {
   if (Number(c.req.header('content-length') ?? 0) > 400 * 1024) throw apiError('invalid_image', 'รูปใหญ่เกินไป', 400)
   const body = await c.req.arrayBuffer()
   return c.json(await saveProctorPhoto(getDb(c.env), c.env.BUCKET, c.req.param('id'), me(c).studentId, device(c), kind, body, c.req.header('content-type') ?? '', now()), 201)
+})
+studentMakeupRoutes.post('/:id/work', async (c) => {
+  const q = Number(c.req.query('q'))
+  if (!Number.isInteger(q) || q < 0) throw apiError('invalid_request', 'ข้อมูลไม่ถูกต้อง', 400)
+  if (Number(c.req.header('content-length') ?? 0) > 3 * 1024 * 1024) throw apiError('invalid_image', 'รูปใหญ่เกินไป', 400)
+  const body = await c.req.arrayBuffer()
+  return c.json(await addWork(getDb(c.env), c.env.BUCKET, c.req.param('id'), me(c).studentId, device(c), q, body, c.req.header('content-type') ?? '', now()), 201)
+})
+studentMakeupRoutes.delete('/:id/work', async (c) => {
+  await removeWork(getDb(c.env), c.env.BUCKET, c.req.param('id'), me(c).studentId, device(c), c.req.query('key') ?? '', now())
+  return c.json({ ok: true })
 })
 studentMakeupRoutes.post('/:id/submit', async (c) => {
   await submitMakeup(getDb(c.env), c.req.param('id'), me(c).studentId, device(c), now())

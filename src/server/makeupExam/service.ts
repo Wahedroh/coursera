@@ -1,19 +1,24 @@
-import { and, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm'
 import {
   ANSWER_GRACE_MS,
   answerKey,
+  autoPoints,
   examLayout,
+  fillRight,
   gradeMakeup,
   hasKey,
   MAKEUP_LEAVE_LIMIT,
   makeupDeadline,
   MAX_PROCTOR_PHOTOS,
+  MAX_WORK_PHOTOS,
   PROCTOR_RETENTION_DAYS,
   type ProctorKind,
   type ExamSet,
   type ExamSetInput,
   type ExamSetSummary,
+  totalMakeup,
   type MakeupApprove,
+  type MakeupGrade,
   type MakeupStatus,
   type StudentExamPaper,
   type StudentMakeup,
@@ -22,7 +27,7 @@ import {
   type TeacherMakeups,
 } from '../../shared/makeupExam'
 import { newId, type Db } from '../db/client'
-import { classes, examSets, makeupEvents, makeupExams, makeupPhotos, scoreItems, scores, students } from '../db/schema'
+import { classes, examSets, makeupEvents, makeupExams, makeupPhotos, makeupWork, scoreItems, scores, students } from '../db/schema'
 import { checkImage, EXT, putImage } from '../files/service'
 import { assertRoom, recordFile, removeFiles } from '../storage/service'
 import { apiError } from '../http'
@@ -41,17 +46,20 @@ const seed32 = () => crypto.getRandomValues(new Uint32Array(1))[0]
 // ---------- ชุดข้อสอบ ----------
 export async function listExamSets(db: Db): Promise<ExamSetSummary[]> {
   const rows = await db.select().from(examSets).orderBy(desc(examSets.updatedAt))
-  return rows.map((r) => ({ id: r.id, title: r.title, kind: r.kind, count: r.kind === 'typed' ? r.questions.length : r.answers.length, updatedAt: r.updatedAt, zipgrade: !hasKey(answerKey(r)) }))
+  return rows.map((r) => ({ id: r.id, title: r.title, kind: r.kind, count: answerKey(r).length, written: r.written.length, updatedAt: r.updatedAt, zipgrade: !hasKey(answerKey(r)) }))
 }
 export async function getExamSet(db: Db, id: string): Promise<ExamSet> {
   const [r] = await db.select().from(examSets).where(eq(examSets.id, id))
   if (!r) throw apiError('exam_set_not_found', 'ไม่พบชุดข้อสอบนี้', 404)
-  return { id: r.id, title: r.title, kind: r.kind, questions: r.questions, pageKeys: r.pageKeys, answers: r.answers, choiceCount: r.choiceCount, updatedAt: r.updatedAt }
+  return { id: r.id, title: r.title, kind: r.kind, questions: r.questions, pageKeys: r.pageKeys, answers: r.answers, choiceCount: r.choiceCount, written: r.written, choicePoints: r.choicePoints, updatedAt: r.updatedAt }
 }
-const setValues = (input: ExamSetInput) =>
-  input.kind === 'typed'
-    ? { title: input.title, kind: input.kind, questions: input.questions, pageKeys: [], answers: [], choiceCount: Math.max(...input.questions.map((q) => q.choices.length)) }
-    : { title: input.title, kind: input.kind, questions: [], pageKeys: input.pageKeys, answers: input.answers, choiceCount: input.choiceCount }
+const setValues = (input: ExamSetInput) => ({
+  written: input.written,
+  choicePoints: input.choicePoints,
+  ...(input.kind === 'typed'
+    ? { title: input.title, kind: input.kind, questions: input.questions, pageKeys: [], answers: [], choiceCount: input.questions.length ? Math.max(...input.questions.map((q) => q.choices.length)) : 4 }
+    : { title: input.title, kind: input.kind, questions: [], pageKeys: input.pageKeys, answers: input.answers, choiceCount: input.choiceCount }),
+})
 export async function createExamSet(db: Db, input: ExamSetInput, t: number): Promise<string> {
   const id = newId()
   await db.insert(examSets).values({ id, ...setValues(input), createdAt: t, updatedAt: t })
@@ -115,6 +123,9 @@ export async function studentMakeups(db: Db, studentId: string, classId: string)
         .where(and(eq(makeupExams.studentId, studentId), inArray(makeupExams.scoreItemId, rows.map((r) => r.id))))
         .orderBy(desc(makeupExams.createdAt))
     : []
+  // ข้อที่ต้องถ่ายรูปวิธีทำ: บอกนักเรียนให้เตรียมกระดาษก่อนเริ่มสอบ
+  const setIds = [...new Set(reqs.flatMap((r) => (r.status === 'approved' && r.examSetId ? [r.examSetId] : [])))]
+  const sets = setIds.length ? await db.select({ id: examSets.id, written: examSets.written }).from(examSets).where(inArray(examSets.id, setIds)) : []
   return rows.map((r) => {
     const q = reqs.find((x) => x.scoreItemId === r.id)
     return {
@@ -124,7 +135,7 @@ export async function studentMakeups(db: Db, studentId: string, classId: string)
       takenOn: r.takenOn,
       absent: !!r.absent,
       deadline: makeupDeadline(r.takenOn, r.makeupDays),
-      request: q ? { id: q.id, status: q.status, mode: q.mode, opensAt: q.opensAt, closesAt: q.closesAt, durationMin: q.durationMin, proctor: q.proctor, teacherNote: q.teacherNote } : null,
+      request: q ? { id: q.id, status: q.status, mode: q.mode, opensAt: q.opensAt, closesAt: q.closesAt, durationMin: q.durationMin, proctor: q.proctor, work: sets.find((s) => s.id === q.examSetId)?.written.filter((w) => w.work).length ?? 0, teacherNote: q.teacherNote } : null,
     }
   })
 }
@@ -246,14 +257,17 @@ export async function rejectMakeup(db: Db, id: string, note: string, t: number):
 }
 
 /** ครูบันทึกคะแนน → ลงช่องสอบเดิม (ไม่ขาดสอบแล้ว) · ไม่เกินคะแนนเต็ม */
-export async function gradeMakeupExam(db: Db, id: string, score: number, note: string, t: number): Promise<void> {
+export async function gradeMakeupExam(db: Db, id: string, { score, note, points, choiceCorrect }: MakeupGrade, t: number): Promise<void> {
   const r = await getExam(db, id)
   if (!['approved', 'in_progress', 'submitted', 'graded'].includes(r.status)) throw apiError('makeup_state', 'ยังให้คะแนนไม่ได้', 409)
   if (r.status === 'in_progress') await finish(db, r, 'submit', t)
   const item = await itemOf(db, r.scoreItemId)
   if (score > item.maxScore) throw apiError('invalid_score', `คะแนนต้องไม่เกิน ${item.maxScore}`, 400)
+  const set = (points || choiceCorrect != null) && r.examSetId ? await getExamSet(db, r.examSetId) : null
+  if (points && (points.length !== (set?.written.length ?? 0) || points.some((p, i) => p !== null && p > set!.written[i].points))) throw apiError('invalid_score', 'คะแนนข้ออัตนัยเกินคะแนนเต็มของข้อ', 400)
+  if (choiceCorrect != null && choiceCorrect > (set ? answerKey(set).length : 0)) throw apiError('invalid_score', 'จำนวนข้อที่ถูกเกินจำนวนข้อปรนัย', 400)
   await saveScore(db, item.id, r.studentId, { score, absent: false, note: note ? `สอบย้อนหลัง · ${note}` : 'สอบย้อนหลัง' }, t)
-  await db.update(makeupExams).set({ status: 'graded', finalScore: score, teacherNote: note, updatedAt: t }).where(eq(makeupExams.id, id))
+  await db.update(makeupExams).set({ status: 'graded', finalScore: score, teacherNote: note, ...(points ? { writtenPoints: points } : {}), ...(choiceCorrect !== undefined ? { choiceCorrect } : {}), updatedAt: t }).where(eq(makeupExams.id, id))
   await enqueue(db, [{ studentId: r.studentId, title: `📊 ครูให้คะแนนสอบย้อนหลังแล้ว: ${item.title}`, url: '/me/scores', dedupeKey: `mkgr:${id}:${t}` }], t)
 }
 
@@ -374,6 +388,7 @@ export async function teacherMakeupDetail(db: Db, id: string, t: number): Promis
   const key = set ? answerKey(set) : []
   const events = await db.select({ at: makeupEvents.at, kind: makeupEvents.kind, ms: makeupEvents.ms }).from(makeupEvents).where(eq(makeupEvents.examId, id)).orderBy(makeupEvents.at)
   const photos = await db.select({ at: makeupPhotos.at, kind: makeupPhotos.kind, key: makeupPhotos.key }).from(makeupPhotos).where(eq(makeupPhotos.examId, id)).orderBy(makeupPhotos.at)
+  const work = set?.written.length ? await workOf(db, id, set.written.length) : []
   const attempts = await db
     .select({ id: makeupExams.id, status: makeupExams.status, mode: makeupExams.mode, createdAt: makeupExams.createdAt, startedAt: makeupExams.startedAt, autoScore: makeupExams.autoScore, finalScore: makeupExams.finalScore, teacherNote: makeupExams.teacherNote })
     .from(makeupExams)
@@ -386,9 +401,20 @@ export async function teacherMakeupDetail(db: Db, id: string, t: number): Promis
     key,
     answers: full.answers,
     graded: set && full.startedAt && hasKey(key) ? gradeMakeup(full.answers, key, row.item.maxScore, row.capPct) : null,
+    written: (full.startedAt ? (set?.written ?? []) : []).map((w, i) => {
+      const text = full.texts[i] ?? ''
+      return { text, right: fillRight(w, text), photos: work[i], points: full.writtenPoints[i] ?? autoPoints(w, text) }
+    }),
+    choiceCorrect: full.choiceCorrect,
     events,
     photos,
   }
+}
+
+/** รูปวิธีทำต่อข้อ (เรียงตามเวลาถ่าย) */
+async function workOf(db: Db, examId: string, n: number): Promise<string[][]> {
+  const rows = await db.select({ q: makeupWork.q, key: makeupWork.key }).from(makeupWork).where(eq(makeupWork.examId, examId)).orderBy(asc(makeupWork.at))
+  return Array.from({ length: n }, (_, i) => rows.filter((r) => r.q === i).map((r) => r.key))
 }
 
 // ---------- ฝั่งนักเรียน: สอบออนไลน์ ----------
@@ -415,7 +441,13 @@ async function finish(db: Db, r: Row, kind: 'submit' | 'auto-submit' | 'timeout'
     const set = await getExamSet(db, r.examSetId)
     const key = answerKey(set)
     // ไม่มีเฉลยในระบบ = ครูตรวจด้วย ZipGrade จากกระดาษคำตอบที่ระบบฝนให้
-    if (hasKey(key)) await db.update(makeupExams).set({ autoScore: gradeMakeup(r.answers, key, item.maxScore, r.capPct).capped }).where(eq(makeupExams.id, r.id))
+    // มีข้อที่ครูต้องดูวิธีทำ = ยังรวมคะแนนไม่ได้ (ไม่ใส่คะแนนอัตโนมัติ)
+    const given = set.written.map((w, i) => autoPoints(w, r.texts[i] ?? ''))
+    if ((hasKey(key) || !key.length) && given.every((p) => p !== null)) {
+      const { correct } = gradeMakeup(r.answers, key, item.maxScore, r.capPct)
+      const { capped } = totalMakeup({ correct, choices: key.length, choicePoints: set.choicePoints, written: set.written, given: given as number[], maxScore: item.maxScore, capPct: r.capPct })
+      await db.update(makeupExams).set({ autoScore: capped }).where(eq(makeupExams.id, r.id))
+    }
   }
   await event(db, r.id, kind, t)
   const [st] = await db.select().from(students).where(eq(students.id, r.studentId))
@@ -443,6 +475,9 @@ async function paper(db: Db, r: Row, t: number): Promise<StudentExamPaper> {
     count: layout.order.length,
     choiceCount: set.choiceCount,
     answers: shown,
+    written: set.written.map((w) => ({ q: w.q, ...(w.image ? { image: w.image } : {}), points: w.points, work: w.work, ...(w.fill ? { fill: { unit: w.fill.unit, plain: w.fill.plain } } : {}) })),
+    texts: set.written.map((_, i) => r.texts[i] ?? ''),
+    work: set.written.length ? await workOf(db, r.id, set.written.length) : [],
     startedAt: r.startedAt ?? t,
     durationMin: r.durationMin ?? 0,
     endsAt: endsAt(r),
@@ -475,7 +510,7 @@ export async function startMakeup(db: Db, id: string, studentId: string, code: s
   if (code !== r.code) throw apiError('wrong_code', 'รหัสเริ่มสอบไม่ถูกต้อง — ขอรหัสจากครู', 400)
   if (r.proctor && !consent) throw apiError('pdpa_required', 'กรุณาอ่านและติ๊กยินยอมการเก็บภาพ (PDPA) ก่อนเริ่มสอบ — ถ้าไม่ยินยอม ให้ขอครูเปลี่ยนเป็นสอบออนไซต์', 400)
   const set = await getExamSet(db, r.examSetId!)
-  const n = set.kind === 'typed' ? set.questions.length : set.answers.length
+  const n = answerKey(set).length
   const res = await db
     .update(makeupExams)
     .set({ status: 'in_progress', startedAt: t, deviceId, answers: Array.from({ length: n }, () => -1), consentAt: r.proctor ? t : null, updatedAt: t })
@@ -516,17 +551,17 @@ async function active(db: Db, id: string, studentId: string, deviceId: string, t
 }
 
 /** บันทึกคำตอบ (ลำดับที่นักเรียนเห็น → ลำดับต้นฉบับ) */
-export async function saveMakeupAnswers(db: Db, id: string, studentId: string, deviceId: string, shown: number[], t: number): Promise<void> {
+export async function saveMakeupAnswers(db: Db, id: string, studentId: string, deviceId: string, shown: number[], texts: string[] | undefined, t: number): Promise<void> {
   const r = await active(db, id, studentId, deviceId, t)
   const set = await getExamSet(db, r.examSetId!)
   const layout = examLayout(set.kind === 'typed' ? set.questions : set.answers.map(() => ({ choices: Array.from({ length: set.choiceCount }, () => '') })), r.seed)
-  if (shown.length !== layout.order.length) throw apiError('invalid_answers', 'จำนวนข้อไม่ตรง', 400)
+  if (shown.length !== layout.order.length || (texts && texts.length !== set.written.length)) throw apiError('invalid_answers', 'จำนวนข้อไม่ตรง', 400)
   const answers = [...r.answers]
   layout.order.forEach((qi, pos) => {
     const a = shown[pos]
     answers[qi] = a < 0 || a >= layout.choices[pos].length ? -1 : layout.choices[pos][a]
   })
-  await db.update(makeupExams).set({ answers, updatedAt: t }).where(eq(makeupExams.id, id))
+  await db.update(makeupExams).set({ answers, ...(texts ? { texts } : {}), updatedAt: t }).where(eq(makeupExams.id, id))
 }
 
 /** ออกจากหน้าจอ/กลับมา · ครบ 3 ครั้งส่งอัตโนมัติ */
@@ -559,6 +594,29 @@ export async function saveProctorPhoto(db: Db, bucket: R2Bucket, id: string, stu
   await recordFile(db, key, body.byteLength, t)
   await db.insert(makeupPhotos).values({ id: newId(), examId: id, at: t, kind, key })
   return { key }
+}
+
+// ---------- รูปวิธีทำ (ข้ออัตนัย) ----------
+const MAX_WORK_BYTES = 3 * 1024 * 1024
+/** ส่งรูปวิธีทำของข้ออัตนัยที่ q (เฉพาะตอนกำลังสอบ · เครื่องเดิม) */
+export async function addWork(db: Db, bucket: R2Bucket, id: string, studentId: string, deviceId: string, q: number, body: ArrayBuffer, contentType: string, t: number): Promise<{ key: string }> {
+  const r = await active(db, id, studentId, deviceId, t)
+  const set = await getExamSet(db, r.examSetId!)
+  if (!set.written[q]?.work) throw apiError('invalid_request', 'ข้อนี้ไม่ต้องส่งรูปวิธีทำ', 400)
+  if (body.byteLength > MAX_WORK_BYTES) throw apiError('invalid_image', 'รูปใหญ่เกินไป', 400)
+  const type = checkImage(body, contentType)
+  if ((await workOf(db, id, set.written.length))[q].length >= MAX_WORK_PHOTOS) throw apiError('too_many_photos', `ส่งรูปวิธีทำได้ข้อละไม่เกิน ${MAX_WORK_PHOTOS} รูป`, 409)
+  await assertRoom(db, body.byteLength, true)
+  const key = `work/${id}/${newId()}.${EXT[type]}`
+  await putImage(bucket, key, body, type)
+  await recordFile(db, key, body.byteLength, t)
+  await db.insert(makeupWork).values({ id: newId(), examId: id, q, key, at: t })
+  return { key }
+}
+export async function removeWork(db: Db, bucket: R2Bucket, id: string, studentId: string, deviceId: string, key: string, t: number): Promise<void> {
+  await active(db, id, studentId, deviceId, t)
+  const gone = await db.delete(makeupWork).where(and(eq(makeupWork.examId, id), eq(makeupWork.key, key))).returning({ id: makeupWork.id })
+  if (gone.length) await removeFiles(db, bucket, [key])
 }
 
 /** ลบภาพคุมสอบของการสอบที่ส่งไปแล้วเกิน PROCTOR_RETENTION_DAYS วัน (ให้คะแนนแล้วหรือยังก็ลบ) · ไม่แตะคนที่กำลังสอบ */

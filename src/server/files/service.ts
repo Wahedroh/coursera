@@ -40,6 +40,12 @@ export async function canRead(db: Db, session: SessionInfo, key: string): Promis
     SELECT 1 AS ok FROM makeup_exams m JOIN exam_sets e ON e.id = m.exam_set_id, json_each(e.questions) j
     WHERE m.student_id = ${session.studentId} AND m.status = 'in_progress' AND (j.value ->> 'image') = ${key}`)
   if (exam) return true
+  // รูปวิธีทำที่ตัวเองส่ง · รูปโจทย์ข้ออัตนัยของข้อสอบที่กำลังทำ
+  if (key.startsWith('work/')) return !!(await db.get<{ ok: number }>(sql`SELECT 1 AS ok FROM makeup_work w JOIN makeup_exams m ON m.id = w.exam_id WHERE m.student_id = ${session.studentId} AND w.key = ${key} AND m.id = ${key.split('/')[1]}`))
+  const written = await db.get<{ ok: number }>(sql`
+    SELECT 1 AS ok FROM makeup_exams m JOIN exam_sets e ON e.id = m.exam_set_id, json_each(e.written) j
+    WHERE m.student_id = ${session.studentId} AND m.status = 'in_progress' AND (j.value ->> 'image') = ${key}`)
+  if (written) return true
   if (!key.startsWith('quiz/')) return false
   // สนามลองทำ: รูปโจทย์ของชุดที่นักเรียนคนนี้กดเริ่มทำแล้ว
   const practice = await db.get<{ ok: number }>(sql`

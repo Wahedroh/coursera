@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiClientError } from '../api'
 import { EXAM_LETTERS, PROCTOR_RETENTION_DAYS, type StudentExamPaper, type StudentMakeup } from '../../shared/makeupExam'
 import ProctorCam from '../components/ProctorCam'
+import WorkCamera from '../components/WorkCamera'
+import WrittenAnswers, { writtenMissing } from '../components/WrittenAnswers'
 import { openCamera, stopCamera } from '../lib/camera'
 import { fileUrl } from '../lib/upload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
@@ -37,6 +39,11 @@ export default function StudentMakeupExam() {
   const navigate = useNavigate()
   const [phase, setPhase] = useState<Phase>({ k: 'loading' })
   const [answers, setAnswers] = useState<number[]>([])
+  const [texts, setTexts] = useState<string[]>([])
+  /** กำลังถ่ายวิธีทำของข้ออัตนัยที่เท่าไร */
+  const [camFor, setCamFor] = useState<number | null>(null)
+  /** จำนวนข้อที่ต้องถ่ายรูปวิธีทำ (รู้ก่อนเริ่มสอบ) */
+  const [workCount, setWorkCount] = useState(0)
   const [code, setCode] = useState('')
   /** การสอบนี้ครูเปิดคุมด้วยกล้อง (รู้ก่อนเริ่มจากรายการสอบย้อนหลัง) */
   const [needCam, setNeedCam] = useState(false)
@@ -48,7 +55,9 @@ export default function StudentMakeupExam() {
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const leftAt = useRef<number | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pending = useRef<number[] | null>(null)
+  const pending = useRef<{ answers: number[]; texts: string[] } | null>(null)
+  /** รูปวิธีทำที่กำลังส่ง — หมดเวลาระหว่างส่ง ให้รอก่อนปิดข้อสอบ */
+  const uploading = useRef<Promise<unknown> | null>(null)
   const inExam = phase.k === 'exam' || phase.k === 'review'
   const paper = inExam ? phase.p : null
 
@@ -64,6 +73,7 @@ export default function StudentMakeupExam() {
   )
   const open = useCallback((p: StudentExamPaper) => {
     setAnswers(p.answers)
+    setTexts(p.texts)
     setPhase({ k: 'exam', p })
   }, [])
 
@@ -87,7 +97,12 @@ export default function StudentMakeupExam() {
     if (phase.k !== 'code') return
     let live = true
     api<StudentMakeup[]>('/api/student/makeups')
-      .then((xs) => live && setNeedCam(!!xs.find((m) => m.request?.id === id)?.request?.proctor))
+      .then((xs) => {
+        const r = xs.find((m) => m.request?.id === id)?.request
+        if (!live || !r) return
+        setNeedCam(r.proctor)
+        setWorkCount(r.work)
+      })
       .catch(() => {})
     return () => {
       live = false
@@ -128,7 +143,7 @@ export default function StudentMakeupExam() {
     pending.current = null
     setSaving('saving')
     try {
-      await api(`/api/student/makeups/${id}/answers`, { method: 'PUT', body: { answers: a }, headers: { 'x-exam-device': deviceId() } })
+      await api(`/api/student/makeups/${id}/answers`, { method: 'PUT', body: a, headers: { 'x-exam-device': deviceId() } })
       setSaving('saved')
     } catch (e) {
       pending.current ??= a
@@ -140,14 +155,52 @@ export default function StudentMakeupExam() {
   function pick(i: number, k: number) {
     const next = answers.map((x, j) => (j === i ? (x === k ? -1 : k) : x))
     setAnswers(next)
-    pending.current = next
+    queue(next, texts)
+  }
+  function type(i: number, text: string) {
+    const next = texts.map((x, j) => (j === i ? text : x))
+    setTexts(next)
+    queue(answers, next)
+  }
+  function queue(a: number[], t: string[]) {
+    pending.current = { answers: a, texts: t }
+    setSaving('saving')
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => void flush(), 500)
+  }
+
+  const setWork = (i: number, f: (keys: string[]) => string[]) => setPhase((ph) => (ph.k === 'exam' || ph.k === 'review' ? { ...ph, p: { ...ph.p, work: ph.p.work.map((w, j) => (j === i ? f(w) : w)) } } : ph))
+  async function sendWork(i: number, photo: Blob) {
+    const job = (async () => {
+      const res = await fetch(`/api/student/makeups/${id}/work?q=${i}`, { method: 'POST', credentials: 'include', headers: { 'content-type': photo.type, 'x-exam-device': deviceId() }, body: photo }).catch(() => null)
+      const data = (await res?.json().catch(() => null)) as { key?: string; error?: { message: string } } | null | undefined
+      if (!res?.ok || !data?.key) throw new Error(data?.error?.message ?? 'ส่งรูปไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วกดส่งอีกครั้ง')
+      return data.key
+    })()
+    uploading.current = job.catch(() => {})
+    try {
+      const key = await job
+      setWork(i, (w) => [...w, key])
+      setCamFor(null)
+    } finally {
+      uploading.current = null
+    }
+  }
+  async function removeWork(i: number, key: string) {
+    setError(null)
+    try {
+      await api(`/api/student/makeups/${id}/work?key=${encodeURIComponent(key)}`, { method: 'DELETE', headers: { 'x-exam-device': deviceId() } })
+      setWork(i, (w) => w.filter((k) => k !== key))
+    } catch (e) {
+      fail(e)
+    }
   }
 
   const submit = useCallback(async () => {
     setError(null)
     try {
+      // หมดเวลาระหว่างส่งรูป: รอรูปไม่เกิน 4 วินาที (เซิร์ฟเวอร์เผื่อเวลา 5 วินาที)
+      if (uploading.current) await Promise.race([uploading.current, new Promise((r) => setTimeout(r, 4000))])
       await flush()
       await api(`/api/student/makeups/${id}/submit`, { body: {}, headers: { 'x-exam-device': deviceId() } })
       setPhase({ k: 'done', msg: 'ส่งคำตอบแล้ว รอครูตรวจ' })
@@ -188,6 +241,8 @@ export default function StudentMakeupExam() {
     try {
       // คุมสอบด้วยกล้อง: ขออนุญาตกล้องก่อนเริ่มจับเวลา (ไม่ได้ = ยังไม่เริ่ม)
       if (needCam) stopCamera(await openCamera('environment'))
+      // มีข้อที่ต้องถ่ายวิธีทำ: ขออนุญาตกล้องไว้ก่อน เวลาสอบจะได้ไม่เสียไปกับการกดอนุญาต
+      else if (workCount) stopCamera(await openCamera('environment').catch(() => null))
       open(await api<StudentExamPaper>(`/api/student/makeups/${id}/start`, { body: { code, deviceId: deviceId(), consent: needCam && consent } }))
     } catch (e) {
       fail(e)
@@ -226,6 +281,11 @@ export default function StudentMakeupExam() {
               <li>
                 <b>ออกจากหน้าสอบ (สลับแอป/แท็บ/ล็อกจอ) ครบ 3 ครั้ง ระบบส่งคำตอบให้ทันที</b>
               </li>
+              {workCount > 0 && (
+                <li>
+                  <b>📝 มีข้อที่ต้องแสดงวิธีทำ {workCount} ข้อ:</b> เตรียมกระดาษกับปากกา เขียนเสร็จแล้วกด “ถ่ายรูปวิธีทำ” ในหน้าสอบ (อย่าออกไปใช้แอปกล้อง) · ส่งรูปให้ครบก่อนหมดเวลา
+                </li>
+              )}
               <li>ทุกหน้ามีชื่อของเราเป็นลายน้ำ ครูเห็นบันทึกการสอบทั้งหมด</li>
               {needCam && (
                 <>
@@ -285,12 +345,16 @@ export default function StudentMakeupExam() {
 
   const p = phase.p
   const left = p.endsAt - now
-  const blank = answers.filter((a) => a < 0).length
+  const missing = writtenMissing(p, texts)
+  const noPhoto = missing.filter((m) => m.photo).length
+  const total = answers.length + p.written.length
+  const blank = answers.filter((a) => a < 0).length + missing.filter((m) => m.text || m.photo).length
   const letters = (n: number) => EXAM_LETTERS.slice(0, n)
   return (
-    <main className="relative min-h-screen max-w-3xl mx-auto pb-24 select-none" onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()} onDragStart={(e) => e.preventDefault()}>
+    <main className={`relative min-h-screen max-w-3xl mx-auto ${p.proctor ? 'pb-52' : 'pb-24'} select-none`} onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()} onDragStart={(e) => e.preventDefault()}>
       <Watermark text={`${p.studentName} · ${p.zipgradeId} · ${clock.format(now)}`} />
-      {p.proctor && <ProctorCam paper={p} now={now} deviceId={deviceId()} onCameraOff={cameraOff} onShot={shot} />}
+      {p.proctor && <ProctorCam paper={p} now={now} deviceId={deviceId()} onCameraOff={cameraOff} onShot={shot} paused={camFor !== null} />}
+      {camFor !== null && <WorkCamera title={`ถ่ายวิธีทำข้อ ${p.count + camFor + 1} ให้เห็นทั้งหน้า`} onSend={(b) => sendWork(camFor, b)} onClose={() => setCamFor(null)} />}
       <header className="sticky top-0 z-20 flex items-center gap-2 bg-board px-4 py-2 text-white shadow">
         <div className="min-w-0 flex-1">
           <p className="truncate font-bold">{p.title}</p>
@@ -309,6 +373,11 @@ export default function StudentMakeupExam() {
           </p>
         )}
         <ErrorBox message={error} />
+        {noPhoto > 0 && left < 5 * 60_000 && (
+          <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">
+            เหลือไม่ถึง 5 นาที ยังไม่ได้ส่งรูปวิธีทำ {noPhoto} ข้อ — ถ่ายส่งก่อนหมดเวลา
+          </p>
+        )}
         {phase.k === 'review' ? (
           <Card className="p-4 flex flex-col gap-3">
             <h2 className="text-lg font-extrabold">ตรวจคำตอบก่อนส่ง</h2>
@@ -319,6 +388,17 @@ export default function StudentMakeupExam() {
                 </button>
               ))}
             </div>
+            {p.written.length > 0 && (
+              <ul className="flex flex-col gap-1.5 text-sm" aria-label="สรุปข้ออัตนัย">
+                {p.written.map((w, i) => (
+                  <li key={i}>
+                    <button type="button" onClick={() => setPhase({ k: 'exam', p })} className={`w-full rounded-lg px-3 py-1.5 text-left font-bold ${missing[i].text || missing[i].photo ? 'bg-red-100 text-red-700' : 'bg-ok-soft text-ok'}`}>
+                      {p.count + i + 1}. {[w.work && (missing[i].photo ? 'ยังไม่ส่งรูปวิธีทำ' : `วิธีทำ ${p.work[i].length} รูป`), w.fill && (missing[i].text ? 'ยังไม่ใส่คำตอบ' : `คำตอบ ${texts[i]}`)].filter(Boolean).join(' · ')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             {blank > 0 && <p className="text-sm font-bold text-red-700">ยังไม่ได้ตอบ {blank} ข้อ (กดเพื่อกลับไปแก้)</p>}
             <div className="flex gap-2">
               <Button onClick={() => void submit()}>ยืนยันส่งคำตอบ</Button>
@@ -326,7 +406,7 @@ export default function StudentMakeupExam() {
                 กลับไปแก้
               </Button>
             </div>
-            <p className="text-xs text-stone-500">ส่งแล้วแก้ไม่ได้ · ระบบฝนกระดาษคำตอบ ZipGrade ให้ครูอัตโนมัติ</p>
+            <p className="text-xs text-stone-500">ส่งแล้วแก้ไม่ได้{p.count > 0 && ' · ระบบฝนกระดาษคำตอบ ZipGrade ให้ครูอัตโนมัติ'}</p>
           </Card>
         ) : (
           <>
@@ -357,7 +437,7 @@ export default function StudentMakeupExam() {
                     <Watermark text={`${p.studentName} · ${p.zipgradeId}`} inline />
                   </div>
                 ))}
-                <Card className="p-4">
+                {p.count > 0 && <Card className="p-4">
                   <h2 className="mb-2 font-bold">กระดาษคำตอบ</h2>
                   <div className="grid gap-1.5 sm:grid-cols-2">
                     {answers.map((a, i) => (
@@ -371,13 +451,14 @@ export default function StudentMakeupExam() {
                       </div>
                     ))}
                   </div>
-                </Card>
+                </Card>}
               </>
             )}
+            <WrittenAnswers paper={p} texts={texts} onText={type} onCamera={setCamFor} onRemove={(i, k) => void removeWork(i, k)} />
             <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 p-3">
               <div className="mx-auto flex max-w-3xl items-center gap-2">
                 <span className="flex-1 text-sm">
-                  ตอบแล้ว {answers.length - blank}/{answers.length}
+                  ตอบแล้ว {total - blank}/{total}
                 </span>
                 <Button onClick={() => (void flush(), setPhase({ k: 'review', p }))}>ตรวจคำตอบก่อนส่ง →</Button>
               </div>

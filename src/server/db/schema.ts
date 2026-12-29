@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { index, primaryKey, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import type { WrittenQuestion } from '../../shared/makeupExam'
 
 export const schools = sqliteTable('schools', {
   id: text('id').primaryKey(),
@@ -764,6 +765,9 @@ export const examSets = sqliteTable('exam_sets', {
   pageKeys: text('page_keys', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
   answers: text('answers', { mode: 'json' }).$type<number[]>().notNull().default(sql`'[]'`),
   choiceCount: integer('choice_count').notNull().default(4),
+  /** ข้ออัตนัยต่อท้ายปรนัย: คำตอบสุดท้าย และ/หรือ ถ่ายรูปวิธีทำ */
+  written: text('written', { mode: 'json' }).$type<WrittenQuestion[]>().notNull().default(sql`'[]'`),
+  choicePoints: real('choice_points').notNull().default(1),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 })
@@ -803,6 +807,10 @@ export const makeupExams = sqliteTable(
     proctor: integer('proctor', { mode: 'boolean' }).notNull().default(false),
     /** เวลาที่นักเรียนกดยินยอมให้เก็บภาพตาม PDPA (หลักฐาน) */
     consentAt: integer('consent_at'),
+    /** คำตอบสุดท้ายของข้ออัตนัย · คะแนนที่ครูให้รายข้อ · ข้อปรนัยที่ถูก (ครูกรอกจาก ZipGrade) */
+    texts: text('texts', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    writtenPoints: text('written_points', { mode: 'json' }).$type<(number | null)[]>().notNull().default(sql`'[]'`),
+    choiceCorrect: integer('choice_correct'),
     autoScore: real('auto_score'),
     finalScore: real('final_score'),
     teacherNote: text('teacher_note').notNull().default(''),
@@ -842,6 +850,22 @@ export const makeupPhotos = sqliteTable(
     key: text('key').notNull(),
   },
   (t) => [index('makeup_photos_exam_idx').on(t.examId)],
+)
+
+/** รูปวิธีทำของข้ออัตนัย (นักเรียนถ่ายในหน้าสอบ) — เก็บไว้กับการสอบ ไม่ลบอัตโนมัติ */
+export const makeupWork = sqliteTable(
+  'makeup_work',
+  {
+    id: text('id').primaryKey(),
+    examId: text('exam_id')
+      .notNull()
+      .references(() => makeupExams.id),
+    /** ข้ออัตนัยที่เท่าไร (0 = ข้อแรก) */
+    q: integer('q').notNull(),
+    key: text('key').notNull(),
+    at: integer('at').notNull(),
+  },
+  (t) => [index('makeup_work_exam_idx').on(t.examId)],
 )
 
 /** สิ่งที่ครูต้องทำ (เช่น ปริ้นเอกสาร เตรียมข้อสอบ) — แสดงในปฏิทินรายสัปดาห์หน้าแรกครู */

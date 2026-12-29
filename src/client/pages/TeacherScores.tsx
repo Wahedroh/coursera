@@ -12,7 +12,7 @@ import {
 } from "../../shared/scores";
 import { exportGradebook } from "../lib/excel";
 import { formatDate } from "../lib/format";
-import type { ExamSetSummary } from "../../shared/makeupExam";
+import { countLabel, type ExamSetSummary } from "../../shared/makeupExam";
 import { Button, Card, Chip, ErrorBox, Loading } from "../ui";
 import CopyButton from "../components/CopyDialog";
 import TeacherLayout from "./TeacherLayout";
@@ -265,7 +265,7 @@ export default function TeacherScores() {
                 <option value="">— ยังไม่เลือก (เลือกทีหลังได้) —</option>
                 {examSets?.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.title} ({s.count} ข้อ)
+                    {s.title} ({countLabel(s)})
                   </option>
                 ))}
               </select>

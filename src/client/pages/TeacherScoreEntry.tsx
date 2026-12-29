@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api, fullName } from '../api'
 import { CATEGORY_LABEL, IMPROVEMENT_BONUS, improvementBonus, SCORE_CATEGORIES, parsePastedColumn, parseScore, scoreStats, type ScoreCategory, type ScoreRow, type ScoreSheet } from '../../shared/scores'
 import { formatDate } from '../lib/format'
-import type { ExamSetSummary } from '../../shared/makeupExam'
+import { countLabel, type ExamSetSummary } from '../../shared/makeupExam'
 import ZipgradeImport from '../components/ZipgradeImport'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
@@ -301,7 +301,7 @@ export default function TeacherScoreEntry() {
                   <option value="">— ยังไม่เลือก (เลือกตอนอนุมัติ) —</option>
                   {sets.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.title} ({s.count} ข้อ)
+                      {s.title} ({countLabel(s)})
                     </option>
                   ))}
                 </select>

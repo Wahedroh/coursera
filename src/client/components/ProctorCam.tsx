@@ -18,6 +18,7 @@ export default function ProctorCam({
   deviceId,
   onCameraOff,
   onShot,
+  paused = false,
 }: {
   paper: StudentExamPaper
   now: number
@@ -26,6 +27,8 @@ export default function ProctorCam({
   onCameraOff: () => void
   /** ถ่ายสแกนโต๊ะ/สแกนซ้ำเสร็จ → ให้หน้าสอบอัปเดตสถานะ */
   onShot: (kind: 'room' | 'recheck') => void
+  /** นักเรียนกำลังใช้กล้องหลังถ่ายวิธีทำ (มือถือเปิดสองกล้องพร้อมกันไม่ได้) → พักกล้องคุมสอบ ไม่นับเป็นกล้องปิด */
+  paused?: boolean
 }) {
   const recheckDue = paper.roomDone && !paper.recheckDone && now >= recheckAt(paper.id, paper.startedAt, paper.durationMin)
   const mode: ProctorKind = !paper.roomDone ? 'room' : recheckDue ? 'recheck' : 'face'
@@ -40,6 +43,7 @@ export default function ProctorCam({
 
   // เปิดกล้องตามโหมด · กลับมาหน้าสอบ (หลังสลับแอป) เปิดใหม่ · กล้องดับเอง = แจ้งออกจากหน้าจอ
   useEffect(() => {
+    if (paused) return setStream(null)
     let live = true
     let s: MediaStream | null = null
     const onVis = () => document.visibilityState === 'visible' && setRetry((n) => n + 1)
@@ -64,7 +68,7 @@ export default function ProctorCam({
       document.removeEventListener('visibilitychange', onVis)
       stopCamera(s)
     }
-  }, [facing, retry])
+  }, [facing, retry, paused])
 
   useEffect(() => {
     if (video.current) video.current.srcObject = stream
@@ -132,6 +136,7 @@ export default function ProctorCam({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, stream])
 
+  if (paused) return null
   const big = mode !== 'face' || !!error
   return (
     <div
