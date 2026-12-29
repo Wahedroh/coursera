@@ -267,7 +267,10 @@ export default function TeacherWorkload() {
               {makeup.totals.owed ? <b className="text-red-700">ค้าง {makeup.totals.owed} คาบ</b> : <b className="text-green-700">✓ ไม่มีค้าง</b>} · งด {makeup.totals.closed} · ชดเชยแล้ว {makeup.totals.madeUp}
               {makeup.totals.online ? ` (ออนไลน์ ${makeup.totals.online})` : ''} · ไม่ต้องชดเชย {makeup.totals.notNeeded}
             </span>
-            <Link to="/teacher/route" className="ml-auto text-sm underline text-board">
+            <Link to={`/teacher/makeups?month=${month}`} className="ml-auto text-sm underline text-board">
+              สรุป & หลักฐาน
+            </Link>
+            <Link to="/teacher/route" className="text-sm underline text-board">
               นัดสอนชดเชยที่หน้าเส้นทาง →
             </Link>
           </div>

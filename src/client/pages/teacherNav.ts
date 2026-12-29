@@ -21,6 +21,7 @@ export const GROUPS: { title: string; items: Item[] }[] = [
       { to: '/teacher/calendar', label: 'ปฏิทิน (เพิ่มสอบ/กิจกรรม)', icon: 'calendar', end: true },
       { to: '/teacher/calendar-feed', label: 'ลิงก์ปฏิทิน Mac/มือถือ', icon: 'laptop' },
       { to: '/teacher/route', label: 'เส้นทาง & ปิดโรงเรียน', icon: 'compass' },
+      { to: '/teacher/makeups', label: 'สรุปสอนชดเชย', icon: 'undo' },
       { to: '/teacher/companions', label: 'ครูร่วมเดินทาง', icon: 'car' },
       { to: '/teacher/timer', label: 'นาฬิกาคาบบนจอ', icon: 'stopwatch' },
       { to: '/teacher/workload', label: 'ภาระสอน & เดินทาง', icon: 'chart' },

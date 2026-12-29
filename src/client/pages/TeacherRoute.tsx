@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
 import { WEEKDAY_LABEL } from '../../shared/timetable'
-import { CLOSURE_LABEL, CLOSURE_REASONS, NAV_LEAD_OPTIONS, navLeadLabel, slotPeriods, type Appointment, type Closure, type ClosureReason, type DayPlan, type MakeupItem, type OwedMakeups, type SchoolPlace } from '../../shared/workload'
+import { CLOSURE_LABEL, CLOSURE_REASONS, NAV_LEAD_OPTIONS, navLeadLabel, type Appointment, type Closure, type ClosureReason, type DayPlan, type MakeupItem, type OwedMakeups, type SchoolPlace } from '../../shared/workload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import CompanionDay from '../components/CompanionDay'
+import MakeupForm from '../components/MakeupForm'
 import MadeUpBadge from '../components/MadeUpBadge'
 import TeacherLayout from './TeacherLayout'
 import { useTeacherErrorHandler } from './useTeacherGuard'
@@ -36,7 +37,7 @@ export default function TeacherRoute() {
   useEffect(() => {
     api<Prep>('/api/teacher/prep-checklists').then(setPrep).catch(() => {})
   }, [])
-  const [makingUp, setMakingUp] = useState<{ closureId: string; school: string; forDate: string; label: string; classes: { id: string; name: string; periods: number }[] } | null>(null)
+  const [makingUp, setMakingUp] = useState<{ closureId: string; date: string; classIds: string[] } | null>(null)
 
   const fail = useCallback((e: unknown) => setError(handle(e)), [handle])
   // เปลี่ยนวันเร็ว ๆ: รับเฉพาะผลของวันที่เลือกล่าสุด (คำตอบของวันก่อนหน้าที่มาช้าไม่ทับ)
@@ -168,7 +169,7 @@ export default function TeacherRoute() {
                         <button
                           type="button"
                           className="rounded-lg bg-blue-100 text-blue-900 px-2.5 py-1 text-xs font-bold"
-                          onClick={() => setMakingUp({ closureId: s.closed!.closureId, school: s.name, forDate: date, label: s.closed!.note || CLOSURE_LABEL[s.closed!.reason], classes: s.classes })}
+                          onClick={() => setMakingUp({ closureId: s.closed!.closureId, date, classIds: s.classes.map((c) => c.id) })}
                         >
                           ↺ นัดสอนชดเชย…
                         </button>
@@ -195,6 +196,9 @@ export default function TeacherRoute() {
                           <Icon n="compass" /> นำทาง
                         </a>
                       )}
+                      <Link to={`/teacher/makeups/${s.makeup.id}`} className="rounded-lg bg-white border-2 border-line px-2 py-0.5 text-xs font-bold">
+                        <Icon n="camera" /> หลักฐาน
+                      </Link>
                       <button type="button" className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-bold" onClick={() => void removeMakeup(s.makeup!.id)}>
                         ลบคาบชดเชย
                       </button>
@@ -232,7 +236,8 @@ export default function TeacherRoute() {
             </div>
             {makingUp && (
               <MakeupForm
-                target={makingUp}
+                key={`${makingUp.closureId}-${makingUp.date}-${makingUp.classIds.join()}`}
+                preset={makingUp}
                 onCancel={() => setMakingUp(null)}
                 onDone={(msg) => {
                   setMakingUp(null)
@@ -283,7 +288,7 @@ export default function TeacherRoute() {
             <CompanionDay date={date} refresh={tick} onError={fail} />
           </Card>
 
-          <MakeupCard closures={closures} refresh={tick} onChanged={() => void loadDay()} onError={fail} />
+          <MakeupCard refresh={tick} onChanged={() => void loadDay()} onError={fail} />
 
           <Card className="p-4">
             <b>วันที่ปิด (30 วันที่ผ่านมา – ล่วงหน้า)</b>
@@ -339,10 +344,9 @@ export default function TeacherRoute() {
   )
 }
 
-type SchoolClasses = { schoolId: string; schoolName: string; classes: { id: string; name: string; grade: number | null }[] }
 const shortDay = (d: string) => new Intl.DateTimeFormat('th-TH', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(d))
 
-/** คาบสอนชดเชยทั้งหมด (60 วันย้อนหลัง – ล่วงหน้า) + เพิ่มเองได้ทั้งย้อนหลังและล่วงหน้า ไม่ต้องมีวันปิดก่อน */
+/** คาบสอนชดเชยทั้งหมด (60 วันย้อนหลัง – ล่วงหน้า) + เพิ่มเองได้ทั้งย้อนหลังและล่วงหน้า */
 const span = (from: string, to: string) => (from === to ? shortDay(from) : `${shortDay(from)} – ${shortDay(to)}`)
 
 /** ยังต้องสอนชดเชยอีกกี่คาบ ที่ไหนบ้าง (ทั้งเทอม) · แตะวันที่ปิด → ไปวันนั้นเพื่อนัดชดเชย */
@@ -399,7 +403,7 @@ function OwedCard({ refresh, onPick, onError }: { refresh: number; onPick: (date
   )
 }
 
-function MakeupCard({ closures, refresh, onChanged, onError }: { closures: Closure[]; refresh: number; onChanged: () => void; onError: (e: unknown) => void }) {
+function MakeupCard({ refresh, onChanged, onError }: { refresh: number; onChanged: () => void; onError: (e: unknown) => void }) {
   const [items, setItems] = useState<MakeupItem[] | null>(null)
   const [adding, setAdding] = useState(false)
   const load = useCallback(() => {
@@ -422,6 +426,9 @@ function MakeupCard({ closures, refresh, onChanged, onError }: { closures: Closu
     <Card className="p-4 flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <b className="mr-auto">↺ คาบสอนชดเชย (60 วันที่ผ่านมา – ล่วงหน้า)</b>
+        <Link to="/teacher/makeups" className="text-sm text-board underline">
+          สรุป & หลักฐาน
+        </Link>
         {!adding && (
           <Button type="button" onClick={() => setAdding(true)}>
             + เพิ่มคาบสอนชดเชย
@@ -430,8 +437,7 @@ function MakeupCard({ closures, refresh, onChanged, onError }: { closures: Closu
       </div>
       <p className="text-xs text-stone-500">บันทึกคาบที่สอนชดเชยไปแล้ว หรือนัดล่วงหน้า · นับเป็นคาบสอน (ที่โรงเรียนนับการเดินทางด้วย · ออนไลน์ไม่นับ)</p>
       {adding && (
-        <GeneralMakeupForm
-          closures={closures}
+        <MakeupForm
           onCancel={() => setAdding(false)}
           onDone={() => {
             setAdding(false)
@@ -457,7 +463,10 @@ function MakeupCard({ closures, refresh, onChanged, onError }: { closures: Closu
               {m.note ? ` · ${m.note}` : ''}
               {m.date < today ? ' · สอนแล้ว' : ' · นัดไว้'}
             </span>
-            <button type="button" className="ml-auto text-xs underline" onClick={() => void remove(m)}>
+            <Link to={`/teacher/makeups/${m.id}`} className="ml-auto text-xs text-board underline">
+              หลักฐาน
+            </Link>
+            <button type="button" className="text-xs underline" onClick={() => void remove(m)}>
               ลบ
             </button>
           </li>
@@ -468,231 +477,6 @@ function MakeupCard({ closures, refresh, onChanged, onError }: { closures: Closu
   )
 }
 
-function GeneralMakeupForm({ closures, onCancel, onDone, onError }: { closures: Closure[]; onCancel: () => void; onDone: () => void; onError: (e: unknown) => void }) {
-  const [schools, setSchools] = useState<SchoolClasses[]>([])
-  const [schoolId, setSchoolId] = useState('')
-  const [picked, setPicked] = useState<string[]>([])
-  const [day, setDay] = useState(todayStr())
-  const [start, setStart] = useState('09:00')
-  const [end, setEnd] = useState('10:40')
-  const [periods, setPeriods] = useState('')
-  const [mode, setMode] = useState<'onsite' | 'online'>('onsite')
-  const [meetUrl, setMeetUrl] = useState('')
-  const [forDate, setForDate] = useState('')
-  const [closureId, setClosureId] = useState('')
-  const [note, setNote] = useState('')
-  const [notify, setNotify] = useState(false)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    api<SchoolClasses[]>('/api/teacher/classes')
-      .then((s) => {
-        setSchools(s)
-        setSchoolId((x) => x || s[0]?.schoolId || '')
-      })
-      .catch(onError)
-  }, [onError])
-  const school = schools.find((s) => s.schoolId === schoolId)
-  const linkable = closures.filter((c) => c.schoolId === null || c.schoolId === schoolId)
-  const past = day < todayStr()
-  const auto = start < end ? slotPeriods({ start, end }) : 0
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    try {
-      const cl = closures.find((c) => c.id === closureId)
-      await api('/api/teacher/makeups', {
-        body: {
-          closureId: closureId || null,
-          classIds: picked,
-          date: day,
-          start,
-          end,
-          mode,
-          meetUrl,
-          notifyStudents: notify && !past,
-          forDate: forDate || cl?.from || null,
-          note,
-          periods: periods ? Number(periods) : null,
-        },
-      })
-      onDone()
-    } catch (err) {
-      onError(err)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <form onSubmit={save} className="rounded-2xl border-2 border-blue-300 bg-white p-3 flex flex-col gap-2 text-sm" data-testid="general-makeup-form">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-1">
-          โรงเรียน
-          <select
-            aria-label="โรงเรียนของคาบชดเชย"
-            className={input}
-            value={schoolId}
-            onChange={(e) => {
-              setSchoolId(e.target.value)
-              setPicked([])
-              setClosureId('')
-            }}
-          >
-            {schools.map((s) => (
-              <option key={s.schoolId} value={s.schoolId}>
-                {s.schoolName}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        ห้อง:
-        {school?.classes.map((c) => (
-          <label key={c.id} className="inline-flex items-center gap-1 rounded-lg border-2 border-line px-2 py-0.5">
-            <input type="checkbox" aria-label={`ห้องชดเชย ${c.name}`} checked={picked.includes(c.id)} onChange={(e) => setPicked((xs) => (e.target.checked ? [...xs, c.id] : xs.filter((x) => x !== c.id)))} />
-            {c.grade !== null ? `ชั้น ${c.grade}` : c.name}
-          </label>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="รูปแบบคาบชดเชย">
-        {(['onsite', 'online'] as const).map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={`rounded-full border-2 px-3 py-1 ${mode === m ? 'border-board bg-board-soft font-extrabold' : 'border-line'}`}>
-            <Icon n={m === 'onsite' ? 'school' : 'laptop'} /> {m === 'onsite' ? 'ที่โรงเรียน' : 'ออนไลน์ (Google Meet)'}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        วันที่สอนชดเชย <input type="date" aria-label="วันที่สอนชดเชย (ย้อนหลังหรือล่วงหน้า)" className={input} value={day} onChange={(e) => setDay(e.target.value)} required />
-        <input type="time" aria-label="เวลาเริ่มคาบชดเชย" className={input} value={start} onChange={(e) => setStart(e.target.value)} required />–
-        <input type="time" aria-label="เวลาจบคาบชดเชย" className={input} value={end} onChange={(e) => setEnd(e.target.value)} required />
-        <select aria-label="จำนวนคาบชดเชย" className={input} value={periods} onChange={(e) => setPeriods(e.target.value)}>
-          <option value="">{auto} คาบ (อัตโนมัติ)</option>
-          {[1, 2, 3, 4, 5, 6].map((n) => (
-            <option key={n} value={n}>
-              {n} คาบ
-            </option>
-          ))}
-        </select>
-        <span className={`text-xs font-bold ${past ? 'text-stone-600' : 'text-blue-800'}`}>{past ? 'ย้อนหลัง (สอนแล้ว)' : 'นัดล่วงหน้า'}</span>
-      </div>
-      {mode === 'online' && <input aria-label="ลิงก์ Google Meet ของคาบชดเชย" className={input} placeholder="https://meet.google.com/…" value={meetUrl} onChange={(e) => setMeetUrl(e.target.value)} />}
-      <div className="flex flex-wrap items-center gap-2">
-        {linkable.length > 0 && (
-          <label className="flex items-center gap-1">
-            แทนการปิด
-            <select aria-label="แทนการปิดโรงเรียน" className={input} value={closureId} onChange={(e) => setClosureId(e.target.value)}>
-              <option value="">— ไม่ผูก —</option>
-              {linkable.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {shortDay(c.from)} · {c.className ? `ลา ${c.className}` : (c.schoolName ?? 'ทุกโรงเรียน')} · {c.note || CLOSURE_LABEL[c.reason]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!closureId && (
-          <label className="flex items-center gap-1">
-            แทนคาบวันที่ (ไม่บังคับ)
-            <input type="date" aria-label="แทนคาบของวันที่" className={input} value={forDate} onChange={(e) => setForDate(e.target.value)} />
-          </label>
-        )}
-      </div>
-      <input aria-label="หมายเหตุคาบชดเชย" className={input} placeholder="หมายเหตุ เช่น “ครูไปอบรม” “สอนเสริมก่อนสอบ”" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-      {!past && (
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-          ประกาศให้นักเรียนห้องที่เลือก{mode === 'online' ? ' (พร้อมลิงก์ Meet)' : ''}
-        </label>
-      )}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={busy || !picked.length || start >= end}>
-          บันทึกคาบชดเชย
-        </Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          ยกเลิก
-        </Button>
-      </div>
-    </form>
-  )
-}
-
-function MakeupForm({
-  target,
-  onCancel,
-  onDone,
-  onError,
-}: {
-  target: { closureId: string; school: string; forDate: string; label: string; classes: { id: string; name: string; periods: number }[] }
-  onCancel: () => void
-  onDone: (msg: string) => void
-  onError: (e: unknown) => void
-}) {
-  const [picked, setPicked] = useState<string[]>(target.classes.map((c) => c.id))
-  const [mode, setMode] = useState<'onsite' | 'online'>('onsite')
-  const [day, setDay] = useState(addDays(target.forDate, 1))
-  const [start, setStart] = useState('09:00')
-  const [end, setEnd] = useState('10:40')
-  const [meetUrl, setMeetUrl] = useState('')
-  const [notify, setNotify] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const mins = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5))
-  const periods = start < end ? Math.max(1, Math.round((mins(end) - mins(start)) / 50)) : 0
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    try {
-      await api('/api/teacher/makeups', { body: { closureId: target.closureId, classIds: picked, date: day, start, end, mode, meetUrl, notifyStudents: notify } })
-      onDone(`นัดสอนชดเชย${mode === 'online' ? 'ออนไลน์' : ''} ${short(day)} ${start}–${end} แล้ว`)
-    } catch (err) {
-      onError(err)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <form onSubmit={save} className="rounded-2xl border-2 border-blue-300 bg-white p-3 flex flex-col gap-2 text-sm" data-testid="makeup-form">
-      <b>
-        นัดสอนชดเชย: {target.school} (ปิด {short(target.forDate)} · {target.label})
-      </b>
-      <div className="flex flex-wrap items-center gap-2">
-        ห้อง:
-        {target.classes.map((c) => (
-          <label key={c.id} className="inline-flex items-center gap-1 rounded-lg border-2 border-line px-2 py-0.5">
-            <input type="checkbox" checked={picked.includes(c.id)} onChange={(e) => setPicked((xs) => (e.target.checked ? [...xs, c.id] : xs.filter((x) => x !== c.id)))} />
-            {c.name} ({c.periods})
-          </label>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="รูปแบบการสอนชดเชย">
-        {(['onsite', 'online'] as const).map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={`rounded-full border-2 px-3 py-1 ${mode === m ? 'border-board bg-board-soft font-extrabold' : 'border-line'}`}>
-            <Icon n={m === 'onsite' ? 'school' : 'laptop'} /> {m === 'onsite' ? 'ที่โรงเรียน' : 'ออนไลน์ (Google Meet)'}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        วันที่ <input type="date" aria-label="วันที่สอนชดเชย" className={input} value={day} onChange={(e) => setDay(e.target.value)} required />
-        เวลา <input type="time" aria-label="เวลาเริ่มสอนชดเชย" className={input} value={start} onChange={(e) => setStart(e.target.value)} required />–
-        <input type="time" aria-label="เวลาจบสอนชดเชย" className={input} value={end} onChange={(e) => setEnd(e.target.value)} required />
-        <b>= {periods} คาบ</b>
-      </div>
-      {mode === 'online' && <input aria-label="ลิงก์ Google Meet" className={input} placeholder="https://meet.google.com/…" value={meetUrl} onChange={(e) => setMeetUrl(e.target.value)} />}
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-        ประกาศให้นักเรียนห้องที่เลือก{mode === 'online' ? ' (พร้อมลิงก์ Meet)' : ''}
-      </label>
-      <p className="text-xs text-stone-500">{mode === 'online' ? 'นับคาบ · ไม่นับการเดินทาง' : 'นับคาบ + การเดินทางตามปกติ'} · เตือนก่อนเข้าคาบ/ลืมเช็กชื่อเหมือนคาบปกติ</p>
-      <div className="flex gap-2">
-        <Button type="submit" disabled={busy || !picked.length || start >= end}>
-          บันทึกคาบชดเชย
-        </Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          ยกเลิก
-        </Button>
-      </div>
-    </form>
-  )
-}
 
 function CloseForm({ target, date, onCancel, onDone, onError }: { target: CloseTarget; date: string; onCancel: () => void; onDone: (msg: string) => void; onError: (e: unknown) => void }) {
   const [from, setFrom] = useState(date)

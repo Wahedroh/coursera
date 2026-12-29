@@ -59,6 +59,7 @@ import { studentCardRoutes, teacherCardRoutes } from './cardgame/routes'
 import { studentReportRoutes, teacherAnalysisRoutes } from './analysis/routes'
 import { studentChatRoutes, teacherChatRoutes } from './chat/routes'
 import { runCron } from './push/cron'
+import { teacherMakeupReportRoutes } from './makeupReport/routes'
 import type { Env } from './env'
 import { apiError, onError } from './http'
 
@@ -115,6 +116,7 @@ app.route('/api/teacher', teacherInsightsRoutes)
 app.route('/api/teacher', teacherMakeupRoutes)
 app.route('/api/teacher', teacherLessonRoutes)
 app.route('/api/teacher', teacherCompanionRoutes)
+app.route('/api/teacher', teacherMakeupReportRoutes)
 app.route('/api/teacher', teacherPrepRoutes)
 app.route('/api/teacher', teacherSearchRoutes)
 app.route('/api/teacher', teacherPollRoutes)

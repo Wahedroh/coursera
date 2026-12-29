@@ -140,6 +140,7 @@ export default function TeacherNotifications() {
                   ))}
                 </select>,
               )}
+              {row('laptop', 'หลักฐานสอนชดเชย', 'หลังเริ่ม 10 นาที · ก่อนหมดคาบ 10 นาที · จบแล้วยังไม่ครบ (ส่งแม้ช่วงห้ามรบกวน)', s.makeupEvidence.on, (on) => void save({ ...s, makeupEvidence: { on } }))}
               {row('check', 'สรุปงานรอตรวจ', 'วันละครั้ง (ข้ามถ้าไม่มีงานรอ)', s.toGrade.on, (on) => void save({ ...s, toGrade: { ...s.toGrade, on } }),
                 <input type="time" aria-label="เวลาสรุปงานรอตรวจ" className={input} value={s.toGrade.at} onChange={(e) => e.target.value && void save({ ...s, toGrade: { ...s.toGrade, at: e.target.value } })} />,
               )}

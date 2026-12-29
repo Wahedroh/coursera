@@ -147,10 +147,11 @@ export async function purgeOrphans(db: Db, bucket: R2Bucket, t: number): Promise
     UNION SELECT (j.value ->> 'image') FROM card_games g, json_each(g.questions) j WHERE (j.value ->> 'image') IS NOT NULL
     UNION SELECT (st.value ->> 'qrKey') FROM settings st WHERE st.key = 'payment_info' AND (st.value ->> 'qrKey') IS NOT NULL
     UNION SELECT (j.value ->> 'image') FROM videos v, json_each(v.questions) j WHERE (j.value ->> 'image') IS NOT NULL`)
-  // รูปใบลา · รูปงานซ่อม
+  // รูปใบลา · รูปงานซ่อม · หลักฐานสอนชดเชย
   const extra = await db.all<{ k: string }>(sql`
     SELECT image_key AS k FROM leave_requests WHERE image_key IS NOT NULL
-    UNION SELECT j.value FROM remedials r, json_each(r.image_keys) j`)
+    UNION SELECT j.value FROM remedials r, json_each(r.image_keys) j
+    UNION SELECT key FROM makeup_evidence`)
   // สอบย้อนหลัง: รูปหน้าข้อสอบ · รูปโจทย์ · หลักฐานที่นักเรียนแนบ
   const exams = await db.all<{ k: string }>(sql`
     SELECT j.value AS k FROM exam_sets e, json_each(e.page_keys) j
@@ -185,6 +186,7 @@ export const STORAGE_GROUPS = [
   { id: 'exam', label: 'ข้อสอบย้อนหลัง (PDF/รูป)' },
   { id: 'proctor', label: 'ภาพคุมสอบ (ลบเองหลังสอบ 7 วัน)' },
   { id: 'face', label: 'รูปหน้านักเรียน' },
+  { id: 'evi', label: 'หลักฐานสอนชดเชย' },
   { id: 'other', label: 'อื่น ๆ' },
 ] as const
 export type StorageBreakdown = { id: string; label: string; files: number; bytes: number }[]
@@ -194,7 +196,7 @@ export async function storageBreakdown(db: Db): Promise<StorageBreakdown> {
   const rows = await db.all<{ g: string; files: number; bytes: number }>(sql`
     SELECT CASE
         WHEN f.key LIKE 'mat/%' THEN CASE WHEN EXISTS (SELECT 1 FROM materials m WHERE m.file_key = f.key AND m.kind = 'notes') THEN 'mat-notes' ELSE 'mat-blank' END
-        WHEN substr(f.key, 1, instr(f.key, '/') - 1) IN ('sub', 'ann', 'asg', 'quiz', 'pay', 'exam', 'proctor', 'face') THEN substr(f.key, 1, instr(f.key, '/') - 1)
+        WHEN substr(f.key, 1, instr(f.key, '/') - 1) IN ('sub', 'ann', 'asg', 'quiz', 'pay', 'exam', 'proctor', 'face', 'evi') THEN substr(f.key, 1, instr(f.key, '/') - 1)
         ELSE 'other' END AS g,
       count(*) AS files, coalesce(sum(f.size), 0) AS bytes
     FROM stored_files f GROUP BY g`)
