@@ -26,7 +26,27 @@ const when = (t: number) => {
   return `${day} ${time.format(t)}`
 }
 
-/** หน้าแรกครู: คาบที่กำลังสอน + ปุ่มลัด · คาบถัดไป · เตือนคาบที่ยังไม่เช็กชื่อ */
+/** คาบที่เหลือของวันนี้: เวลา + ชื่อห้อง แตะแล้วเข้าห้องนั้น */
+function TodayRest({ slots, name }: { slots: Occ[]; name: (classId: string) => string }) {
+  return (
+    <section data-testid="today-rest" aria-labelledby="today-rest-title">
+      <h3 id="today-rest-title" className="text-xs font-semibold text-stone-500">วันนี้สอนต่อ</h3>
+      <ul className="divide-y divide-line">
+        {slots.map((s) => (
+          <li key={s.id}>
+            <Link to={`/teacher/classes/${s.classId}`} className="flex min-h-11 items-center gap-3 font-bold">
+              <span className="w-12 shrink-0 text-sm font-semibold tabular-nums text-stone-500">{time.format(s.startAt)}</span>
+              <span className="min-w-0 flex-1">{name(s.classId)}</span>
+              <span aria-hidden className="text-xl leading-none text-stone-400">›</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** หน้าแรกครู: คาบที่กำลังสอน + ปุ่มลัด · คาบถัดไป · คาบที่เหลือวันนี้ · เตือนคาบที่ยังไม่เช็กชื่อ */
 export default function NowCard({ classes }: { classes: ClassInfo[] }) {
   const navigate = useNavigate()
   const [now, setNow] = useState<Now | null>(null)
@@ -68,6 +88,10 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
   const c = now.current
   const info = c ? cls(c.classId) : null
   const next = now.upcoming[0]
+  const teaching = !!(c && info)
+  // กำลังสอนอยู่ = ทุกคาบที่เหลือ · ยังไม่ถึงคาบ = ไม่ซ้ำกับคาบถัดไปที่ขึ้นตัวใหญ่แล้ว
+  const rest = now.upcoming.slice(teaching ? 0 : 1).filter((s) => todayBangkok(s.startAt) === todayBangkok() && cls(s.classId))
+  const name = (id: string) => cls(id)?.name ?? ''
   const quick = (id: string) => [
     { icon: 'books', label: 'สอนถึงไหน', to: `/teacher/classes/${id}/brief` },
     { icon: 'dice', label: 'สุ่มชื่อ', to: `/teacher/classes/${id}/seating` },
@@ -81,38 +105,45 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
   return (
     <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
       {c && info ? (
-        <div className="rounded-2xl bg-gradient-to-br from-board to-board-2 text-white p-4" data-testid="now-card">
-          <span className="inline-block rounded-full bg-amber-400 text-amber-950 px-2.5 py-0.5 text-xs font-extrabold">● กำลังสอน</span>
-          <h2 className="text-2xl font-extrabold mt-1">{info.name}</h2>
-          <p className="text-sm opacity-85">
-            {WEEKDAY_LABEL[c.weekday]} {c.start}–{c.end} · {info.studentCount} คน · เหลืออีก {Math.max(0, Math.round((c.endAt - Date.now()) / 60000))} นาที
-          </p>
-          {now.selfie && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-white/15 px-3 py-2" data-testid="selfie-row">
-              {now.selfie.done ? (
-                <span className="font-bold"><Icon n="check" /> ยืนยันการสอนคาบนี้แล้ว</span>
-              ) : (
-                <a href={now.selfie.url} target="_blank" rel="noreferrer" className="rounded-lg bg-amber-400 text-amber-950 px-3 py-1.5 text-sm font-extrabold">
-                  <Icon n="camera" /> ยืนยันการสอน (เซลฟี + พิกัด)
-                </a>
-              )}
-              <button type="button" onClick={() => void markSelfie(!now.selfie!.done)} className="text-xs underline opacity-90">
-                {now.selfie.done ? 'ยกเลิก' : 'ยืนยันแล้ว ✓'}
+        <div className="flex flex-col gap-3">
+          <div className="rounded-2xl bg-gradient-to-br from-board to-board-2 text-white p-4" data-testid="now-card">
+            <span className="inline-block rounded-full bg-amber-400 text-amber-950 px-2.5 py-0.5 text-xs font-extrabold">● กำลังสอน</span>
+            <h2 className="text-2xl font-extrabold mt-1">{info.name}</h2>
+            <p className="text-sm opacity-85">
+              {WEEKDAY_LABEL[c.weekday]} {c.start}–{c.end} · {info.studentCount} คน · เหลืออีก {Math.max(0, Math.round((c.endAt - Date.now()) / 60000))} นาที
+            </p>
+            {now.selfie && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-white/15 px-3 py-2" data-testid="selfie-row">
+                {now.selfie.done ? (
+                  <span className="font-bold"><Icon n="check" /> ยืนยันการสอนคาบนี้แล้ว</span>
+                ) : (
+                  <a href={now.selfie.url} target="_blank" rel="noreferrer" className="rounded-lg bg-amber-400 text-amber-950 px-3 py-1.5 text-sm font-extrabold">
+                    <Icon n="camera" /> ยืนยันการสอน (เซลฟี + พิกัด)
+                  </a>
+                )}
+                <button type="button" onClick={() => void markSelfie(!now.selfie!.done)} className="text-xs underline opacity-90">
+                  {now.selfie.done ? 'ยกเลิก' : 'ยืนยันแล้ว ✓'}
+                </button>
+              </div>
+            )}
+            <div className="grid grid-cols-4 sm:grid-cols-5 xl:grid-cols-9 gap-2 mt-3">
+              <button type="button" disabled={busy} onClick={() => void checkIn(c.classId)} className="rounded-xl bg-white text-ink py-2 font-bold text-sm">
+                <span className="block text-xl"><Icon n="clipboard" /></span>
+                {now.currentDayId ? 'เช็กชื่อ ✓' : 'เช็กชื่อ'}
               </button>
+              {quick(c.classId).map((q) => (
+                <Link key={q.label} to={q.to} className="rounded-xl bg-white text-ink py-2 font-bold text-sm text-center">
+                  <span className="block text-xl"><Icon n={q.icon} /></span>
+                  {q.label}
+                </Link>
+              ))}
             </div>
-          )}
-          <div className="grid grid-cols-4 sm:grid-cols-5 xl:grid-cols-9 gap-2 mt-3">
-            <button type="button" disabled={busy} onClick={() => void checkIn(c.classId)} className="rounded-xl bg-white text-ink py-2 font-bold text-sm">
-              <span className="block text-xl"><Icon n="clipboard" /></span>
-              {now.currentDayId ? 'เช็กชื่อ ✓' : 'เช็กชื่อ'}
-            </button>
-            {quick(c.classId).map((q) => (
-              <Link key={q.label} to={q.to} className="rounded-xl bg-white text-ink py-2 font-bold text-sm text-center">
-                <span className="block text-xl"><Icon n={q.icon} /></span>
-                {q.label}
-              </Link>
-            ))}
           </div>
+          {rest.length > 0 && (
+            <Card className="px-4 pt-3 pb-1">
+              <TodayRest slots={rest} name={name} />
+            </Card>
+          )}
         </div>
       ) : (
         <Card className="p-4">
@@ -133,6 +164,11 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
                   เปิดห้อง
                 </Link>
               </div>
+              {rest.length > 0 && (
+                <div className="mt-3 border-t border-line pt-2 -mb-2">
+                  <TodayRest slots={rest} name={name} />
+                </div>
+              )}
             </>
           ) : (
             <p className="text-sm text-stone-500">ไม่มีคาบในตารางสอน</p>
@@ -158,7 +194,7 @@ export default function NowCard({ classes }: { classes: ClassInfo[] }) {
             ))}
           </>
         )}
-        {c && next && cls(next.classId) && (
+        {teaching && rest.length === 0 && next && cls(next.classId) && (
           <p className="text-xs text-stone-500 mt-1">
             ต่อไป: {when(next.startAt)} {cls(next.classId)!.name}
           </p>
