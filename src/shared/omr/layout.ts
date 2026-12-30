@@ -6,18 +6,18 @@ export const SHEET_W = 794
 export const SHEET_H = 1123
 export const BUBBLE_R = 7.6
 export const CHOICES = ['A', 'B', 'C', 'D', 'E'] as const
-export const MC_COUNT = 40
-export const NUM_COUNT = 5
+/** จำนวนข้อของแต่ละส่วน (0 = ไม่มีส่วนนี้) */
+export type Parts = { mc: number; num: number; work: number }
+export type PartKind = keyof Parts
+export const PART_KINDS: PartKind[] = ['mc', 'num', 'work']
+export const MAX_PARTS: Parts = { mc: 100, num: 15, work: 8 }
+export const DEFAULT_PARTS: Parts = { mc: 40, num: 5, work: 2 }
 export const NUM_COLS = 5
-export const WORK_COUNT = 2
 export const WORK_MAX = 5
-/** รหัสนักเรียนยาวสุด 5 หลัก (คนที่สั้นกว่าเว้นช่องที่เหลือ) */
-export const ID_DIGITS = 5
 
 export type Point = { x: number; y: number }
-export type GroupKind = 'id' | 'mc' | 'num' | 'work'
 /** วงที่เลือกได้แค่ 1 วง: ข้อปรนัย 1 ข้อ · 1 หลักของตัวเลข · ช่องคะแนนครู 1 ข้อ */
-export type Group = { kind: GroupKind; /** เลขข้อบนกระดาษ (รหัสนักเรียน = 0) */ q: number; col: number; labels: string[]; at: Point[] }
+export type Group = { kind: PartKind; /** เลขข้อบนกระดาษ */ q: number; col: number; labels: string[]; at: Point[] }
 
 /** มุมกระดาษ 4 จุด (จุดศูนย์กลาง): บนซ้าย บนขวา ล่างขวา ล่างซ้าย */
 export const CORNER_SIZE = 24
@@ -41,30 +41,110 @@ export const ALL_DOTS: Point[] = [...DOTS.left, ...DOTS.right, DOTS.top, DOTS.bo
 /** กรอบ QR (ไม่รวมขอบขาว) */
 export const QR_BOX = { x: 632, y: 34, size: 84 }
 
-const digits = [...'0123456789']
+// ── จัดหน้า: ส่วนที่เลือกเรียงจากบนลงล่าง ส่วนแสดงวิธีทำได้พื้นที่ที่เหลือทั้งหมด ──
+const TOP = 140
+const BOTTOM = 1062
+/** แถบหัวข้อของแต่ละส่วน + ช่องไฟ */
+const HEAD = 30
+const MC_COLS = 5
+const MC_ROW = 24
+const MC_COL_W = 134
+const NUM_PER_ROW = 5
+const NUM_ROW = 276
+/** ช่องวิธีทำเตี้ยกว่านี้เขียนไม่พอ */
+const WORK_MIN = 200
 
-export const GROUPS: Group[] = (() => {
-  const out: Group[] = []
-  for (let c = 0; c < ID_DIGITS; c++) out.push({ kind: 'id', q: 0, col: c, labels: digits, at: digits.map((_, r) => ({ x: 78 + c * 20, y: 214 + r * 20.5 })) })
-  for (let i = 0; i < MC_COUNT; i++) {
-    const x = 212 + Math.floor(i / 10) * 140
-    out.push({ kind: 'mc', q: i + 1, col: 0, labels: [...CHOICES], at: CHOICES.map((_, k) => ({ x: x + k * 20, y: 186 + (i % 10) * 24 })) })
-  }
-  for (let i = 0; i < NUM_COUNT; i++)
-    for (let c = 0; c < NUM_COLS; c++) {
-      const labels = [c === 0 ? '-' : '/', '.', ...digits]
-      out.push({ kind: 'num', q: MC_COUNT + 1 + i, col: c, labels, at: labels.map((_, r) => ({ x: 80 + i * 136 + c * 24, y: 522 + r * 19.4 })) })
+export type Box = { q: number; x: number; y: number; w: number; h: number }
+export type SheetLayout = {
+  parts: Parts
+  groups: Group[]
+  /** แถบหัวข้อ: ส่วนไหน อยู่ที่ y เท่าไร */
+  heads: { kind: PartKind; y: number }[]
+  /** ช่องเขียนตัวเลข 5 ช่องต่อข้อ (x, y = มุมบนซ้ายของช่องแรก) */
+  nums: { q: number; x: number; y: number }[]
+  works: Box[]
+}
+
+const mcHeight = (n: number) => (n ? HEAD + 16 + Math.ceil(n / MC_COLS) * MC_ROW : 0)
+const numHeight = (n: number) => (n ? HEAD + 4 + Math.ceil(n / NUM_PER_ROW) * NUM_ROW : 0)
+const workRows = (n: number) => (n === 1 ? 1 : Math.ceil(n / 2))
+
+export function fits(p: Parts): boolean {
+  if (PART_KINDS.some((k) => !Number.isInteger(p[k]) || p[k] < 0 || p[k] > MAX_PARTS[k])) return false
+  if (p.mc + p.num + p.work === 0) return false
+  const rest = BOTTOM - TOP - mcHeight(p.mc) - numHeight(p.num)
+  return p.work ? (rest - HEAD) / workRows(p.work) >= WORK_MIN : rest >= 0
+}
+
+/** ส่วนนี้ใส่ได้มากสุดกี่ข้อเมื่อส่วนอื่นเท่าเดิม · null = ลดส่วนนี้จนหมดก็ยังไม่พอ */
+export function roomFor(p: Parts, kind: PartKind): number | null {
+  for (let n = MAX_PARTS[kind]; n >= 0; n--) if (fits({ ...p, [kind]: n })) return n
+  return null
+}
+
+const cache = new Map<string, SheetLayout>()
+/** พิกัดทั้งแผ่นตามจำนวนข้อ · null = ใส่ไม่พอ 1 หน้า */
+export function layoutOf(p: Parts): SheetLayout | null {
+  if (!fits(p)) return null
+  const key = partsKey(p)
+  const hit = cache.get(key)
+  if (hit) return hit
+  const out: SheetLayout = { parts: { mc: p.mc, num: p.num, work: p.work }, groups: [], heads: [], nums: [], works: [] }
+  let y = TOP
+  let q = 1
+  if (p.mc) {
+    out.heads.push({ kind: 'mc', y })
+    const rows = Math.ceil(p.mc / MC_COLS)
+    for (let i = 0; i < p.mc; i++) {
+      const x = 98 + Math.floor(i / rows) * MC_COL_W
+      out.groups.push({ kind: 'mc', q: q++, col: 0, labels: [...CHOICES], at: CHOICES.map((_, k) => ({ x: x + k * 20, y: y + 46 + (i % rows) * MC_ROW })) })
     }
-  for (let i = 0; i < WORK_COUNT; i++) {
-    const labels = Array.from({ length: WORK_MAX + 1 }, (_, k) => String(k))
-    out.push({ kind: 'work', q: MC_COUNT + NUM_COUNT + 1 + i, col: 0, labels, at: labels.map((_, k) => ({ x: 370 + i * 342, y: 838 + k * 38 })) })
+    y += mcHeight(p.mc)
   }
+  if (p.num) {
+    out.heads.push({ kind: 'num', y })
+    for (let i = 0; i < p.num; i++) {
+      const x = 70 + (i % NUM_PER_ROW) * 136
+      const top = y + HEAD + 14 + Math.floor(i / NUM_PER_ROW) * NUM_ROW
+      out.nums.push({ q, x, y: top })
+      for (let c = 0; c < NUM_COLS; c++) {
+        const labels = [c === 0 ? '-' : '/', '.', ...'0123456789']
+        out.groups.push({ kind: 'num', q, col: c, labels, at: labels.map((_, r) => ({ x: x + 10 + c * 24, y: top + 36 + r * 19.4 })) })
+      }
+      q++
+    }
+    y += numHeight(p.num)
+  }
+  if (p.work) {
+    out.heads.push({ kind: 'work', y })
+    const each = (BOTTOM - y - HEAD) / workRows(p.work)
+    for (let i = 0; i < p.work; i++) {
+      // ข้อสุดท้ายที่ไม่มีคู่ ใช้เต็มความกว้าง
+      const wide = i === p.work - 1 && p.work % 2 === 1
+      const box = { q: q++, x: 60 + (i % 2) * 342, y: y + HEAD + Math.floor(i / 2) * each, w: wide ? 674 : 332, h: each - 8 }
+      const step = Math.min(38, (box.h - 40) / WORK_MAX - 2)
+      const labels = Array.from({ length: WORK_MAX + 1 }, (_, k) => String(k))
+      out.works.push(box)
+      out.groups.push({ kind: 'work', q: box.q, col: 0, labels, at: labels.map((_, k) => ({ x: box.x + box.w - 22, y: box.y + 18 + k * step })) })
+    }
+  }
+  cache.set(key, out)
   return out
-})()
+}
 
-/** ข้อความใน QR ของกระดาษทดลอง */
-export const trialQr = (sheet: number) => `OMR1:T:${String(sheet).padStart(2, '0')}`
-export function parseTrialQr(text: string): number | null {
-  const m = /^OMR1:T:(\d{2})$/.exec(text.trim())
-  return m ? Number(m[1]) : null
+// ── QR ───────────────────────────────────────────────────────
+// บอกรูปแบบกระดาษเสมอ ตัวอ่านจึงรู้ตำแหน่งวงเอง · ไม่มีชื่อนักเรียน
+const partsKey = (p: Parts) => `${p.mc}-${p.num}-${p.work}`
+export const QR_PREFIX = 'OMR2:'
+export const trialQr = (sheet: number, p: Parts) => `${QR_PREFIX}T:${String(sheet).padStart(2, '0')}:${partsKey(p)}`
+export const studentQr = (id: string, p: Parts) => `${QR_PREFIX}S:${id.toUpperCase()}:${partsKey(p)}`
+/** รหัสที่ QR แบบตัวอักษรใหญ่+ตัวเลขเก็บได้ */
+export const canPrintId = (id: string) => /^[0-9A-Z-]{1,20}$/.test(id)
+
+export type SheetCode = { type: 'trial'; sheet: number; layout: SheetLayout } | { type: 'student'; id: string; layout: SheetLayout }
+export function parseSheetQr(text: string): SheetCode | null {
+  const m = /^OMR2:(?:T:(\d{2})|S:([0-9A-Z-]{1,20})):(\d{1,3})-(\d{1,2})-(\d)$/.exec(text.trim())
+  const layout = m && layoutOf({ mc: Number(m[3]), num: Number(m[4]), work: Number(m[5]) })
+  if (!m || !layout) return null
+  return m[1] ? { type: 'trial', sheet: Number(m[1]), layout } : { type: 'student', id: m[2], layout }
 }

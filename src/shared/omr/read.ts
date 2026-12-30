@@ -1,4 +1,4 @@
-import { ALL_DOTS, BUBBLE_R, CORNERS, CORNER_SIZE, DOTS, DOT_SIZE, GROUPS, QR_BOX, type Group, type Point } from './layout'
+import { ALL_DOTS, BUBBLE_R, CORNERS, CORNER_SIZE, DOTS, DOT_SIZE, QR_BOX, type Group, type Point } from './layout'
 
 /** ภาพขาวดำ 1 ไบต์ต่อจุด */
 export type Gray = { data: Uint8Array; w: number; h: number }
@@ -259,13 +259,13 @@ export function quality(img: Gray, loc: Located): Problem | null {
   return null
 }
 
-/** ความเข้มของทุกวง (0 = ขาวเท่ากระดาษ · 1 = ดำสนิท) เรียงตาม GROUPS */
-export function measure(img: Gray, map: SheetMap): number[][] {
+/** ความเข้มของทุกวง (0 = ขาวเท่ากระดาษ · 1 = ดำสนิท) เรียงตาม groups ของกระดาษแบบนั้น */
+export function measure(img: Gray, map: SheetMap, groups: Group[]): number[][] {
   const inner = BUBBLE_R * 0.74
   const disc: Point[] = []
   for (let y = -inner; y <= inner; y += 1.1) for (let x = -inner; x <= inner; x += 1.1) if (x * x + y * y <= inner * inner) disc.push({ x, y })
   const ring = Array.from({ length: 24 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 12) * BUBBLE_R * 1.42, y: Math.sin((i * Math.PI) / 12) * BUBBLE_R * 1.42 }))
-  return GROUPS.map((g) =>
+  return groups.map((g) =>
     g.at.map((p) => {
       const o = map(p.x, p.y)
       const ex = map(p.x + 1, p.y)
@@ -294,14 +294,14 @@ export type GroupRead = {
 export const FILLED = 0.55
 export const EMPTY = 0.22
 
-export function classify(dark: number[][]): GroupRead[] {
+export function classify(dark: number[][], groups: Group[]): GroupRead[] {
   const all = dark.flat()
   const base = percentile(all, 0.4)
   // ตัวอักษรในวงกินหมึกไม่เท่ากัน (B มากกว่า .) → หักพื้นของแต่ละตัวออก
   const byLabel = new Map<string, number[]>()
-  GROUPS.forEach((g, i) => g.labels.forEach((l, k) => byLabel.set(l, [...(byLabel.get(l) ?? []), dark[i][k]])))
+  groups.forEach((g, i) => g.labels.forEach((l, k) => byLabel.set(l, [...(byLabel.get(l) ?? []), dark[i][k]])))
   const floor = new Map([...byLabel].map(([l, v]) => [l, v.length >= 8 ? Math.min(percentile(v, 0.35), base + 0.07) : base]))
-  const net = GROUPS.map((g, i) => g.labels.map((l, k) => Math.max(0, dark[i][k] - floor.get(l)!)))
+  const net = groups.map((g, i) => g.labels.map((l, k) => Math.max(0, dark[i][k] - floor.get(l)!)))
   // รอยฝนปกติของแผ่นนี้ (บางคนมือเบา บางคนใช้ปากกาดำ)
   const tops = net.map((v) => Math.max(...v)).filter((v) => v > 0.14)
   const full = Math.max(0.24, tops.length >= 4 ? percentile(tops, 0.5) : 0.45)
@@ -323,16 +323,16 @@ export const combine = (frames: number[][][]): number[][] => frames[0].map((g, i
 export type ItemRead = {
   kind: Group['kind']
   q: number
-  /** ลำดับใน GROUPS */
+  /** ลำดับใน groups ของกระดาษแบบนั้น */
   groups: number[]
   status: 'ok' | 'blank' | 'review'
   /** ปรนัย = A–E · ตัวเลข = ข้อความ เช่น -12.5 · วิธีทำ = คะแนน · ไม่ได้ฝน = '' */
   value: string
 }
 
-export function items(read: GroupRead[]): ItemRead[] {
+export function items(read: GroupRead[], groups: Group[]): ItemRead[] {
   const map = new Map<string, ItemRead>()
-  GROUPS.forEach((g, i) => {
+  groups.forEach((g, i) => {
     const key = `${g.kind}${g.q}`
     const it = map.get(key) ?? { kind: g.kind, q: g.q, groups: [], status: 'ok' as const, value: '' }
     it.groups.push(i)
@@ -340,15 +340,10 @@ export function items(read: GroupRead[]): ItemRead[] {
   })
   for (const it of map.values()) {
     const rs = it.groups.map((i) => read[i])
-    const chars = rs.map((r, c) => (r.pick === null ? '' : GROUPS[it.groups[c]].labels[r.pick]))
+    const chars = rs.map((r, c) => (r.pick === null ? '' : groups[it.groups[c]].labels[r.pick]))
     it.value = chars.join('')
     if (rs.some((r) => r.status === 'review')) it.status = 'review'
     else if (rs.every((r) => r.status === 'blank')) it.status = 'blank'
-    else if (it.kind === 'id') {
-      // รหัสสั้นกว่า 5 หลักเว้นหัวหรือท้ายได้ แต่เว้นช่องกลางไม่ได้
-      const used = rs.map((r) => r.status === 'ok')
-      it.status = used.lastIndexOf(true) - used.indexOf(true) + 1 === it.value.length ? 'ok' : 'review'
-    }
     else if (it.kind === 'num') {
       // เว้นช่องกลางตัวเลข หรือรูปแบบตัวเลขไม่ครบ → ให้ครูดู
       const last = chars.reduce((n, ch, k) => (ch ? k : n), -1)

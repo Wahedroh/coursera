@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect, test, type Page } from '@playwright/test'
-import { GROUPS } from '../../src/shared/omr/layout'
+import { layoutOf } from '../../src/shared/omr/layout'
 import { trialTask } from '../../src/shared/omr/trial'
 import { teacherNav } from './nav'
 
@@ -11,13 +11,13 @@ async function shoot(page: Page, sheet: number, deg: number, wrongFirst = false)
   await page.goto('/teacher/scan-lab/print')
   const svg = await page.getByTestId('omr-sheet').nth(sheet - 1).innerHTML()
   const t = trialTask(sheet)
+  const { groups } = layoutOf(t.parts)!
   let marks = ''
   const put = (kind: string, q: number, col: number, label: string, fill = '#4a4a4e') => {
-    const g = GROUPS.find((x) => x.kind === kind && x.q === q && x.col === col)!
+    const g = groups.find((x) => x.kind === kind && x.q === q && x.col === col)!
     const p = g.at[g.labels.indexOf(label)]
     marks += `<circle cx="${p.x + 0.6}" cy="${p.y - 0.5}" r="7" fill="${fill}"/>`
   }
-  ;[...t.id].forEach((ch, c) => put('id', 0, c, ch))
   const first = t.mc.findIndex((m) => m.do === 'fill')
   t.mc.forEach((m, i) => {
     if (m.do === 'blank') return
@@ -41,8 +41,8 @@ test('ทดลองสแกนกระดาษ: พิมพ์ → ส่�
   await teacherNav(page, 'ทดลองสแกนกระดาษ')
   await expect(page.getByRole('heading', { name: 'ทดลองสแกนกระดาษคำตอบ' })).toBeVisible()
 
-  // พิมพ์จริง: กระดาษคำตอบ 10 หน้า · ใบโจทย์ 5 หน้า ไม่มีหน้าว่างเกิน
-  for (const [link, id, pages] of [['กระดาษคำตอบ', 'omr-sheet', 10], ['ใบโจทย์ให้ฝน', 'omr-tasks', 5]] as const) {
+  // พิมพ์จริง: กระดาษคำตอบ 10 หน้า · ใบโจทย์ 6 หน้า ไม่มีหน้าว่างเกิน
+  for (const [link, id, pages] of [['กระดาษคำตอบ', 'omr-sheet', 10], ['ใบโจทย์ให้ฝน', 'omr-tasks', 6]] as const) {
     await page.goto('/teacher/scan-lab')
     await page.getByRole('link', { name: link }).click()
     await expect(page.getByTestId(id)).toHaveCount(pages)
@@ -82,15 +82,15 @@ test('ทดลองสแกนกระดาษ: พิมพ์ → ส่�
     expect(sent, 'ไม่ส่งภาพ/ผลขึ้นระบบ').toEqual([])
 
     await phone.getByRole('link', { name: '← ดูผลทดลอง' }).click()
-    await expect(phone.getByTestId('trial-summary')).toContainText('2/10 แผ่น · 96 จุด')
+    await expect(phone.getByTestId('trial-summary')).toContainText('2/10 แผ่น · 94 จุด')
     const two = phone.getByTestId('trial-sheet-2')
     await expect(two).toContainText('อ่านไม่ตรงใบโจทย์')
     await expect(two.getByRole('img').first()).toBeVisible()
     await testInfo.attach('result', { body: await phone.screenshot({ fullPage: true }), contentType: 'image/png' })
     await two.getByText('อ่านไม่ตรงใบโจทย์').locator('../..').getByRole('button', { name: 'คนฝนผิดเอง ไม่นับข้อนี้' }).click()
-    await expect(phone.getByTestId('trial-summary')).toContainText('95 จุด')
+    await expect(phone.getByTestId('trial-summary')).toContainText('93 จุด')
     await phone.reload()
-    await expect(phone.getByTestId('trial-summary')).toContainText('95 จุด')
+    await expect(phone.getByTestId('trial-summary')).toContainText('93 จุด')
     await phone.getByRole('button', { name: 'เริ่มใหม่' }).click()
     await phone.getByRole('button', { name: 'ลบผลทั้งหมดในเครื่องนี้' }).click()
     await expect(phone.getByTestId('trial-summary')).toHaveCount(0)
