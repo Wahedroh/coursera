@@ -80,25 +80,27 @@ export async function timetableNow(db: Db, t: number): Promise<TimetableNow> {
   // วันที่โรงเรียนปิด/งดสอน: ไม่นับเป็นคาบที่กำลังสอน/คาบถัดไป/ลืมเช็กชื่อ
   const closed = await closedChecker(db, todayBangkok(t - 7 * 86400_000), todayBangkok(t + 8 * 86400_000))
   const dateOf = (at: number) => todayBangkok(at)
+  // คาบสอนชดเชยที่นัดไว้วันนี้
+  const clock = bangkokClock(t)
+  const makeups = (await makeupsOn(db, todayBangkok(t))).map((m) => {
+    const occ = slotTimes(m, clock.dayStart)
+    return { id: `mk:${m.id}`, classId: m.classId, weekday: clock.weekday, start: m.start, end: m.end, startAt: occ.start, endAt: occ.end }
+  })
   const cur = currentSlot(slots, t)
   let current = cur && !closed(cur.classId, dateOf(cur.startAt)) ? cur : null
   if (!current) {
     // คาบสอนชดเชยที่กำลังสอนอยู่
-    const { weekday, dayStart } = bangkokClock(t)
-    for (const m of await makeupsOn(db, todayBangkok(t))) {
-      const occ = slotTimes(m, dayStart)
-      if (occ.start <= t && t < occ.end) current = { id: `mk:${m.id}`, classId: m.classId, weekday, start: m.start, end: m.end, startAt: occ.start, endAt: occ.end }
-    }
+    current = makeups.find((m) => m.startAt <= t && t < m.endAt) ?? null
   }
-  const upcoming = upcomingSlots(slots, t, 12)
-    .filter((s) => (!current || s.id !== current.id || s.startAt !== current.startAt) && !closed(s.classId, dateOf(s.startAt)))
-    .slice(0, 6)
+  const upcoming = [...upcomingSlots(slots, t, 12).filter((s) => !closed(s.classId, dateOf(s.startAt))), ...makeups.filter((m) => m.startAt > t)]
+    .sort((a, b) => a.startAt - b.startAt)
+    .slice(0, 12)
   // คาบในสัปดาห์นี้ที่จบแล้ว (หรือกำลังสอน) แต่ยังไม่มีวันเช็กชื่อ
   const mon = weekStartBangkok(t)
   const days = await db.all<{ classId: string; date: string; id: string }>(sql`
     SELECT class_id AS classId, date, id FROM attendance_days WHERE date >= ${todayBangkok(mon)} AND date <= ${todayBangkok(t)}`)
   const has = new Map(days.map((d) => [`${d.classId}|${d.date}`, d.id]))
-  const { weekday } = bangkokClock(t)
+  const { weekday } = clock
   const missingAttendance: TimetableNow['missingAttendance'] = []
   for (const s of slots) {
     if (s.weekday > weekday) continue
