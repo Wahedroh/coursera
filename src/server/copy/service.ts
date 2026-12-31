@@ -1,7 +1,7 @@
 import { inArray, sql } from 'drizzle-orm'
 import type { CopyInput, CopyType, LibraryItem, LibraryPreview } from '../../shared/copy'
 import { newId, type Db } from '../db/client'
-import { announcements, assignments, classes, examSets, materials, scoreItems, videos } from '../db/schema'
+import { announcements, assignments, classes, examSets, materials, scanKeys, scoreItems, videos } from '../db/schema'
 import { eq } from 'drizzle-orm'
 import { CATEGORY_LABEL } from '../../shared/scores'
 import { apiError } from '../http'
@@ -51,10 +51,14 @@ export async function copyItems(db: Db, input: CopyInput, t: number): Promise<{ 
   } else if (input.type === 'score-item') {
     const src = await db.select().from(scoreItems).where(inArray(scoreItems.id, input.ids))
     if (!src.length) throw notFound()
+    const keys = await db.select().from(scanKeys).where(inArray(scanKeys.itemId, input.ids))
     for (const s of src)
       for (const classId of classIds) {
         const id = newId()
         await db.insert(scoreItems).values({ id, classId, title: s.title, category: s.category, maxScore: s.maxScore, takenOn: s.takenOn, makeupDays: s.makeupDays, examSetId: s.examSetId, improvementBonus: s.improvementBonus, published: false, sortOrder: s.sortOrder, createdAt: t, updatedAt: t })
+        // เฉลยสแกนกระดาษคำตอบตามไปด้วย (คำตอบของนักเรียนไม่ตาม)
+        const key = keys.find((k) => k.itemId === s.id)
+        if (key) await db.insert(scanKeys).values({ itemId: id, data: key.data, updatedAt: t })
         created.push({ id, classId, title: s.title, published: false })
       }
   } else if (input.type === 'video') {

@@ -2,7 +2,7 @@ import { and, desc, eq, gt, isNotNull, isNull, like, sql } from 'drizzle-orm'
 import { todayBangkok } from '../../shared/attendance'
 import { CARD_EXP, DEVICE_GAME_WINDOW_MS, START_COUNTDOWN_MS, TIME_GRACE_MS, type CardGameResult, type CardGameState, type CardQuizInput, type CardQuizSummary, type StudentActiveGame, type StudentCardGame } from '../../shared/cardgame'
 import { newId, type Db } from '../db/client'
-import { attendanceDays, cardAnswers, cardGameLeaves, cardGameReady, cardGames, cardQuizzes, classes, pointEvents, practiceAttempts, practiceOpens, scoreItems, scores, studentAvatars, students } from '../db/schema'
+import { attendanceDays, cardAnswers, cardGameLeaves, cardGameReady, cardGames, cardQuizzes, classes, pointEvents, practiceAttempts, practiceOpens, scanKeys, scanSheets, scoreItems, scores, studentAvatars, students } from '../db/schema'
 import { HTTPException } from 'hono/http-exception'
 import { apiError } from '../http'
 import { openDay, setStatuses } from '../attendance/service'
@@ -449,7 +449,7 @@ export async function recentGames(db: Db, classId?: string) {
 export async function deleteGame(db: Db, id: string): Promise<{ removedExp: number; removedScoreItem: boolean }> {
   const g = await getGame(db, id)
   const ev = await db.delete(pointEvents).where(and(eq(pointEvents.source, 'live'), like(pointEvents.refId, `card:${id}:%`))).returning({ id: pointEvents.id })
-  if (g.scoreItemId) await db.batch([db.delete(scores).where(eq(scores.itemId, g.scoreItemId)), db.delete(scoreItems).where(eq(scoreItems.id, g.scoreItemId))])
+  if (g.scoreItemId) await db.batch([db.delete(scanSheets).where(eq(scanSheets.itemId, g.scoreItemId)), db.delete(scanKeys).where(eq(scanKeys.itemId, g.scoreItemId)), db.delete(scores).where(eq(scores.itemId, g.scoreItemId)), db.delete(scoreItems).where(eq(scoreItems.id, g.scoreItemId))])
   await db.batch([db.delete(cardAnswers).where(eq(cardAnswers.gameId, id)), db.delete(cardGameLeaves).where(eq(cardGameLeaves.gameId, id)), db.delete(cardGameReady).where(eq(cardGameReady.gameId, id)), db.delete(cardGames).where(eq(cardGames.id, id))])
   return { removedExp: ev.length, removedScoreItem: !!g.scoreItemId }
 }

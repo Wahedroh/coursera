@@ -58,6 +58,8 @@ import TeacherGroups from './pages/TeacherGroups'
 import TeacherTimer from './pages/TeacherTimer'
 import TeacherPoll from './pages/TeacherPoll'
 import TeacherPractice from './pages/TeacherPractice'
+import TeacherScanItem from './pages/TeacherScanItem'
+import TeacherScanSheets from './pages/TeacherScanSheets'
 import TeacherAnswerSheets from './pages/TeacherAnswerSheets'
 import TeacherScanLab from './pages/TeacherScanLab'
 import TeacherScanLabPrint from './pages/TeacherScanLabPrint'
@@ -136,6 +138,8 @@ export default function App() {
         <Route path="/teacher/classes/:id/faces" element={<TeacherFaces />} />
         <Route path="/teacher/classes/:id/scores" element={<TeacherScores />} />
         <Route path="/teacher/score-items/:id" element={<TeacherScoreEntry />} />
+        <Route path="/teacher/score-items/:id/scan" element={<TeacherScanItem />} />
+        <Route path="/teacher/score-items/:id/scan/camera" element={<TeacherScanSheets />} />
         <Route path="/teacher/classes/:id/videos" element={<TeacherVideos />} />
         <Route path="/teacher/classes/:id/materials" element={<TeacherMaterials />} />
         <Route path="/teacher/classes/:id/announcements" element={<TeacherAnnouncements />} />

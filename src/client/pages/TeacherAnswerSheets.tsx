@@ -1,42 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { qrMatrix } from '../lib/sheetQr'
 import { ErrorBox, Loading } from '../ui'
 import { useTeacherErrorHandler } from './useTeacherGuard'
+import PartsFields, { checkParts, partsToText } from '../components/PartsFields'
 import SheetPdfButton from '../components/SheetPdfButton'
 import { buildSheetPdf } from '../lib/sheetPdf'
-import { canPrintId, DEFAULT_PARTS, layoutOf, MAX_PARTS, PART_KINDS, roomFor, studentQr, type PartKind, type Parts } from '../../shared/omr/layout'
+import { canPrintId, DEFAULT_PARTS, layoutOf, PART_KINDS, studentQr } from '../../shared/omr/layout'
 import { sheetSvg } from '../../shared/omr/svg'
 
 type Roster = { class: { id: string; name: string }; students: { id: string; no: number; zipgradeId: string; name: string }[] }
-const PART_NAME: Record<PartKind, string> = { mc: 'ปรนัย', num: 'อัตนัย', work: 'แสดงวิธีทำ' }
-const toText = (p: Parts): Record<PartKind, string> => ({ mc: String(p.mc), num: String(p.num), work: String(p.work) })
-
-/** จำนวนข้อที่กรอก → พิมพ์ได้ หรือเหตุผลที่ยังพิมพ์ไม่ได้ */
-function check(text: Record<PartKind, string>): { parts: Parts } | { problem: string } {
-  const parts = { mc: 0, num: 0, work: 0 }
-  for (const k of PART_KINDS) {
-    const s = text[k].trim() || '0'
-    if (!/^\d+$/.test(s) || Number(s) > MAX_PARTS[k]) return { problem: `${PART_NAME[k]}ใส่ได้ 0–${MAX_PARTS[k]} ข้อ` }
-    parts[k] = Number(s)
-  }
-  if (PART_KINDS.every((k) => parts[k] === 0)) return { problem: 'ใส่จำนวนข้ออย่างน้อย 1 ส่วน' }
-  if (layoutOf(parts)) return { parts }
-  const ways = PART_KINDS.filter((k) => parts[k] > 0).flatMap((k) => {
-    const n = roomFor(parts, k)
-    return n === null ? [] : [n ? `ลด${PART_NAME[k]}เหลือ ${n} ข้อ` : `เอา${PART_NAME[k]}ออก`]
-  })
-  return { problem: `เกิน 1 หน้ากระดาษ · ${ways.length ? ways.join(' หรือ ') : 'ลดจำนวนข้อมากกว่า 1 ส่วน'}` }
-}
-
 /** พิมพ์กระดาษคำตอบรายคน: ชื่อ ห้อง เลขที่ รหัสพิมพ์มาแล้ว · ครูเลือกส่วนและจำนวนข้อ · ใช้ได้ทุกการสอบ */
 export default function TeacherAnswerSheets() {
   const { id = '' } = useParams()
+  const [query] = useSearchParams()
   const handle = useTeacherErrorHandler()
   const [data, setData] = useState<Roster | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [text, setText] = useState(() => toText(DEFAULT_PARTS))
+  const [text, setText] = useState(() => {
+    // มาจากหน้าสแกน: จำนวนข้อตามเฉลยของรายการนั้น
+    const want = Object.fromEntries(PART_KINDS.map((k) => [k, query.get(k)]))
+    return Object.values(want).every((v) => v && /^\d{1,3}$/.test(v)) ? (want as ReturnType<typeof partsToText>) : partsToText(DEFAULT_PARTS)
+  })
   const [only, setOnly] = useState('')
 
   useEffect(() => {
@@ -45,7 +31,7 @@ export default function TeacherAnswerSheets() {
       .catch((e) => setError(handle(e)))
   }, [id, handle])
 
-  const result = check(text)
+  const result = checkParts(text)
   const parts = 'parts' in result ? result.parts : null
   const key = parts && studentQr('0', parts)
   const list = useMemo(() => (data ? data.students.filter((s) => canPrintId(s.zipgradeId.toUpperCase()) && (!only || s.id === only)) : []), [data, only])
@@ -80,16 +66,7 @@ export default function TeacherAnswerSheets() {
               ))}
           </select>
         </label>
-        <fieldset className="flex flex-wrap gap-3">
-          <legend className="sr-only">จำนวนข้อแต่ละส่วน</legend>
-          {PART_KINDS.map((k) => (
-            <label key={k} className="text-sm flex items-center gap-1">
-              {PART_NAME[k]}
-              <input aria-label={`จำนวนข้อ${PART_NAME[k]}`} type="number" inputMode="numeric" min={0} max={MAX_PARTS[k]} className="w-16 border-2 border-line rounded-lg px-2 py-1 text-center font-bold" value={text[k]} onChange={(e) => setText({ ...text, [k]: e.target.value })} />
-              ข้อ
-            </label>
-          ))}
-        </fieldset>
+        <PartsFields text={text} onChange={setText} />
         <SheetPdfButton
           version={`${key}|${only}`}
           pages={sheets.length}
@@ -101,7 +78,7 @@ export default function TeacherAnswerSheets() {
           </p>
         )}
         {skipped.length > 0 && <p className="w-full text-sm text-amber-800">พิมพ์ไม่ได้เพราะรหัสมีอักขระที่ QR เก็บไม่ได้: {skipped.map((s) => `${s.name} (${s.zipgradeId})`).join(', ')}</p>}
-        <span className="text-xs text-stone-500 w-full">ใส่ 0 = ไม่มีส่วนนั้น · กระดาษ A4 คนละ 1 แผ่น ใช้ได้ทุกการสอบ · ต้องเห็นสี่เหลี่ยมดำครบทั้ง 4 มุม · ตอนนี้ยังสแกนลงคะแนนในแอปไม่ได้</span>
+        <span className="text-xs text-stone-500 w-full">ใส่ 0 = ไม่มีส่วนนั้น · กระดาษ A4 คนละ 1 แผ่น ใช้ได้ทุกการสอบที่จำนวนข้อตรงกัน · ต้องเห็นสี่เหลี่ยมดำครบทั้ง 4 มุม · สแกนลงคะแนนที่ คะแนนสอบ → เลือกรายการ → สแกนกระดาษคำตอบ</span>
       </div>
       {data.students.length === 0 && <p className="p-6 text-center text-stone-500">ห้องนี้ยังไม่มีนักเรียน</p>}
       <div className="py-4 overflow-x-auto print:p-0 print:overflow-visible">

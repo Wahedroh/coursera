@@ -3,7 +3,7 @@ import type { ScoreImportInput, ScoreImportResult } from '../../shared/zipgrade-
 import { canonicalZipgradeId } from '../../shared/zipgrade'
 import { improvementBonus, validScore, type BonusInfo, type ScoreBook, type ScoreInput, type ScoreItemInput, type ScoreItemSummary, type ScoreSheet, type StudentScore } from '../../shared/scores'
 import { newId, now, type Db } from '../db/client'
-import { classes, examSets, scoreItems, scores, students } from '../db/schema'
+import { classes, examSets, scanKeys, scanSheets, scoreItems, scores, students } from '../db/schema'
 import { apiError } from '../http'
 import { termWindow } from '../terms/service'
 import { syncExamExp } from './examExp'
@@ -31,7 +31,7 @@ export async function createScoreItems(db: Db, classIds: string[], input: ScoreI
   return rows.map((r) => r.id)
 }
 
-const activeIn = (classId: string) => and(eq(students.classId, classId), eq(students.active, true))
+export const activeIn = (classId: string) => and(eq(students.classId, classId), eq(students.active, true))
 
 export async function listScoreItems(db: Db, classId: string): Promise<ScoreItemSummary[]> {
   const w = await termWindow(db)
@@ -59,7 +59,7 @@ export async function listScoreItems(db: Db, classId: string): Promise<ScoreItem
   return items.map((i) => ({ ...i, filled: counts.find((c) => c.itemId === i.id)?.n ?? 0, total }))
 }
 
-async function getItem(db: Db, id: string) {
+export async function getItem(db: Db, id: string) {
   const [item] = await db.select().from(scoreItems).where(eq(scoreItems.id, id))
   if (!item) throw scoreItemNotFound()
   return item
@@ -125,7 +125,7 @@ export async function deleteScoreItem(db: Db, id: string): Promise<void> {
   await db.run(sql`DELETE FROM makeup_photos WHERE exam_id IN (SELECT id FROM makeup_exams WHERE score_item_id = ${id})`)
   await db.run(sql`DELETE FROM makeup_work WHERE exam_id IN (SELECT id FROM makeup_exams WHERE score_item_id = ${id})`)
   await db.run(sql`DELETE FROM makeup_exams WHERE score_item_id = ${id}`)
-  await db.batch([db.delete(scores).where(eq(scores.itemId, id)), db.delete(scoreItems).where(eq(scoreItems.id, id))])
+  await db.batch([db.delete(scanSheets).where(eq(scanSheets.itemId, id)), db.delete(scanKeys).where(eq(scanKeys.itemId, id)), db.delete(scores).where(eq(scores.itemId, id)), db.delete(scoreItems).where(eq(scoreItems.id, id))])
   await syncExamExp(db, id)
 }
 

@@ -6,6 +6,8 @@ import { getDb, now } from '../db/client'
 import type { AppEnv } from '../env'
 import { parseBody } from '../http'
 import { scoreImportSchema } from '../../shared/zipgrade-results'
+import { scanKeySchema, sheetInputSchema } from '../../shared/scanScore'
+import { regradeScans, saveScanKey, saveScanSheet, scanBook, scanKey } from './scan'
 import { createScoreItems, importScores, deleteScoreItem, getScoreSheet, listScoreItems, saveScore, scoreBook, setImprovementBonus, setPublished, updateScoreItem } from './service'
 
 export const teacherScoreRoutes = new Hono<AppEnv>()
@@ -24,7 +26,8 @@ teacherScoreRoutes.get('/score-items/:id', async (c) => c.json(await getScoreShe
 
 teacherScoreRoutes.put('/score-items/:id', async (c) => {
   await updateScoreItem(getDb(c.env), c.req.param('id'), await parseBody(c, scoreItemInputSchema))
-  return c.json({ ok: true })
+  // คะแนนเต็มเปลี่ยน → คะแนนที่มาจากกระดาษคิดสัดส่วนใหม่
+  return c.json({ ok: true, rescored: await regradeScans(getDb(c.env), c.req.param('id'), now()) })
 })
 
 teacherScoreRoutes.put('/score-items/:id/bonus', async (c) => {
@@ -51,3 +54,12 @@ teacherScoreRoutes.put('/score-items/:id/scores/:studentId', async (c) => {
 teacherScoreRoutes.post('/score-items/:id/import', async (c) => {
   return c.json(await importScores(getDb(c.env), c.req.param('id'), await parseBody(c, scoreImportSchema), now()))
 })
+
+// ---------- สแกนกระดาษคำตอบ ----------
+teacherScoreRoutes.get('/score-items/:id/scan', async (c) => c.json(await scanBook(getDb(c.env), c.req.param('id'))))
+teacherScoreRoutes.get('/score-items/:id/scan/key', async (c) => c.json(await scanKey(getDb(c.env), c.req.param('id'))))
+teacherScoreRoutes.put('/score-items/:id/scan/key', async (c) => {
+  await saveScanKey(getDb(c.env), c.req.param('id'), await parseBody(c, scanKeySchema), now())
+  return c.json({ ok: true })
+})
+teacherScoreRoutes.put('/score-items/:id/scan/sheets/:studentId', async (c) => c.json(await saveScanSheet(getDb(c.env), c.req.param('id'), c.req.param('studentId'), await parseBody(c, sheetInputSchema), now())))

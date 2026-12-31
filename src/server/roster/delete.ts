@@ -1,6 +1,6 @@
 import { eq, inArray } from 'drizzle-orm'
 import type { Db } from '../db/client'
-import { announcementReads, attendanceRecords, eggs, feeCharges, pointEvents, scores, sessions, studentAvatars, students, submissions, notifications, pushSubscriptions, cardAnswers, cardGameLeaves, cardGameReady, studentNotes, videoProgress, assignmentClosed, leaveRequests, remedials, makeupExams, makeupEvents, makeupPhotos, makeupWork, petSpans, petStages, bossClaims, studentFaces, chatMessages, chatMutes, chatReads, chatReports, pollAnswers, practiceAttempts } from '../db/schema'
+import { announcementReads, attendanceRecords, eggs, feeCharges, pointEvents, scores, sessions, studentAvatars, students, submissions, notifications, pushSubscriptions, cardAnswers, cardGameLeaves, cardGameReady, studentNotes, videoProgress, assignmentClosed, leaveRequests, remedials, makeupExams, makeupEvents, makeupPhotos, makeupWork, petSpans, petStages, bossClaims, studentFaces, chatMessages, chatMutes, chatReads, chatReports, pollAnswers, practiceAttempts, scanSheets } from '../db/schema'
 import { apiError } from '../http'
 import { removeFiles } from '../storage/service'
 
@@ -22,6 +22,7 @@ export async function deleteStudent(db: Db, bucket: R2Bucket, id: string): Promi
     db.delete(pointEvents).where(eq(pointEvents.studentId, id)),
     db.delete(attendanceRecords).where(eq(attendanceRecords.studentId, id)),
     db.delete(eggs).where(eq(eggs.studentId, id)),
+    db.delete(scanSheets).where(eq(scanSheets.studentId, id)),
     db.delete(scores).where(eq(scores.studentId, id)),
     db.delete(announcementReads).where(eq(announcementReads.studentId, id)),
     db.delete(feeCharges).where(eq(feeCharges.studentId, id)),
