@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { classMenu } from './nav'
+import { expectExactA4, sheetPdfPages } from './sheetPdf'
 
 const SHOT = process.env.SHOT
 
@@ -12,14 +13,14 @@ test('กระดาษคำตอบรายคน: ทั้งห้อง
   await classMenu(t, 'กระดาษคำตอบ')
 
   const sheets = t.getByTestId('answer-sheet')
-  const print = t.getByRole('button', { name: /^พิมพ์/ })
+  const print = t.getByRole('button', { name: /^สร้าง PDF เพื่อพิมพ์/ })
   const field = (name: string) => t.getByLabel(`จำนวนข้อ${name}`)
   await expect(sheets.first()).toBeVisible()
   const options = await t.getByLabel('พิมพ์ของใคร').locator('option').allTextContents()
   const n = options.length - 1
   expect(n).toBeGreaterThan(1)
   await expect(sheets).toHaveCount(n)
-  await expect(print).toHaveText(`พิมพ์ ${n} แผ่น`)
+  await expect(print).toHaveText(`สร้าง PDF เพื่อพิมพ์ ${n} แผ่น`)
   // ชื่อตรงคนตามลำดับเลขที่ และมีรหัส
   for (let i = 0; i < n; i++) {
     const [no, name] = options[i + 1].split(/\. (.*)/)
@@ -28,6 +29,17 @@ test('กระดาษคำตอบรายคน: ทั้งห้อง
   }
   await expect(sheets.first()).toContainText('47.')
   if (SHOT) await t.screenshot({ path: `${SHOT}-mixed.png` })
+
+  // PDF: คนละหน้า A4 พอดี มุมดำครบ · เปลี่ยนจำนวนข้อแล้วไฟล์เดิมหายไป ต้องสร้างใหม่
+  const all = await sheetPdfPages(t)
+  expect(all.name).toBe('กระดาษคำตอบ โรงเรียนทดสอบ ชั้น 1.pdf')
+  expect(all.pages).toHaveLength(n)
+  all.pages.forEach(expectExactA4)
+  await expect(t.getByText(`✓ PDF ${n} แผ่นพร้อมแล้ว`)).toBeVisible()
+  if (SHOT) await t.screenshot({ path: `${SHOT}-ready.png` })
+  await field('ปรนัย').fill('30')
+  await expect(t.getByRole('link', { name: 'ดาวน์โหลด PDF' })).toHaveCount(0)
+  await expect(print).toBeVisible()
 
   // จำนวนหน้าที่พิมพ์ = จำนวนนักเรียน ทุกแบบ
   const pages = async () => {
@@ -72,6 +84,9 @@ test('กระดาษคำตอบรายคน: ทั้งห้อง
   await expect(sheets).toHaveCount(1)
   await expect(sheets).toContainText(options[2].split(/\. (.*)/)[1])
   expect(await pages()).toBe(1)
+  const one = await sheetPdfPages(t)
+  expect(one.pages).toHaveLength(1)
+  expectExactA4(one.pages[0])
 })
 
 test('กระดาษคำตอบรายคน: รหัสที่ QR เก็บไม่ได้ · ชื่อยาว · ห้องว่าง · จอมือถือไม่ล้น', async ({ browser }) => {
@@ -113,5 +128,5 @@ test('กระดาษคำตอบรายคน: รหัสที่ QR
   students = []
   await t.reload()
   await expect(t.getByText('ห้องนี้ยังไม่มีนักเรียน')).toBeVisible()
-  await expect(t.getByRole('button', { name: /^พิมพ์/ })).toBeDisabled()
+  await expect(t.getByRole('button', { name: /^สร้าง PDF เพื่อพิมพ์/ })).toBeDisabled()
 })

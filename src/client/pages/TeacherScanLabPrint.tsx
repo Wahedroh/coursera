@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import Icon from '../components/Icon'
+import SheetPdfButton from '../components/SheetPdfButton'
+import { buildMakeupPdf } from '../lib/makeupPdf'
+import { buildSheetPdf } from '../lib/sheetPdf'
 import { qrMatrix } from '../lib/sheetQr'
 import { layoutOf, trialQr, type Parts } from '../../shared/omr/layout'
 import { sheetSvg } from '../../shared/omr/svg'
@@ -18,6 +20,7 @@ const page = { width: '210mm', height: '296.5mm', overflow: 'hidden' } as const
 export default function TeacherScanLabPrint() {
   const [params, setParams] = useSearchParams()
   const tasks = params.get('show') === 'tasks'
+  const box = useRef<HTMLDivElement>(null)
   const svgs = useMemo(
     () =>
       SHEETS.map((n) => {
@@ -40,16 +43,20 @@ export default function TeacherScanLabPrint() {
         <button type="button" aria-pressed={tasks} className={tab(tasks)} onClick={() => setParams({ show: 'tasks' }, { replace: true })}>
           ใบโจทย์ให้ฝน ({TASK_PAGES.length} หน้า)
         </button>
-        <button type="button" onClick={() => window.print()} className="rounded-xl bg-board text-white px-4 py-2 font-bold">
-          <Icon n="printer" /> พิมพ์
-        </button>
-        <span className="text-xs text-stone-500 w-full">กระดาษ A4 · พิมพ์ขาวดำได้ · ต้องเห็นสี่เหลี่ยมดำครบทั้ง 4 มุม (ถ้าขอบขาด ให้เลือก “พอดีกับหน้ากระดาษ” ตอนพิมพ์)</span>
+        <SheetPdfButton
+          version={tasks ? 'tasks' : 'sheets'}
+          pages={tasks ? TASK_PAGES.length : svgs.length}
+          make={(onPage) =>
+            tasks ? buildMakeupPdf(box.current!, 'ใบโจทย์ทดลองสแกน.pdf', onPage) : buildSheetPdf(svgs.map((svg, i) => ({ svg, body: partsText(trialParts(i + 1)) })), 'กระดาษคำตอบทดลอง.pdf', onPage)
+          }
+        />
+        <span className="text-xs text-stone-500 w-full">กระดาษ A4 · พิมพ์ขาวดำได้ · ต้องเห็นสี่เหลี่ยมดำครบทั้ง 4 มุม</span>
       </div>
-      <div className="flex flex-col items-center gap-4 py-4 overflow-x-auto print:block print:p-0 print:overflow-visible">
+      <div ref={box} className="flex flex-col items-center gap-4 py-4 overflow-x-auto print:block print:p-0 print:overflow-visible">
         {!tasks && svgs.map((svg, i) => <section key={i} data-testid="omr-sheet" className="bg-white shadow print:shadow-none shrink-0" style={{ ...page, breakAfter: i < svgs.length - 1 ? 'page' : 'auto' }} dangerouslySetInnerHTML={{ __html: svg }} />)}
         {tasks &&
           TASK_PAGES.map((sheets, i) => (
-            <section key={sheets[0]} data-testid="omr-tasks" className="bg-white shadow print:shadow-none shrink-0 flex flex-col text-[13px]" style={{ ...page, padding: '12mm 14mm', breakAfter: i < TASK_PAGES.length - 1 ? 'page' : 'auto' }}>
+            <section key={sheets[0]} data-page data-testid="omr-tasks" className="bg-white shadow print:shadow-none shrink-0 flex flex-col text-[13px]" style={{ ...page, padding: '12mm 14mm', breakAfter: i < TASK_PAGES.length - 1 ? 'page' : 'auto' }}>
               <p className="border border-stone-400 rounded-lg px-3 py-2 mb-3">
                 <b>ฝนตามนี้ให้ตรงทุกข้อ</b> ระบบจะเทียบเองว่าอ่านถูกไหม · ช่องที่พื้นเทาคือข้อที่ตั้งใจทดสอบกรณียาก ให้ทำตามที่เขียน · ช่องวิธีทำจะเขียนอะไรก็ได้
               </p>

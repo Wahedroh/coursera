@@ -5,6 +5,7 @@ import { chromium, expect, test, type Page } from '@playwright/test'
 import { layoutOf } from '../../src/shared/omr/layout'
 import { trialTask } from '../../src/shared/omr/trial'
 import { teacherNav } from './nav'
+import { expectExactA4, sheetPdfPages } from './sheetPdf'
 
 /** ฝนตามใบโจทย์ลงบนกระดาษที่พิมพ์จากแอปจริง แล้วถ่ายเป็นภาพวางเอียงบนโต๊ะ */
 async function shoot(page: Page, sheet: number, deg: number, wrongFirst = false): Promise<Buffer> {
@@ -51,6 +52,9 @@ test('ทดลองสแกนกระดาษ: พิมพ์ → ส่�
     const pdf = (await page.pdf({ format: 'A4', preferCSSPageSize: true })).toString('latin1')
     await page.emulateMedia({ media: 'screen' })
     expect(pdf.match(/\/Type\s*\/Page[^s]/g)?.length).toBe(pages)
+    const file = await sheetPdfPages(page)
+    expect(file.pages).toHaveLength(pages)
+    if (id === 'omr-sheet') file.pages.forEach(expectExactA4)
   }
 
   // กล้องมือถือครู (ภาพนิ่งของแผ่น 1 เอียง 4°)

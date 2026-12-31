@@ -4,7 +4,8 @@ import { api } from '../api'
 import { qrMatrix } from '../lib/sheetQr'
 import { ErrorBox, Loading } from '../ui'
 import { useTeacherErrorHandler } from './useTeacherGuard'
-import Icon from '../components/Icon'
+import SheetPdfButton from '../components/SheetPdfButton'
+import { buildSheetPdf } from '../lib/sheetPdf'
 import { canPrintId, DEFAULT_PARTS, layoutOf, MAX_PARTS, PART_KINDS, roomFor, studentQr, type PartKind, type Parts } from '../../shared/omr/layout'
 import { sheetSvg } from '../../shared/omr/svg'
 
@@ -89,9 +90,11 @@ export default function TeacherAnswerSheets() {
             </label>
           ))}
         </fieldset>
-        <button type="button" onClick={() => window.print()} disabled={!sheets.length} className="rounded-xl bg-board text-white px-4 py-2 font-bold disabled:opacity-40">
-          <Icon n="printer" /> พิมพ์ {sheets.length > 0 && `${sheets.length} แผ่น`}
-        </button>
+        <SheetPdfButton
+          version={`${key}|${only}`}
+          pages={sheets.length}
+          make={(onPage) => buildSheetPdf(sheets.map((s) => ({ svg: s.svg, body: key! })), `กระดาษคำตอบ ${data.class.name}${only ? ` ${list[0].name}` : ''}.pdf`.replace(/[/\\:*?"<>|]/g, '-'), onPage)}
+        />
         {'problem' in result && (
           <p role="alert" className="w-full text-sm font-semibold text-red-700">
             {result.problem}
