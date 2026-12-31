@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { CHOICES, layoutOf } from '../../shared/omr/layout'
 import { canBubble, earnedAt, fullOf, itemScore, mayWrite, questionCount, sameScore, slotOf, TODO_TEXT, todoOf, workValues, type ScanKey, type ScanSheet, type ScanStudent, type SheetInput } from '../../shared/scanScore'
 import { Button } from '../ui'
@@ -107,38 +107,40 @@ export default function ScanReview({ k, max, student, sheet, image, onSave, onCl
       {all && (
         <>
           {image && <img src={image} alt={`กระดาษของ ${student.name}`} className="w-full max-w-md rounded-lg border border-line" />}
-          <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-5" data-testid="all-answers">
+          <ul className="grid grid-flow-row-dense grid-cols-3 gap-1.5 sm:grid-cols-5" data-testid="all-answers">
             {Array.from({ length: questionCount(k.parts) }, (_, i) => i + 1)
               .filter((q) => fullOf(k, q) > 0 && !todo.some((t) => t.q === q))
               .map((q) => {
                 const [got, full] = [earnedAt(k, answers, q)!, fullOf(k, q)]
                 const work = slotOf(k.parts, q).kind === 'work'
                 return (
-                  <li key={q}>
-                    <button
-                      type="button"
-                      aria-label={`แก้ข้อ ${q}`}
-                      aria-expanded={fix === q}
-                      className={`flex min-h-11 w-full items-center justify-between gap-1 rounded-lg border-2 bg-white px-2 text-sm ${fix === q ? 'border-board' : 'border-line'}`}
-                      onClick={() => setFix(fix === q ? null : q)}
-                    >
-                      <span className="text-stone-600">{q}</span>
-                      <b>{work ? `${got}/${full}` : minus(answers[q - 1]) || '–'}</b>
-                      <span className={`font-bold ${got === full ? 'text-ok' : got ? 'text-amber-800' : 'text-red-700'}`}>{got === full ? '✓' : got ? '½' : '✕'}</span>
-                    </button>
-                  </li>
+                  <Fragment key={q}>
+                    <li>
+                      <button
+                        type="button"
+                        aria-label={`แก้ข้อ ${q}`}
+                        aria-expanded={fix === q}
+                        className={`flex min-h-11 w-full items-center justify-between gap-1 rounded-lg border-2 bg-white px-2 text-sm ${fix === q ? 'border-board' : 'border-line'}`}
+                        onClick={() => setFix(fix === q ? null : q)}
+                      >
+                        <span className="text-stone-600">{q}</span>
+                        <b>{work ? `${got}/${full}` : minus(answers[q - 1]) || '–'}</b>
+                        <span className={`font-bold ${got === full ? 'text-ok' : got ? 'text-amber-800' : 'text-red-700'}`}>{got === full ? '✓' : got ? '' : '✕'}</span>
+                      </button>
+                    </li>
+                    {fix === q && (
+                      <li className="col-span-full flex flex-col gap-2 rounded-xl border-2 border-board bg-white p-3" data-testid="fix-one">
+                        <p className="text-sm">
+                          <b>ข้อ {q}</b>
+                          {keyText(q) && ` · เฉลย ${keyText(q)}`} · ได้ {got}/{full}
+                        </p>
+                        <Pick k={k} q={q} value={answers[q - 1]} onChange={(v) => set(q, v)} />
+                      </li>
+                    )}
+                  </Fragment>
                 )
               })}
           </ul>
-          {fix !== null && (
-            <div className="flex flex-col gap-2 rounded-xl border-2 border-board bg-white p-3" data-testid="fix-one">
-              <p className="text-sm">
-                <b>ข้อ {fix}</b>
-                {keyText(fix) && ` · เฉลย ${keyText(fix)}`} · ได้ {earnedAt(k, answers, fix)}/{fullOf(k, fix)}
-              </p>
-              <Pick k={k} q={fix} value={answers[fix - 1]} onChange={(v) => set(fix, v)} />
-            </div>
-          )}
         </>
       )}
       {replaces && !left.length && (
