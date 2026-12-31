@@ -31,7 +31,7 @@ await Promise.all(
     const p = await open()
     for (let j; Date.now() < until && (j = jobs.shift()); ) {
       const r = await p.evaluate((j) => Sim.run(j.sheet, j.pen, j.shot, 2, j.seed, j.bw), j)
-      for (const k of [j.shot, j.pen, 'all']) {
+      for (const k of [j.shot, j.pen, `แผ่น ${j.sheet}`, 'all']) {
         const t = (total[k] ??= { sheets: 0, read: 0, right: 0, ask: 0, wrong: 0, ms: 0, problems: {} })
         t.sheets++
         if (r.read) (t.read++, (t.ms += r.ms))

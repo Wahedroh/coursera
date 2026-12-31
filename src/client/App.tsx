@@ -58,6 +58,7 @@ import TeacherGroups from './pages/TeacherGroups'
 import TeacherTimer from './pages/TeacherTimer'
 import TeacherPoll from './pages/TeacherPoll'
 import TeacherPractice from './pages/TeacherPractice'
+import TeacherAnswerSheets from './pages/TeacherAnswerSheets'
 import TeacherScanLab from './pages/TeacherScanLab'
 import TeacherScanLabPrint from './pages/TeacherScanLabPrint'
 import TeacherScanLabScan from './pages/TeacherScanLabScan'
@@ -151,6 +152,7 @@ export default function App() {
         <Route path="/teacher/card-games/:id" element={<TeacherCardGameScreen />} />
         <Route path="/teacher/card-games/:id/scan" element={<TeacherCardScan />} />
         <Route path="/teacher/classes/:id/cards" element={<TeacherCards />} />
+        <Route path="/teacher/classes/:id/answer-sheets" element={<TeacherAnswerSheets />} />
         <Route path="/teacher/classes/:id/analysis" element={<TeacherAnalysis />} />
         <Route path="/teacher/classes/:id/report-cards" element={<TeacherReportCards />} />
         <Route path="/teacher/classes/:id/fees" element={<TeacherFees />} />
