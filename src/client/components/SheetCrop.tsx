@@ -1,11 +1,11 @@
-import { GROUPS, SHEET_H, SHEET_W } from '../../shared/omr/layout'
+import { SHEET_H, SHEET_W, type Group } from '../../shared/omr/layout'
 
 /** ตัดภาพกระดาษเฉพาะข้อที่ต้องดู */
-export default function SheetCrop({ image, groups, alt }: { image: string; groups: number[]; alt: string }) {
-  const at = groups.flatMap((i) => GROUPS[i].at)
-  const kind = GROUPS[groups[0]].kind
+export default function SheetCrop({ image, groups, alt }: { image: string; groups: Group[]; alt: string }) {
+  const at = groups.flatMap((g) => g.at)
+  const kind = groups[0].kind
   const x0 = Math.min(...at.map((p) => p.x)) - (kind === 'mc' ? 34 : 14)
-  const y0 = Math.min(...at.map((p) => p.y)) - (kind === 'num' || kind === 'id' ? 40 : 14)
+  const y0 = Math.min(...at.map((p) => p.y)) - (kind === 'num' ? 40 : 14)
   const w = Math.max(...at.map((p) => p.x)) + 14 - x0
   const h = Math.max(...at.map((p) => p.y)) + 14 - y0
   const k = kind === 'mc' ? 1.8 : 1

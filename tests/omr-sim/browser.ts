@@ -1,10 +1,10 @@
 /** จำลองภาพถ่ายกระดาษคำตอบ (รันในเบราว์เซอร์ผ่าน run.mjs) แล้ววัดความแม่นของตัวอ่าน */
 import qrcode from 'qrcode-generator'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
-import { GROUPS, SHEET_H, SHEET_W, BUBBLE_R, trialQr, parseTrialQr } from '../../src/shared/omr/layout'
+import { SHEET_H, SHEET_W, BUBBLE_R, layoutOf, parseSheetQr, trialQr } from '../../src/shared/omr/layout'
 import { sheetSvg } from '../../src/shared/omr/svg'
 import { classify, combine, findSquares, items, locate, measure, quality, toGray } from '../../src/shared/omr/read'
-import { judge, trialTask, type McTask } from '../../src/shared/omr/trial'
+import { judge, trialParts, trialTask, type McTask } from '../../src/shared/omr/trial'
 
 const S = 3
 let seed = 1
@@ -27,7 +27,8 @@ export function qrMatrix(text: string) {
 
 type Pen = { grey: number; cover: number; mess: number }
 async function paper(sheet: number, pen: Pen, bw: boolean, demo = false) {
-  const svg = sheetSvg({ title: 'กระดาษคำตอบ', subtitle: demo ? `แผ่นทดลองที่ ${sheet} · ฝนตัวอย่างแล้ว พร้อมสแกน` : 'ทดลอง', qr: qrMatrix(trialQr(sheet)), qrCaption: `แผ่นทดลอง ${sheet}` }).replace('style="display:block;width:100%;height:100%;', `width="${SHEET_W * S}" height="${SHEET_H * S}" style="`)
+  const layout = layoutOf(trialParts(sheet))!
+  const svg = sheetSvg({ layout, name: `แผ่นทดลองที่ ${sheet}`, detail: demo ? 'ฝนตัวอย่างแล้ว พร้อมสแกน' : 'ทดลอง', qr: qrMatrix(trialQr(sheet, layout.parts)), qrCaption: `แผ่นทดลอง ${sheet}` }).replace('style="display:block;width:100%;height:100%;', `width="${SHEET_W * S}" height="${SHEET_H * S}" style="`)
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
   await img.decode()
@@ -71,21 +72,20 @@ async function paper(sheet: number, pen: Pen, bw: boolean, demo = false) {
   }
   const t = trialTask(sheet)
   const put = (kind: string, q: number, col: number, label: string, how: 'n' | 'light' | 'erased' = 'n') => {
-    const gr = GROUPS.find((x) => x.kind === kind && x.q === q && x.col === col)!
+    const gr = layout.groups.find((x) => x.kind === kind && x.q === q && x.col === col)!
     const p = gr.at[gr.labels.indexOf(label)]
     if (how === 'light') return mark(p.x, p.y, 150, pen.cover)
     mark(p.x, p.y, pen.grey, pen.cover)
     if (how === 'erased') erase(p.x, p.y)
   }
-  ;[...t.id].forEach((ch, c2) => put('id', 0, c2, ch))
   t.mc.forEach((m: McTask, i) => {
     if (m.do === 'blank') return
     if (m.do === 'erase') put('mc', i + 1, 0, m.b, 'erased')
     if (m.do === 'double') put('mc', i + 1, 0, m.b)
     put('mc', i + 1, 0, m.a, m.do === 'light' ? 'light' : 'n')
   })
-  t.num.forEach((s, i) => [...s].forEach((ch, c2) => put('num', 41 + i, c2, ch)))
-  t.work.forEach((s, i) => put('work', 46 + i, 0, s))
+  t.num.forEach((s, i) => [...s].forEach((ch, c2) => put('num', layout.parts.mc + 1 + i, c2, ch)))
+  t.work.forEach((s, i) => put('work', layout.parts.mc + layout.parts.num + 1 + i, 0, s))
   // เขียนเลขในช่องเหนือวง
   const write = (x: number, y: number, s: string) => {
     g.save()
@@ -97,13 +97,12 @@ async function paper(sheet: number, pen: Pen, bw: boolean, demo = false) {
     g.fillText(s, 0, 0)
     g.restore()
   }
-  ;[...t.id].forEach((ch, c2) => write(78 + c2 * 20, 197, ch))
-  t.num.forEach((s, i) => [...s].forEach((ch, c2) => write(80 + i * 136 + c2 * 24, 503, ch.replace('-', '−'))))
+  t.num.forEach((s, i) => [...s].forEach((ch, c2) => write(layout.nums[i].x + 10 + c2 * 24, layout.nums[i].y + 17, ch.replace('-', '−'))))
   if (demo) return g.getImageData(0, 0, c.width, c.height)
-  // ลายมือในช่องวิธีทำ + ชื่อ
+  // ลายมือในช่องวิธีทำ
   g.strokeStyle = 'rgba(40,50,90,.85)'
   g.lineWidth = 1.4
-  for (const [x0, y0] of [[80, 860], [80, 890], [420, 860], [130, 110]]) {
+  for (const [x0, y0] of layout.works.flatMap((b) => [[b.x + 20, b.y + 48], [b.x + 20, b.y + 78]])) {
     g.beginPath()
     g.moveTo(x0, y0)
     for (let k = 1; k < 30; k++) g.lineTo(x0 + k * 6, y0 - between(0, 14))
@@ -258,7 +257,8 @@ export async function run(sheet: number, penName: string, shotName: string, fram
     const t0 = performance.now()
     const qr = (await readBarcodes(j.data, { formats: ['QRCode'], maxNumberOfSymbols: 1, tryHarder: true }))[0]
     const fail = (p: string) => (problems[p] = (problems[p] ?? 0) + 1)
-    if (!qr || parseTrialQr(qr.text) !== sheet) {
+    const code = qr && parseSheetQr(qr.text)
+    if (code?.type !== 'trial' || code.sheet !== sheet) {
       fail('noqr')
       continue
     }
@@ -276,12 +276,13 @@ export async function run(sheet: number, penName: string, shotName: string, fram
       fail(p)
       continue
     }
-    got.push(measure(gray, loc.map))
+    got.push(measure(gray, loc.map, code.layout.groups))
     ms += performance.now() - t0
   }
   if (!got.length) return { read: false, problems, url, info }
-  const read = classify(combine(got))
-  const j = judge(sheet, items(read))
+  const { groups } = layoutOf(trialParts(sheet))!
+  const read = classify(combine(got), groups)
+  const j = judge(sheet, items(read, groups))
   const count = (v: string) => j.filter((x) => x.verdict === v).length
   return {
     read: got.length === frames,

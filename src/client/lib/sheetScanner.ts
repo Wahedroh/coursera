@@ -1,23 +1,26 @@
 import { loadReader } from './cardScanner'
-import { SHEET_H, SHEET_W, type Point } from '../../shared/omr/layout'
+import { parseSheetQr, SHEET_H, SHEET_W, type Point, type SheetCode } from '../../shared/omr/layout'
 import { findSquares, locate, measure, quality, toGray, type Problem, type SheetMap } from '../../shared/omr/read'
 
 export type Look =
-  | { ok: false; problem: Problem | 'none' | 'corners'; text?: string; corners?: Point[] }
-  | { ok: true; text: string; corners: Point[]; dark: number[][]; map: SheetMap }
+  /** old = กระดาษรุ่นก่อน (ตำแหน่งวงไม่ตรงกับตัวอ่านนี้) */
+  | { ok: false; problem: Problem | 'none' | 'old' | 'corners'; code?: SheetCode; corners?: Point[] }
+  | { ok: true; code: SheetCode; corners: Point[]; dark: number[][]; map: SheetMap }
 
-/** อ่านภาพ 1 เฟรม: QR → มุมกระดาษ → คุณภาพ → ความเข้มทุกวง */
+/** อ่านภาพ 1 เฟรม: QR (บอกรูปแบบกระดาษ) → มุมกระดาษ → คุณภาพ → ความเข้มทุกวง */
 export async function lookAtSheet(img: ImageData): Promise<Look> {
   const z = await loadReader()
-  const qr = (await z.readBarcodes(img, { formats: ['QRCode'], maxNumberOfSymbols: 4, tryHarder: true })).find((r) => r.isValid && r.text.startsWith('OMR1:'))
+  const qr = (await z.readBarcodes(img, { formats: ['QRCode'], maxNumberOfSymbols: 4, tryHarder: true })).find((r) => r.isValid && /^OMR\d:/.test(r.text))
   if (!qr) return { ok: false, problem: 'none' }
+  const code = parseSheetQr(qr.text)
+  if (!code) return { ok: false, problem: 'old' }
   const gray = toGray(img.data, img.width, img.height)
   const { topLeft, topRight, bottomRight, bottomLeft } = qr.position
   const loc = locate(findSquares(gray), [topLeft, topRight, bottomRight, bottomLeft])
-  if (!loc) return { ok: false, problem: 'corners', text: qr.text }
+  if (!loc) return { ok: false, problem: 'corners', code }
   const problem = quality(gray, loc)
-  if (problem) return { ok: false, problem, text: qr.text, corners: loc.corners }
-  return { ok: true, text: qr.text, corners: loc.corners, dark: measure(gray, loc.map), map: loc.map }
+  if (problem) return { ok: false, problem, code, corners: loc.corners }
+  return { ok: true, code, corners: loc.corners, dark: measure(gray, loc.map, code.layout.groups), map: loc.map }
 }
 
 /** ภาพกระดาษที่ดึงให้ตรงแล้ว (ไว้ให้ครูดูย้อนหลัง) */

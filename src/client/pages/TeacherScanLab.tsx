@@ -5,7 +5,8 @@ import SheetCrop from '../components/SheetCrop'
 import { Button, Card, Chip } from '../ui'
 import TeacherLayout from './TeacherLayout'
 import { loadTrial, saveTrial, tally, type Row, type TrialResult } from '../lib/scanTrial'
-import { itemName, TRIAL_SHEETS } from '../../shared/omr/trial'
+import { layoutOf } from '../../shared/omr/layout'
+import { itemName, trialParts, TRIAL_SHEETS } from '../../shared/omr/trial'
 
 const got = (r: Row) => (r.item.value ? r.item.value.replace('-', '−') : 'ไม่ได้ฝน')
 
@@ -39,7 +40,7 @@ export default function TeacherScanLab() {
             <b className="text-board">1</b>
             <div>
               <b>พิมพ์ชุดทดลอง</b>
-              <p className="text-sm text-stone-600">กระดาษคำตอบ 10 แผ่น และใบโจทย์ที่บอกว่าแต่ละแผ่นให้ฝนอะไร</p>
+              <p className="text-sm text-stone-600">กระดาษคำตอบ 10 แผ่น (แบบผสม 4 · ปรนัยล้วน 2 · อัตนัยล้วน 2 · แสดงวิธีทำล้วน 2) และใบโจทย์ที่บอกว่าแต่ละแผ่นให้ฝนอะไร</p>
               <div className="flex flex-wrap gap-2 mt-2">
                 <Link to="/teacher/scan-lab/print" className="rounded-xl bg-board-soft text-board px-3 py-2 text-sm font-bold">
                   <Icon n="printer" /> กระดาษคำตอบ
@@ -126,6 +127,7 @@ export default function TeacherScanLab() {
           </Card>
           {list.map((s) => {
             const n = tally([s])
+            const groups = layoutOf(trialParts(s.sheet))!.groups
             const look = s.rows.filter((r) => r.verdict !== 'right')
             return (
               <Card key={s.sheet} className="p-4" data-testid={`trial-sheet-${s.sheet}`}>
@@ -143,7 +145,7 @@ export default function TeacherScanLab() {
                 {open === s.sheet && s.image && <img src={s.image} alt={`ภาพแผ่นทดลองที่ ${s.sheet}`} className="mt-3 w-full rounded-lg border border-line" />}
                 {look.map((r) => (
                   <div key={itemName(r.item)} className={`mt-3 pt-3 border-t border-line flex flex-wrap gap-3 items-start ${r.skip ? 'opacity-50' : ''}`}>
-                    {s.image && <SheetCrop image={s.image} groups={r.item.groups} alt={`ภาพ${itemName(r.item)}`} />}
+                    {s.image && <SheetCrop image={s.image} groups={r.item.groups.map((i) => groups[i])} alt={`ภาพ${itemName(r.item)}`} />}
                     <div className="text-sm min-w-40 flex-1">
                       <p>
                         <b>{itemName(r.item)}</b> · {r.verdict === 'ask' ? <span className="text-amber-800 font-semibold">ระบบไม่แน่ใจ ถามครู</span> : <span className="text-red-700 font-semibold">อ่านไม่ตรงใบโจทย์</span>}

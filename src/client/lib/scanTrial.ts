@@ -1,8 +1,9 @@
-import { judge, type Judged } from '../../shared/omr/trial'
+import { judge, trialParts, type Judged } from '../../shared/omr/trial'
 import { items, type GroupRead } from '../../shared/omr/read'
+import { layoutOf } from '../../shared/omr/layout'
 
 /** ผลทดลองเก็บในเครื่องนี้เท่านั้น (ไม่ส่งขึ้นระบบ ไม่ยุ่งกับสมุดคะแนน) */
-const KEY = 'omrTrial.v1'
+const KEY = 'omrTrial.v2'
 export type Row = Judged & { /** ครูบอกว่าฝนไม่ตรงใบโจทย์เอง → ไม่นับ */ skip?: boolean }
 export type TrialResult = { sheet: number; at: number; rows: Row[]; image?: string }
 
@@ -29,7 +30,7 @@ export function saveTrial(list: TrialResult[]): boolean {
 }
 
 export function record(sheet: number, read: GroupRead[], image?: string): TrialResult {
-  const result: TrialResult = { sheet, at: Date.now(), rows: judge(sheet, items(read)), image }
+  const result: TrialResult = { sheet, at: Date.now(), rows: judge(sheet, items(read, layoutOf(trialParts(sheet))!.groups)), image }
   saveTrial([...loadTrial().filter((r) => r.sheet !== sheet), result].sort((a, b) => a.sheet - b.sheet))
   return result
 }

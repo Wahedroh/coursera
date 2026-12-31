@@ -4,9 +4,9 @@ import Icon from '../components/Icon'
 import { loadReader } from '../lib/cardScanner'
 import { flatten, lookAtSheet, photoToImage, type Look } from '../lib/sheetScanner'
 import { loadTrial, record, tally, type TrialResult } from '../lib/scanTrial'
-import { parseTrialQr } from '../../shared/omr/layout'
+import type { Group, SheetCode } from '../../shared/omr/layout'
 import { classify, combine, PROBLEM_TEXT } from '../../shared/omr/read'
-import { TRIAL_SHEETS } from '../../shared/omr/trial'
+import { trialParts, TRIAL_SHEETS } from '../../shared/omr/trial'
 
 /** ต้องอ่านชัดกี่เฟรมจึงรับ (ใช้ค่ากลางของทุกเฟรม ตัดมือสั่น/แสงวูบ) */
 const FRAMES = 4
@@ -15,13 +15,17 @@ const CAMERA = { facingMode: 'environment', width: { ideal: 1920 }, height: { id
 const hint = (l: Look): string => {
   if (l.ok) return 'ถือนิ่ง ๆ กำลังอ่าน…'
   if (l.problem === 'none') return 'ให้เห็นกระดาษทั้งแผ่นและ QR'
+  if (l.problem === 'old') return 'กระดาษแบบเก่า ใช้ไม่ได้แล้ว พิมพ์ชุดทดลองใหม่'
   if (l.problem === 'corners') return 'ให้เห็นสี่เหลี่ยมดำครบทั้ง 4 มุม'
   return PROBLEM_TEXT[l.problem]
 }
-const sheetOf = (text?: string) => {
-  const n = text ? parseTrialQr(text) : null
-  return n !== null && n >= 1 && n <= TRIAL_SHEETS ? n : null
+/** เลขแผ่นทดลอง · null = ไม่ใช่แผ่นในชุดทดลองปัจจุบัน */
+const sheetOf = (code?: SheetCode) => {
+  if (code?.type !== 'trial' || code.sheet < 1 || code.sheet > TRIAL_SHEETS) return null
+  const [a, b] = [trialParts(code.sheet), code.layout.parts]
+  return a.mc === b.mc && a.num === b.num && a.work === b.work ? code.sheet : null
 }
+const notTrial = (code: SheetCode) => (code.type === 'student' ? 'กระดาษของนักเรียน ยังสแกนลงคะแนนไม่ได้' : 'ไม่ใช่แผ่นในชุดทดลองนี้')
 
 export default function TeacherScanLabScan() {
   const video = useRef<HTMLVideoElement>(null)
@@ -35,9 +39,9 @@ export default function TeacherScanLabScan() {
   // แผ่นที่เพิ่งอ่านเสร็จ: ไม่อ่านซ้ำจนกว่าจะเปลี่ยนแผ่นหรือครูกดสแกนใหม่
   const done = useRef<number | null>(null)
 
-  const finish = (sheet: number, frames: number[][][], image: string) => {
+  const finish = (sheet: number, groups: Group[], frames: number[][][], image: string) => {
     done.current = sheet
-    setLast(record(sheet, classify(combine(frames)), image))
+    setLast(record(sheet, classify(combine(frames), groups), image))
     setCount(loadTrial().length)
     navigator.vibrate?.(80)
   }
@@ -103,9 +107,9 @@ export default function TeacherScanLabScan() {
             const l = await lookAtSheet(img)
             if (!alive) return
             draw(l)
-            const n = sheetOf(l.text)
+            const n = sheetOf(l.code)
             if (n !== null && n === done.current) setSay(`แผ่นที่ ${n} อ่านแล้ว วางแผ่นถัดไปได้เลย`)
-            else if (l.text && n === null) setSay('QR นี้ไม่ใช่กระดาษทดลอง')
+            else if (l.code && n === null) setSay(notTrial(l.code))
             else setSay(hint(l))
             if (l.ok && n !== null && n !== done.current) {
               if (n !== sheet || Date.now() - seenAt > 4000) frames = []
@@ -113,7 +117,7 @@ export default function TeacherScanLabScan() {
               seenAt = Date.now()
               frames.push(l.dark)
               if (frames.length >= FRAMES) {
-                finish(n, frames, flatten(img, l.map))
+                finish(n, l.code.layout.groups, frames, flatten(img, l.map))
                 frames = []
               }
             }
@@ -137,9 +141,9 @@ export default function TeacherScanLabScan() {
       try {
         const img = await photoToImage(f)
         const l = await lookAtSheet(img)
-        const n = sheetOf(l.text)
-        if (l.ok && n !== null) finish(n, [l.dark], flatten(img, l.map))
-        else bad.push(`${f.name}: ${l.text && n === null ? 'QR นี้ไม่ใช่กระดาษทดลอง' : hint(l)}`)
+        const n = sheetOf(l.code)
+        if (l.ok && n !== null) finish(n, l.code.layout.groups, [l.dark], flatten(img, l.map))
+        else bad.push(`${f.name}: ${l.code && n === null ? notTrial(l.code) : hint(l)}`)
       } catch {
         bad.push(`${f.name}: เปิดรูปไม่ได้`)
       }
