@@ -115,14 +115,14 @@ test('กระดาษคำตอบรายคน: รหัสที่ QR
   // เลื่อนดูขอบซ้ายของกระดาษได้ (ไม่โดนตัดตอนจัดกลาง)
   expect(await t.getByTestId('answer-sheet').evaluate((e) => e.getBoundingClientRect().left)).toBeGreaterThanOrEqual(0)
 
-  // QR ที่พิมพ์อ่านออกจริง · หน้าทดลองบอกว่ายังลงคะแนนไม่ได้
+  // QR ที่พิมพ์อ่านออกจริง · หน้าทดลองบอกว่าให้ไปสแกนที่หน้าคะแนนสอบ
   const svg = await t.getByTestId('answer-sheet').innerHTML()
   const desk = await (await browser.newContext({ viewport: { width: 1080, height: 1500 }, deviceScaleFactor: 1, isMobile: false })).newPage()
   await desk.setContent(`<body style="margin:0;background:#4a3d32;height:1500px;display:grid;place-items:center"><div style="width:960px;height:1358px;background:#fff;transform:rotate(3deg)">${svg}</div></body>`)
   const photo = await desk.screenshot()
   await t.goto('/teacher/scan-lab/scan')
   await t.getByLabel(/เลือกรูปที่ถ่ายไว้/).setInputFiles({ name: 'student.png', mimeType: 'image/png', buffer: photo })
-  await expect(t.getByText('student.png: กระดาษของนักเรียน ยังสแกนลงคะแนนไม่ได้')).toBeVisible({ timeout: 15_000 })
+  await expect(t.getByText('student.png: กระดาษของนักเรียน สแกนลงคะแนนที่หน้า คะแนนสอบ ของห้องนั้น')).toBeVisible({ timeout: 15_000 })
   await t.goto('/teacher/classes/x/answer-sheets')
   await expect(t.getByTestId('answer-sheet')).toHaveCount(1)
   students = []

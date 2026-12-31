@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { index, primaryKey, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { WrittenQuestion } from '../../shared/makeupExam'
+import type { Ask, ScanKey } from '../../shared/scanScore'
 
 export const schools = sqliteTable('schools', {
   id: text('id').primaryKey(),
@@ -252,6 +253,35 @@ export const scores = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
   },
   (t) => [index('scores_student_idx').on(t.studentId), uniqueIndex('scores_item_student_unique').on(t.itemId, t.studentId), index('scores_absent_idx').on(t.itemId, t.studentId).where(sql`absent = 1`)],
+)
+
+/** เฉลยสำหรับสแกนกระดาษคำตอบของรายการคะแนน (รายการละ 1 ชุด) */
+export const scanKeys = sqliteTable('scan_keys', {
+  itemId: text('item_id')
+    .primaryKey()
+    .references(() => scoreItems.id),
+  data: text('data', { mode: 'json' }).$type<ScanKey>().notNull(),
+  updatedAt: integer('updated_at').notNull(),
+})
+
+/** คำตอบที่อ่านได้จากกระดาษของนักเรียน 1 คน (ไม่เก็บรูปกระดาษ) */
+export const scanSheets = sqliteTable(
+  'scan_sheets',
+  {
+    itemId: text('item_id')
+      .notNull()
+      .references(() => scoreItems.id),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id),
+    answers: text('answers', { mode: 'json' }).$type<string[]>().notNull(),
+    /** ข้อที่ตัวอ่านไม่แน่ใจและครูยังไม่ได้ตัดสิน */
+    asks: text('asks', { mode: 'json' }).$type<Ask[]>().notNull(),
+    /** คะแนนล่าสุดที่การสแกนลงในสมุดคะแนน · ต่างจากสมุด = ครูแก้เอง ห้ามทับ */
+    applied: real('applied'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.studentId] }), index('scan_sheets_student_idx').on(t.studentId)],
 )
 
 export const videos = sqliteTable('videos', {

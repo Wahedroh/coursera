@@ -5,6 +5,7 @@ import { api, fullName } from '../api'
 import { CATEGORY_LABEL, IMPROVEMENT_BONUS, improvementBonus, SCORE_CATEGORIES, parsePastedColumn, parseScore, scoreStats, type ScoreCategory, type ScoreRow, type ScoreSheet } from '../../shared/scores'
 import { formatDate } from '../lib/format'
 import { countLabel, type ExamSetSummary } from '../../shared/makeupExam'
+import Icon from '../components/Icon'
 import ZipgradeImport from '../components/ZipgradeImport'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
@@ -196,11 +197,13 @@ export default function TeacherScoreEntry() {
     const f = new FormData(e.currentTarget)
     const body = { title: String(f.get('title')), category: String(f.get('category')), maxScore: Number(f.get('maxScore')), takenOn: String(f.get('takenOn')), makeupDays: Number(f.get('makeupDays')), ...(f.has('examSetId') ? { examSetId: String(f.get('examSetId')) || null } : {}) }
     try {
-      await api(`/api/teacher/score-items/${id}`, { method: 'PUT', body })
+      const { rescored } = await api<{ rescored: number }>(`/api/teacher/score-items/${id}`, { method: 'PUT', body })
       setEditing(false)
       setError(null)
       // แก้แค่หัวรายการ ไม่โหลดตารางใหม่ (ไม่ทับช่องที่กำลังพิมพ์)
       setSheet((s) => (s ? { ...s, item: { ...s.item, ...body, category: body.category as ScoreSheet['item']['category'] } } : s))
+      // คะแนนที่มาจากกระดาษคำตอบถูกคิดสัดส่วนใหม่ตามคะแนนเต็ม
+      if (rescored) load()
     } catch (err) {
       setError(handle(err))
     }
@@ -250,7 +253,10 @@ export default function TeacherScoreEntry() {
           <span className="block text-xs text-stone-600">ช่องกรอก = คะแนนสอบจริง (ตรงกับกระดาษ) · คะแนนที่นับในสมุดคะแนน/เกรด = คะแนนจริง + โบนัส · ได้โบนัส {rows.filter((r) => (bonusOf(r)?.bonus ?? 0) > 0).length} คน</span>
         </Card>
       )}
-      <div className="flex flex-wrap">
+      <div className="flex flex-wrap gap-2">
+        <Link to={`/teacher/score-items/${id}/scan`} className="inline-flex items-center gap-1 rounded-2xl bg-board px-4 py-2 font-bold text-white">
+          <Icon n="camera" /> สแกนกระดาษคำตอบ
+        </Link>
         <ZipgradeImport
           sheet={{ ...sheet, students: rows }}
           onDone={(msg) => {
