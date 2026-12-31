@@ -167,6 +167,18 @@ describe('จัดหน้ากระดาษตามจำนวนข้�
     expect(svg('ก <b>&"')).toContain('ก &lt;b&gt;&amp;&quot;')
     expect(svg('สมชาย ใจดี')).toContain('font-size="17"')
     expect(svg('ก'.repeat(80))).not.toContain('font-size="17"')
+    expect(svg('สมชาย')).toContain('font-size="22" text-anchor="start" font-weight="800" fill="#111">กระดาษคำตอบ<')
+  })
+
+  it('ชื่อการสอบบนหัวกระดาษ: ยาวมากตัดท้าย ไม่เล็กจนอ่านไม่ออก · วงฝนและจุดดำอยู่ที่เดิม', () => {
+    const svg = (exam?: string) => sheetSvg({ layout: layoutOf(DEFAULT_PARTS)!, name: 'สมชาย ใจดี', exam, detail: 'ม.5/7', qr: [[true]], qrCaption: '137' })
+    expect(svg('กลางภาค <ฟิสิกส์>')).toContain('font-size="18" text-anchor="start" font-weight="800" fill="#111">กลางภาค &lt;ฟิสิกส์&gt;<')
+    const long = svg('ก'.repeat(200))
+    const [, size, title] = long.match(/font-size="([\d.]+)"[^>]*font-weight="800"[^>]*>(ก+…)</)!
+    expect(Number(size)).toBeGreaterThanOrEqual(11)
+    expect(title.length).toBeGreaterThan(60)
+    const marks = (s: string) => s.match(/<(circle|rect)[^>]*>/g)
+    expect(marks(long)).toEqual(marks(svg()))
   })
 })
 

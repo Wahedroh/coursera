@@ -110,6 +110,19 @@ test('กระดาษคำตอบรายคน: รหัสที่ QR
     return Math.max(...[...el.querySelectorAll('text')].slice(0, 3).map((x) => ((x.getBoundingClientRect().right - svg.left) / svg.width) * 794))
   })
   expect(right).toBeLessThan(625)
+  // พิมพ์จากรายการสอบชื่อยาวมาก: ไม่ชน QR และไม่ทับจุดดำกลางขอบบน (x 433–447, y ถึง 50.5)
+  await t.goto(`/teacher/classes/x/answer-sheets?exam=${encodeURIComponent('สอบกลางภาคเรียนที่ 2 ปีการศึกษา 2569 รายวิชาฟิสิกส์เพิ่มเติม เรื่องคลื่นกลและเสียง ที่นี่ '.repeat(2))}`)
+  const head = await t.getByTestId('answer-sheet').evaluate((el) => {
+    const svg = el.querySelector('svg')!.getBoundingClientRect()
+    const k = 794 / svg.width
+    return [...el.querySelectorAll('text')].slice(0, 4).map((x) => ((r) => ({ left: (r.left - svg.left) * k, right: (r.right - svg.left) * k, top: (r.top - svg.top) * k }))(x.getBoundingClientRect()))
+  })
+  for (const h of head) {
+    expect(h.right).toBeLessThan(625)
+    expect(h.right < 425 || h.top > 51).toBe(true)
+  }
+  await t.goto('/teacher/classes/x/answer-sheets')
+  await expect(t.getByTestId('answer-sheet')).toHaveCount(1)
   expect(await t.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   if (SHOT) await t.screenshot({ path: `${SHOT}-phone.png` })
   // เลื่อนดูขอบซ้ายของกระดาษได้ (ไม่โดนตัดตอนจัดกลาง)

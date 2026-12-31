@@ -25,10 +25,14 @@ export function qrMatrix(text: string) {
   return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => q.isDark(r, c)))
 }
 
+/** ชื่อการสอบบนหัวกระดาษ (EXAM=… node run.mjs) */
+let exam: string | undefined
+export const setExam = (s: string) => void (exam = s || undefined)
+
 type Pen = { grey: number; cover: number; mess: number }
 async function paper(sheet: number, pen: Pen, bw: boolean, demo = false) {
   const layout = layoutOf(trialParts(sheet))!
-  const svg = sheetSvg({ layout, name: `แผ่นทดลองที่ ${sheet}`, detail: demo ? 'ฝนตัวอย่างแล้ว พร้อมสแกน' : 'ทดลอง', qr: qrMatrix(trialQr(sheet, layout.parts)), qrCaption: `แผ่นทดลอง ${sheet}` }).replace('style="display:block;width:100%;height:100%;', `width="${SHEET_W * S}" height="${SHEET_H * S}" style="`)
+  const svg = sheetSvg({ layout, exam, name: `แผ่นทดลองที่ ${sheet}`, detail: demo ? 'ฝนตัวอย่างแล้ว พร้อมสแกน' : 'ทดลอง', qr: qrMatrix(trialQr(sheet, layout.parts)), qrCaption: `แผ่นทดลอง ${sheet}` }).replace('style="display:block;width:100%;height:100%;', `width="${SHEET_W * S}" height="${SHEET_H * S}" style="`)
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
   await img.decode()

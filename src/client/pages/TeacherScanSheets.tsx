@@ -81,14 +81,21 @@ export default function TeacherScanSheets() {
   const waiting = book.sheets.filter((s) => todoOf(key, s).length).length
   return (
     <main className="fixed inset-0 bg-black text-white flex flex-col max-w-xl mx-auto">
-      <header className="bg-board px-4 py-2 flex items-center justify-between gap-3">
-        <Link to={back} className="min-h-11 inline-flex items-center text-sm font-bold">
-          ← ดูผลทั้งห้อง
-        </Link>
-        <span className="text-sm font-bold text-right" data-testid="scan-count">
-          สแกนแล้ว {book.sheets.length}/{book.students.length}
-          {waiting > 0 && ` · รอครูดู ${waiting}`}
-        </span>
+      <header className="bg-board px-4 pt-2 pb-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <Link to={back} className="min-h-11 inline-flex items-center text-sm font-bold">
+            ← ดูผลทั้งห้อง
+          </Link>
+          <span className="text-sm font-bold text-right" data-testid="scan-count">
+            สแกนแล้ว {book.sheets.length}/{book.students.length}
+            {waiting > 0 && ` · รอครูดู ${waiting}`}
+          </span>
+        </div>
+        {/* กระดาษไม่บอกว่าเป็นการสอบไหน ครูต้องเห็นตลอดว่ากำลังลงคะแนนรายการใด */}
+        <h1 className="leading-snug" data-testid="scan-exam">
+          <b className="line-clamp-2 break-words text-lg">{item.title}</b>
+          <span className="block truncate text-sm">{book.class.name}</span>
+        </h1>
       </header>
       <SheetCamera
         accept={accept}

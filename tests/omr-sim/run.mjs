@@ -16,6 +16,7 @@ const open = async () => {
   await p.setContent('<body></body>')
   await p.addScriptTag({ content: code + ';window.Sim=Sim' })
   await p.evaluate((s) => Sim.init(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))), wasm.toString('base64'))
+  await p.evaluate((s) => Sim.setExam(s), process.env.EXAM ?? '')
   return p
 }
 const [pens, shots] = await (await open()).evaluate(() => [Object.keys(Sim.PENS), Object.keys(Sim.SHOTS)])
