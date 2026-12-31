@@ -20,6 +20,7 @@ import {
   type PracticeSet,
   type Score,
   type TeacherPracticeDetail,
+  type SetKind,
   type TeacherPracticeSet,
   type TeacherPracticeStudent,
 } from '../../shared/practice'
@@ -240,8 +241,14 @@ export async function finishPractice(db: Db, id: string, studentId: string, t: n
 const finishedFull = and(isNotNull(practiceAttempts.finishedAt), ne(practiceAttempts.mode, 'redo'))
 const activeClasses = and(eq(students.active, true), eq(classes.archived, false))
 
+/** ติดป้ายข้อสอบจำลอง/ข้อสอบจริง (ไม่แตะ updatedAt ลำดับในรายการจึงไม่เปลี่ยน) */
+export async function setKind(db: Db, id: string, kind: SetKind | null): Promise<void> {
+  const res = await db.update(cardQuizzes).set({ kind }).where(eq(cardQuizzes.id, id)).returning({ id: cardQuizzes.id })
+  if (!res.length) throw setNotFound()
+}
+
 export async function practiceSets(db: Db): Promise<TeacherPracticeSet[]> {
-  const quizzes = await db.select({ id: cardQuizzes.id, title: cardQuizzes.title, questions: cardQuizzes.questions, paper: cardQuizzes.paper }).from(cardQuizzes).orderBy(desc(cardQuizzes.updatedAt))
+  const quizzes = await db.select({ id: cardQuizzes.id, title: cardQuizzes.title, questions: cardQuizzes.questions, paper: cardQuizzes.paper, kind: cardQuizzes.kind }).from(cardQuizzes).orderBy(desc(cardQuizzes.updatedAt))
   const opens = await db
     .select({ quizId: practiceOpens.quizId, n: count() })
     .from(practiceOpens)
@@ -262,6 +269,7 @@ export async function practiceSets(db: Db): Promise<TeacherPracticeSet[]> {
     openClasses: opens.find((o) => o.quizId === q.id)?.n ?? 0,
     tried: tried.find((o) => o.quizId === q.id)?.n ?? 0,
     paper: !!q.paper,
+    kind: q.kind,
   }))
 }
 
@@ -343,7 +351,7 @@ const paperRow = (p: PaperInput) => ({ title: p.title, questions: paperQuestions
 
 export async function createPaper(db: Db, input: PaperInput, t: number): Promise<string> {
   const id = newId()
-  await db.insert(cardQuizzes).values({ id, ...paperRow(input), createdAt: t, updatedAt: t })
+  await db.insert(cardQuizzes).values({ id, ...paperRow(input), kind: 'mock', createdAt: t, updatedAt: t })
   return id
 }
 

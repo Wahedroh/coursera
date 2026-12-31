@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import PracticePaperForm, { blankPaper, type PaperDraft } from '../components/PracticePaperForm'
-import { READY_LEVELS, readiness, type PaperInput, type TeacherPracticeDetail, TeacherPracticeSet, TeacherPracticeStudent } from '../../shared/practice'
+import { READY_LEVELS, readiness, SET_KINDS, type SetKind, type PaperInput, type TeacherPracticeDetail, TeacherPracticeSet, TeacherPracticeStudent } from '../../shared/practice'
 import { FillText } from '../components/FillAnswer'
 import MathText from '../components/MathText'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
@@ -65,6 +65,15 @@ export default function TeacherPractice() {
   }
 
   const current = sets?.find((s) => s.id === quizId)
+  async function markKind(kind: SetKind | null) {
+    setError(null)
+    try {
+      await api(`/api/teacher/practice/${quizId}/kind`, { method: 'PUT', body: { kind } })
+      setSets((all) => all?.map((s) => (s.id === quizId ? { ...s, kind } : s)) ?? null)
+    } catch (e) {
+      setError(handle(e))
+    }
+  }
   async function editPaper() {
     try {
       setNote(null)
@@ -130,7 +139,7 @@ export default function TeacherPractice() {
             <select aria-label="ชุดข้อสอบ" className="min-w-0 max-w-full border-2 border-line rounded-xl px-3 py-2 bg-white font-semibold" value={quizId} onChange={(e) => (setOpenRow(null), setAll(false), setParams({ quiz: e.target.value }, { replace: true }))}>
               {sets.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.paper ? '📄 ' : ''}
+                  {s.kind ? `${SET_KINDS.find((k) => k.kind === s.kind)!.icon} ` : ''}
                   {s.title} ({s.count} ข้อ){s.openClasses ? ` · เปิด ${s.openClasses} ห้อง` : ''}
                 </option>
               ))}
@@ -150,6 +159,22 @@ export default function TeacherPractice() {
               </Link>
             )}
           </div>
+          {current && (
+            <div role="group" aria-label="ชุดนี้เป็น" className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="w-full font-semibold text-stone-500 sm:w-auto">ชุดนี้เป็น</span>
+              {[...SET_KINDS, { kind: null, icon: '', label: 'ไม่ระบุ' }].map((k) => (
+                <button
+                  key={k.label}
+                  type="button"
+                  aria-pressed={current.kind === k.kind}
+                  onClick={() => void markKind(k.kind)}
+                  className={`min-h-11 rounded-xl border-2 px-3 font-bold ${current.kind === k.kind ? 'border-board bg-board-soft text-board' : 'border-line bg-white text-stone-600'}`}
+                >
+                  {k.icon} {k.label}
+                </button>
+              ))}
+            </div>
+          )}
           {!d || d.id !== quizId ? (
             !error && <Loading />
           ) : (

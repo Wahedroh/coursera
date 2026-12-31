@@ -1,12 +1,12 @@
 import { Hono } from 'hono'
-import { paperInputSchema, practiceAnswerSchema, practiceOpenSchema, practiceStartSchema } from '../../shared/practice'
+import { paperInputSchema, practiceAnswerSchema, practiceOpenSchema, practiceStartSchema, setKindSchema } from '../../shared/practice'
 import { requireStudent, requireTeacher } from '../auth/middleware'
 import { hitRateLimit } from '../auth/rate-limit'
 import { getDb, now } from '../db/client'
 import type { AppEnv, SessionInfo } from '../env'
 import { apiError, parseBody } from '../http'
 import { deleteQuiz } from '../cardgame/service'
-import { answerPractice, classResults, closePractice, createPaper, finishPractice, getPaper, openPractice, practiceDetail, practiceSets, redoPractice, startPractice, studentAttempt, studentSets, updatePaper } from './service'
+import { answerPractice, classResults, closePractice, createPaper, finishPractice, getPaper, openPractice, practiceDetail, practiceSets, redoPractice, setKind, startPractice, studentAttempt, studentSets, updatePaper } from './service'
 
 export const teacherPracticeRoutes = new Hono<AppEnv>()
 teacherPracticeRoutes.use('*', requireTeacher)
@@ -20,6 +20,10 @@ teacherPracticeRoutes.delete('/practice/papers/:id', async (c) => {
   return c.json({ ok: true })
 })
 teacherPracticeRoutes.get('/practice/:id', async (c) => c.json(await practiceDetail(getDb(c.env), c.req.param('id'), c.req.query('classId') || null)))
+teacherPracticeRoutes.put('/practice/:id/kind', async (c) => {
+  await setKind(getDb(c.env), c.req.param('id'), (await parseBody(c, setKindSchema)).kind)
+  return c.json({ ok: true })
+})
 teacherPracticeRoutes.get('/practice/:id/classes/:classId', async (c) => c.json(await classResults(getDb(c.env), c.req.param('id'), c.req.param('classId'))))
 teacherPracticeRoutes.put('/practice/:id/classes/:classId', async (c) => {
   const { opensAt } = await parseBody(c, practiceOpenSchema)
