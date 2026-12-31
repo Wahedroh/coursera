@@ -161,7 +161,7 @@ export default function TeacherPractice() {
           </div>
           {current && (
             <div role="group" aria-label="ชุดนี้เป็น" className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-semibold text-stone-500">ชุดนี้เป็น</span>
+              <span className="w-full font-semibold text-stone-500 sm:w-auto">ชุดนี้เป็น</span>
               {[...SET_KINDS, { kind: null, icon: '', label: 'ไม่ระบุ' }].map((k) => (
                 <button
                   key={k.label}

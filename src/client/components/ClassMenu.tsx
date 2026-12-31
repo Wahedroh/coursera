@@ -3,10 +3,21 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { OverviewKind } from '../../shared/overview'
 
+/** หมวดในเมนูห้องเรียน (4 งานประจำเป็นปุ่มไอคอน ไม่อยู่ในหมวด) */
+const MENU_GROUPS = [
+  { id: 'teach', title: 'ใช้ในคาบ' },
+  { id: 'content', title: 'งาน & เอกสาร' },
+  { id: 'results', title: 'คะแนน & ผลการเรียน' },
+  { id: 'contact', title: 'สื่อสาร & จัดการห้อง' },
+] as const
+type MenuGroup = (typeof MENU_GROUPS)[number]['id']
+
 /** เมนูของห้องเรียน — ใช้ทั้งหน้าห้องและหน้าแรกของครู */
 export type MenuEntry = {
   label: string
   kind: OverviewKind
+  /** หมวดในเมนู (ทุกเมนูที่ไม่ใช่ปุ่มไอคอนต้องมี) */
+  group?: MenuGroup
   path: (id: string) => string
   /** งานที่ใช้ทุกคาบ: ปุ่มไอคอนแถวบนสุด */
   quick?: IconName
@@ -22,27 +33,27 @@ export const CLASS_MENU: MenuEntry[] = [
   { label: 'คะแนนสอบ', kind: 'scores', empty: 'ยังไม่มีรายการสอบเทอมนี้', path: (id) => `/teacher/classes/${id}/scores`, quick: 'exam', short: 'สอบ' },
   { label: 'เช็กชื่อ', kind: 'attendance', empty: 'ยังไม่ได้เช็กชื่อเทอมนี้', path: (id) => `/teacher/classes/${id}/attendance`, quick: 'check' },
   { label: 'ผังห้อง & แต้ม', kind: 'seating', path: (id) => `/teacher/classes/${id}/seating`, quick: 'group', short: 'ห้อง' },
-  { label: '+ สร้างงาน', kind: 'new-assignment', all: { label: '+ สร้างงาน (เลือกได้หลายห้อง)', to: '/teacher/assignments/new' }, empty: 'ยังไม่มีงานเทอมนี้', path: (id) => `/teacher/assignments/new?classId=${id}` },
-  { label: 'ก่อนเข้าห้อง & สอนถึงไหน', kind: 'lessons', all: { icon: 'books', label: 'แผนการสอน (แก้หัวข้อ/ผูกห้อง)', to: '/teacher/lessons' }, path: (id) => `/teacher/classes/${id}/brief` },
-  { label: 'จัดกลุ่มคละความสามารถ', kind: 'groups', path: (id) => `/teacher/classes/${id}/groups` },
-  { label: 'โพลสด 1 ข้อ', kind: 'poll', path: (id) => `/teacher/classes/${id}/poll` },
-  { label: 'รูปหน้า & ฝึกจำ', kind: 'faces', path: (id) => `/teacher/classes/${id}/faces` },
-  { label: 'เกรด', kind: 'grades', path: (id) => `/teacher/classes/${id}/grades` },
-  { label: '0 · ร · มส', kind: 'at-risk', path: (id) => `/teacher/classes/${id}/at-risk` },
-  { label: 'กราฟ', kind: 'insights', all: { icon: 'chart', label: 'เทียบทุกห้อง', to: '/teacher/insights' }, path: (id) => `/teacher/insights?class=${id}` },
-  { label: 'ปฏิทิน', kind: 'calendar', all: { icon: 'calendar', label: 'ปฏิทินรวมทุกห้อง', to: '/teacher/calendar' }, empty: 'ไม่มีวันสำคัญที่กำลังจะถึง', path: (id) => `/teacher/calendar?class=${id}` },
-  { label: 'เกมการ์ด', kind: 'card-game', all: { icon: 'cards', label: 'ชุดคำถาม & เริ่มเกม', to: '/teacher/card-game' }, empty: 'ยังไม่เคยเล่น', path: (id) => `/teacher/card-game?class=${id}` },
-  { label: 'กระดาษคำตอบ', kind: 'answer-sheets', path: (id) => `/teacher/classes/${id}/answer-sheets` },
-  { label: 'วิเคราะห์รายคน', kind: 'analysis', path: (id) => `/teacher/classes/${id}/analysis` },
-  { label: 'ใบสรุปผล', kind: 'report-cards', path: (id) => `/teacher/classes/${id}/report-cards` },
-  { label: 'คลิปย้อนหลัง', kind: 'videos', empty: 'ยังไม่มีคลิป', path: (id) => `/teacher/classes/${id}/videos` },
-  { label: 'แชทห้อง', kind: 'chat', path: (id) => `/teacher/classes/${id}/chat` },
-  { label: 'ประกาศ', kind: 'announcements', empty: 'ยังไม่มีประกาศ', path: (id) => `/teacher/classes/${id}/announcements` },
-  { label: 'เอกสารเรียน', kind: 'materials', empty: 'ยังไม่มีเอกสาร', path: (id) => `/teacher/classes/${id}/materials` },
-  { label: 'ค่าเอกสาร', kind: 'fees', empty: 'ยังไม่มีรายการค่าเอกสาร', path: (id) => `/teacher/classes/${id}/fees` },
+  { label: 'ก่อนเข้าห้อง & สอนถึงไหน', kind: 'lessons', group: 'teach', all: { icon: 'books', label: 'แผนการสอน (แก้หัวข้อ/ผูกห้อง)', to: '/teacher/lessons' }, path: (id) => `/teacher/classes/${id}/brief` },
+  { label: 'โพลสด 1 ข้อ', kind: 'poll', group: 'teach', path: (id) => `/teacher/classes/${id}/poll` },
+  { label: 'เกมการ์ด', kind: 'card-game', group: 'teach', all: { icon: 'cards', label: 'ชุดคำถาม & เริ่มเกม', to: '/teacher/card-game' }, empty: 'ยังไม่เคยเล่น', path: (id) => `/teacher/card-game?class=${id}` },
+  { label: 'จัดกลุ่มคละความสามารถ', kind: 'groups', group: 'teach', path: (id) => `/teacher/classes/${id}/groups` },
+  { label: 'รูปหน้า & ฝึกจำ', kind: 'faces', group: 'teach', path: (id) => `/teacher/classes/${id}/faces` },
+  { label: '+ สร้างงาน', kind: 'new-assignment', group: 'content', all: { label: '+ สร้างงาน (เลือกได้หลายห้อง)', to: '/teacher/assignments/new' }, empty: 'ยังไม่มีงานเทอมนี้', path: (id) => `/teacher/assignments/new?classId=${id}` },
+  { label: 'กระดาษคำตอบ', kind: 'answer-sheets', group: 'content', path: (id) => `/teacher/classes/${id}/answer-sheets` },
+  { label: 'เอกสารเรียน', kind: 'materials', group: 'content', empty: 'ยังไม่มีเอกสาร', path: (id) => `/teacher/classes/${id}/materials` },
+  { label: 'คลิปย้อนหลัง', kind: 'videos', group: 'content', empty: 'ยังไม่มีคลิป', path: (id) => `/teacher/classes/${id}/videos` },
+  { label: 'เกรด', kind: 'grades', group: 'results', path: (id) => `/teacher/classes/${id}/grades` },
+  { label: '0 · ร · มส', kind: 'at-risk', group: 'results', path: (id) => `/teacher/classes/${id}/at-risk` },
+  { label: 'วิเคราะห์รายคน', kind: 'analysis', group: 'results', path: (id) => `/teacher/classes/${id}/analysis` },
+  { label: 'กราฟ', kind: 'insights', group: 'results', all: { icon: 'chart', label: 'เทียบทุกห้อง', to: '/teacher/insights' }, path: (id) => `/teacher/insights?class=${id}` },
+  { label: 'ใบสรุปผล', kind: 'report-cards', group: 'results', path: (id) => `/teacher/classes/${id}/report-cards` },
+  { label: 'ประกาศ', kind: 'announcements', group: 'contact', empty: 'ยังไม่มีประกาศ', path: (id) => `/teacher/classes/${id}/announcements` },
+  { label: 'แชทห้อง', kind: 'chat', group: 'contact', path: (id) => `/teacher/classes/${id}/chat` },
+  { label: 'ปฏิทิน', kind: 'calendar', group: 'contact', all: { icon: 'calendar', label: 'ปฏิทินรวมทุกห้อง', to: '/teacher/calendar' }, empty: 'ไม่มีวันสำคัญที่กำลังจะถึง', path: (id) => `/teacher/calendar?class=${id}` },
+  { label: 'ค่าเอกสาร', kind: 'fees', group: 'contact', empty: 'ยังไม่มีรายการค่าเอกสาร', path: (id) => `/teacher/classes/${id}/fees` },
 ]
 
-type MenuItem = { label: string; short?: string; to: string; quick?: IconName }
+type MenuItem = { label: string; group?: MenuGroup; short?: string; to: string; quick?: IconName }
 
 /** ปุ่มไอคอน 4 ช่องแถวเดียว: งาน · สอบ · เช็กชื่อ · ห้อง */
 function QuickRow({ items, inMenu, onPick }: { items: MenuItem[]; inMenu?: boolean; onPick?: () => void }) {
@@ -105,19 +116,26 @@ function MenuDropdown({ id, hint, items, align = 'right' }: { id: string; hint?:
                 <QuickRow items={quick} inMenu onPick={() => setOpen(false)} />
               </div>
             )}
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {items.filter((m) => !m.quick).map((m) => (
-                <Link
-                  key={m.label}
-                  role="menuitem"
-                  to={m.to}
-                  onClick={() => setOpen(false)}
-                  className="rounded-xl bg-stone-50 px-3 py-2 text-sm font-bold hover:bg-board-soft"
-                >
-                  {m.label}
-                </Link>
-              ))}
-            </div>
+            {MENU_GROUPS.map((g) => (
+              <div key={g.id} role="group" aria-label={g.title} className="mt-3 first:mt-0">
+                <p aria-hidden="true" className="px-1 pb-1 text-xs font-bold text-stone-500">
+                  {g.title}
+                </p>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {items.filter((m) => m.group === g.id).map((m) => (
+                    <Link
+                      key={m.label}
+                      role="menuitem"
+                      to={m.to}
+                      onClick={() => setOpen(false)}
+                      className="flex min-h-11 items-center rounded-xl bg-stone-50 px-3 py-2 text-sm font-bold hover:bg-board-soft"
+                    >
+                      {m.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -131,14 +149,14 @@ export function OverviewMenu() {
     <MenuDropdown
       id="overview-menu"
       hint="เลือกเมนู → เห็นทุกห้องแยกโรงเรียน/ชั้น แล้วเลือกห้องที่จะจัดการ"
-      items={CLASS_MENU.map((m) => ({ label: m.label, short: m.short, to: `/teacher/menu/${m.kind}`, quick: m.quick }))}
+      items={CLASS_MENU.map((m) => ({ label: m.label, group: m.group, short: m.short, to: `/teacher/menu/${m.kind}`, quick: m.quick }))}
     />
   )
 }
 
 /** หน้าห้องเรียน: 4 งานประจำเป็นปุ่มไอคอนแถวเดียว · ที่เหลืออยู่ในเมนู (parent ต้องเป็น relative) */
 export default function ClassMenu({ classId }: { classId: string }) {
-  const items = CLASS_MENU.map((m) => ({ label: m.label, short: m.short, to: m.path(classId), quick: m.quick }))
+  const items = CLASS_MENU.map((m) => ({ label: m.label, group: m.group, short: m.short, to: m.path(classId), quick: m.quick }))
   return (
     <>
       <QuickRow items={items.filter((m) => m.quick)} />

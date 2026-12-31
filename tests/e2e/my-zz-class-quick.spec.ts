@@ -35,7 +35,12 @@ for (const width of [360, 390, 1280])
     await menuBtn.click()
     await expect(menu.getByRole('menuitem', { name: '+ สร้างงาน', exact: true })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: 'เช็กชื่อ', exact: true })).toHaveCount(0)
-    if (SHOT) await t.screenshot({ path: `${SHOT}-open-${width}.png` })
+    // แบ่งเป็นหมวด · ทุกเมนูอยู่ในหมวดใดหมวดหนึ่ง
+    const groups = { 'ใช้ในคาบ': 5, 'งาน & เอกสาร': 4, 'คะแนน & ผลการเรียน': 5, 'สื่อสาร & จัดการห้อง': 4 }
+    for (const [name, n] of Object.entries(groups)) await expect(menu.getByRole('group', { name }).getByRole('menuitem')).toHaveCount(n)
+    await expect(menu.getByRole('menuitem')).toHaveCount(18)
+    expect(await t.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    if (SHOT) await t.screenshot({ path: `${SHOT}-open-${width}.png`, fullPage: true })
     await t.keyboard.press('Escape')
     await quick.getByRole('link', { name: 'ผังห้อง & แต้ม' }).click()
     await expect(t).toHaveURL(/\/seating$/)
