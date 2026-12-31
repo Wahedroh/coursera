@@ -56,6 +56,28 @@ describe('สนามลองทำ', () => {
     return { cookie, classId, other, s1, s2, c1, c2, cOut, quizId, open, start, answer, finish, exp }
   }
 
+  it('ป้ายข้อสอบจำลอง/ข้อสอบจริง: ไฟล์ใหม่ = จำลอง · เปลี่ยน/ล้างได้ · แก้ข้อสอบแล้วป้ายไม่หาย · ลำดับไม่เปลี่ยน', async () => {
+    const x = await setup()
+    const paper = { title: 'ไฟล์', pageKeys: ['quiz/abc123.png'], letters: 'th', choiceCount: 4, answers: [0, 1], fills: [] }
+    const { id } = await json(await postJson('/api/teacher/practice/papers', paper, { cookie: x.cookie }))
+    const kinds = async () => (await json(await getJson('/api/teacher/practice', x.cookie))).map((s: { id: string; kind: string | null }) => [s.id, s.kind])
+    const before = await kinds()
+    expect(Object.fromEntries(before)).toEqual({ [id]: 'mock', [x.quizId]: null })
+    const mark = (q: string, kind: unknown, c = x.cookie) => putJson(`/api/teacher/practice/${q}/kind`, { kind }, c)
+    expect((await mark(id, 'real')).status).toBe(200)
+    expect((await mark(x.quizId, 'mock')).status).toBe(200)
+    const after = await kinds()
+    expect(after.map((r: string[]) => r[0])).toEqual(before.map((r: string[]) => r[0]))
+    expect(Object.fromEntries(after)).toEqual({ [id]: 'real', [x.quizId]: 'mock' })
+    expect((await putJson(`/api/teacher/practice/papers/${id}`, { ...paper, title: 'ไฟล์ แก้แล้ว' }, x.cookie)).status).toBe(200)
+    expect(Object.fromEntries(await kinds())[id]).toBe('real')
+    expect((await mark(id, null)).status).toBe(200)
+    expect(Object.fromEntries(await kinds())[id]).toBeNull()
+    expect((await mark(id, 'อื่นๆ')).status).toBe(400)
+    expect((await mark('nope', 'real')).status).toBe(404)
+    expect((await mark(id, 'real', x.c1)).status).toBe(401)
+  })
+
   it('เปิดรายห้อง/ตั้งวันเปิด/ปิด · ห้องอื่นไม่เห็น', async () => {
     const x = await setup()
     const list = async (c: string) => json(await getJson('/api/student/practice', c))

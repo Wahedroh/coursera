@@ -435,6 +435,13 @@
       "when": 1798566811351,
       "tag": "0061_written_exam",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1798677481342,
+      "tag": "0062_practice_kind",
+      "breakpoints": true
     }
   ]
 }

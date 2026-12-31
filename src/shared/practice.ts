@@ -159,7 +159,14 @@ export type PracticeAttempt = {
 }
 
 // ---------- มุมมองครู ----------
-export type TeacherPracticeSet = { id: string; title: string; count: number; openClasses: number; tried: number; paper: boolean }
+/** ป้ายหน้าชื่อชุด (ครูเลือกเอง) */
+export const SET_KINDS = [
+  { kind: 'mock', icon: '🎯', label: 'ข้อสอบจำลอง' },
+  { kind: 'real', icon: '📝', label: 'ข้อสอบจริง' },
+] as const
+export type SetKind = (typeof SET_KINDS)[number]['kind']
+export const setKindSchema = z.object({ kind: z.enum(['mock', 'real']).nullable() })
+export type TeacherPracticeSet = { id: string; title: string; count: number; openClasses: number; tried: number; paper: boolean; kind: SetKind | null }
 export type TeacherPracticeDetail = {
   id: string
   title: string
