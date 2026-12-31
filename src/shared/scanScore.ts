@@ -91,7 +91,7 @@ export function todoOf(k: ScanKey, s: SheetAnswers): Todo[] {
   return out.sort((a, b) => a.q - b.q)
 }
 export const TODO_TEXT: Record<Todo['why'], string> = {
-  faint: 'ฝนจางหรือลบไม่สะอาด',
+  faint: 'รอยจาง เล็ก หรือลบไม่สะอาด',
   double: 'ฝนมากกว่า 1 วง',
   format: 'ฝนตัวเลขไม่ครบหรือเว้นช่อง',
   empty: 'ไม่ได้ฝนเลยทั้งแผ่น',

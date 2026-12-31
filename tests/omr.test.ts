@@ -5,7 +5,7 @@ import { classify, findSquares, items, locate, measure, quality, type Gray } fro
 import { judge, trialParts, trialTask, TRIAL_SHEETS } from '../src/shared/omr/trial'
 
 const K = 1.4
-type Mark = { kind: string; q: number; col?: number; label: string; grey?: number }
+type Mark = { kind: string; q: number; col?: number; label: string; grey?: number; /** รอยไม่เต็มวง: จุดไหนในวงที่มีดินสอ (x, y เทียบรัศมีวง −1..1) */ ink?: (x: number, y: number) => boolean }
 
 /** วาดกระดาษแบบง่ายลงภาพ (มีโต๊ะสีเข้มรอบ ๆ) แล้วหมุนตามองศา */
 function shoot(marks: Mark[], deg = 0, hideCorner = -1, parts: Parts = DEFAULT_PARTS): { img: Gray; qr: Point[] } {
@@ -28,7 +28,8 @@ function shoot(marks: Mark[], deg = 0, hideCorner = -1, parts: Parts = DEFAULT_P
   for (const m of marks) {
     const g = groups.find((x) => x.kind === m.kind && x.q === m.q && x.col === (m.col ?? 0))!
     const p = g.at[g.labels.indexOf(m.label)]
-    fill(p.x, p.y, BUBBLE_R * 0.95, m.grey ?? 90, true)
+    if (!m.ink) fill(p.x, p.y, BUBBLE_R * 0.95, m.grey ?? 90, true)
+    else for (let y = -12; y <= 12; y++) for (let x = -12; x <= 12; x++) if (m.ink(x / BUBBLE_R, y / BUBBLE_R)) page[(Math.round(p.y) + y) * SHEET_W + Math.round(p.x) + x] = m.grey ?? 90
   }
   const data = new Uint8Array(w * h).fill(70)
   for (let y = 0; y < h; y++)
@@ -72,6 +73,42 @@ describe('ตัวอ่านกระดาษคำตอบ', () => {
     expect(at('mc', 22)).toMatchObject({ status: 'review', value: 'B' })
     expect(at('mc', 23)).toMatchObject({ status: 'blank', value: '' })
     expect([at('num', 41).status, at('num', 42).status, at('num', 43).status]).toEqual(['review', 'review', 'review'])
+  })
+
+  const inside = (x: number, y: number, r = 0.95) => x * x + y * y <= r * r
+  const partial: Record<string, (x: number, y: number) => boolean> = {
+    ครึ่งวง: (x, y) => inside(x, y) && x < 0,
+    จุดเล็กกลางวง: (x, y) => inside(x, y, 0.45),
+    กากบาท: (x, y) => inside(x, y) && Math.abs(Math.abs(x) - Math.abs(y)) < 0.18,
+    ติ๊กถูก: (x, y) => inside(x, y, 1.2) && (x < -0.1 ? Math.abs(y - (x + 0.6)) < 0.2 : Math.abs(y - (0.4 - 1.5 * (x + 0.1))) < 0.3),
+  }
+  it.each(Object.keys(partial))('ฝนไม่เต็มวงก็นับเป็นคำตอบ: %s (ปนกับข้อที่ฝนเต็ม และทั้งแผ่น)', (name) => {
+    const part: Mark[] = [21, 22, 23, 24, 25].map((q, i) => ({ kind: 'mc', q, label: 'ABCDE'[i], ink: partial[name] }))
+    const at = read([...mc(20), ...part, { kind: 'work', q: 46, label: '4', ink: partial[name] }], 4)
+    expect([21, 22, 23, 24, 25].map((q) => [at('mc', q).status, at('mc', q).value])).toEqual([...'ABCDE'].map((v) => ['ok', v]))
+    expect(at('work', 46)).toMatchObject({ status: 'ok', value: '4' })
+    expect(at('mc', 26).status).toBe('blank')
+    const only = read(mc(40).map((m) => ({ ...m, ink: partial[name] })))
+    expect(Array.from({ length: 40 }, (_, i) => only('mc', i + 1).value).join('')).toBe('ABCDE'.repeat(8))
+  })
+
+  it('รอยที่ไม่แน่ว่าเป็นคำตอบ → ถามครู ห้ามนับเป็นไม่ตอบ: ขีดเส้นบาง วงกลมล้อม · ฝนไม่เต็มสองวง · เต็ม 1 กากบาท 1', () => {
+    const at = read([
+      ...mc(20),
+      { kind: 'mc', q: 21, label: 'B', ink: (x, y) => inside(x, y, 0.7) && Math.abs(x + y) < 0.2 },
+      { kind: 'mc', q: 22, label: 'C', ink: (x, y) => inside(x, y, 1.15) && !inside(x, y, 0.95) },
+      { kind: 'mc', q: 23, label: 'A', ink: partial.ครึ่งวง },
+      { kind: 'mc', q: 23, label: 'D', ink: partial.ครึ่งวง },
+      { kind: 'mc', q: 24, label: 'A' },
+      { kind: 'mc', q: 24, label: 'E', ink: partial.กากบาท },
+      // รอยลบจาง ๆ ทั่ววง และจุดเปื้อนเล็ก = ไม่ใช่คำตอบ
+      { kind: 'mc', q: 25, label: 'B', grey: 222 },
+      { kind: 'mc', q: 26, label: 'B', ink: (x, y) => x > 0.3 && x < 0.5 && y > 0.3 && y < 0.5 },
+    ])
+    // เส้นเดียวที่เข้มพอ อ่านเองได้ แต่ต้องไม่หายไปเงียบ ๆ
+    expect(at('mc', 21).status).not.toBe('blank')
+    expect([22, 23, 24, 25, 26].map((q) => at('mc', q).status)).toEqual(['review', 'review', 'review', 'blank', 'blank'])
+    expect([at('mc', 21).value, at('mc', 22).value]).toEqual(['B', 'C'])
   })
 
   it('ปรนัยล้วน 100 ข้อ', () => {

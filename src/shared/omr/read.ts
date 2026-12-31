@@ -260,64 +260,105 @@ export function quality(img: Gray, loc: Located): Problem | null {
 }
 
 /** ความเข้มของทุกวง (0 = ขาวเท่ากระดาษ · 1 = ดำสนิท) เรียงตาม groups ของกระดาษแบบนั้น */
-export function measure(img: Gray, map: SheetMap, groups: Group[]): number[][] {
+export type Dark = {
+  /** เฉลี่ยทั้งวง = ฝนกว้างแค่ไหน */
+  mean: number[][]
+  /** ส่วนที่เข้มที่สุดในวง = มีเส้นดินสอจริงไหม (รอยลบ/เปื้อนจางเสมอกันทั้งวง) */
+  peak: number[][]
+  /** เข้มรอบขอบวง = วงกลมล้อมตัวเลือก */
+  rim: number[][]
+}
+
+export function measure(img: Gray, map: SheetMap, groups: Group[]): Dark {
   const inner = BUBBLE_R * 0.74
   const disc: Point[] = []
   for (let y = -inner; y <= inner; y += 1.1) for (let x = -inner; x <= inner; x += 1.1) if (x * x + y * y <= inner * inner) disc.push({ x, y })
-  const ring = Array.from({ length: 24 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 12) * BUBBLE_R * 1.42, y: Math.sin((i * Math.PI) / 12) * BUBBLE_R * 1.42 }))
-  return groups.map((g) =>
-    g.at.map((p) => {
+  const circle = (r: number) => Array.from({ length: 24 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 12) * BUBBLE_R * r, y: Math.sin((i * Math.PI) / 12) * BUBBLE_R * r }))
+  const ring = circle(1.42)
+  const edge = [0.92, 1.04, 1.16].map(circle)
+  const top = Math.max(1, Math.round(disc.length * 0.12))
+  const out: Dark = { mean: [], peak: [], rim: [] }
+  for (const g of groups) {
+    const row = g.at.map((p) => {
       const o = map(p.x, p.y)
       const ex = map(p.x + 1, p.y)
       const ey = map(p.x, p.y + 1)
       const at = (q: Point) => pixel(img, o.x + (ex.x - o.x) * q.x + (ey.x - o.x) * q.y, o.y + (ex.y - o.y) * q.x + (ey.y - o.y) * q.y)
       const white = Math.max(20, percentile(ring.map(at), 0.75))
-      let s = 0
-      for (const q of disc) s += Math.min(1, at(q) / white)
-      return 1 - s / disc.length
-    }),
-  )
+      const dark = disc.map((q) => 1 - Math.min(1, at(q) / white)).sort((a, b) => b - a)
+      const avg = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length
+      // แต่ละมุมเอาจุดเข้มสุดในแนวขอบ (วงที่วาดมือไม่ทับขอบพิมพ์พอดี)
+      const rim = edge[0].map((_, i) => Math.max(...edge.map((c) => 1 - Math.min(1, at(c[i]) / white))))
+      return { mean: avg(dark), peak: avg(dark.slice(0, top)), rim: percentile(rim, 0.3) }
+    })
+    out.mean.push(row.map((r) => r.mean))
+    out.peak.push(row.map((r) => r.peak))
+    out.rim.push(row.map((r) => r.rim))
+  }
+  return out
 }
 
 // ── ตัดสิน ────────────────────────────────────────────────────
 export type GroupRead = {
-  /** ok = ชัดว่าฝนวงเดียว · blank = ไม่ได้ฝน · review = ไม่แน่ใจ ให้ครูดู */
+  /** ok = ชัดว่าฝนวงเดียว (เต็มวงหรือไม่เต็มวงก็ได้) · blank = ไม่ได้ฝน · review = ไม่แน่ใจ ให้ครูดู */
   status: 'ok' | 'blank' | 'review'
   /** วงที่เข้มที่สุด (blank = null) */
   pick: number | null
   why?: 'faint' | 'double'
   /** ความเข้มเทียบกับรอยฝนปกติของแผ่นนี้ (0–1) */
   fill: number[]
+  /** ทุกวงที่มีรอย (ไว้บอกครูว่าเห็นอะไร) */
+  seen: number[]
 }
 
-/** เข้มกว่านี้ (เทียบกับรอยฝนปกติของแผ่นนั้น) = ฝน · อ่อนกว่า EMPTY = ไม่ได้ฝน · ระหว่างนั้น = ให้ครูดู */
-export const FILLED = 0.55
-export const EMPTY = 0.22
+/** ดำทั่ววงขนาดนี้ = ฝนแล้ว ไม่ต้องดูอย่างอื่น */
+const FILLED = 0.55
+/** ฝนไม่เต็มวง/ติ๊ก/กากบาท: กว้างอย่างน้อยเท่านี้ และเส้นเข้มระดับเดียวกับดินสอของแผ่นนั้น (รอยลบและรอยเปื้อนไม่ถึง) */
+const PART = 0.22
+const STROKE = 0.4
+/** รอยเล็กกว่านั้น เช่น ขีดเส้นเดียว → ไม่เดา แต่ห้ามนับเป็นไม่ตอบเงียบ ๆ */
+const HINT = 0.07
+const HINT_STROKE = 0.2
+/** วงกลมล้อมตัวเลือก */
+const CIRCLED = 0.075
 
-export function classify(dark: number[][], groups: Group[]): GroupRead[] {
-  const all = dark.flat()
-  const base = percentile(all, 0.4)
-  // ตัวอักษรในวงกินหมึกไม่เท่ากัน (B มากกว่า .) → หักพื้นของแต่ละตัวออก
+/** หักหมึกพิมพ์ออก: ตัวอักษรในวงกินหมึกไม่เท่ากัน (B มากกว่า .) */
+function net(dark: number[][], groups: Group[], spread: number): number[][] {
+  const base = percentile(dark.flat(), 0.4)
   const byLabel = new Map<string, number[]>()
   groups.forEach((g, i) => g.labels.forEach((l, k) => byLabel.set(l, [...(byLabel.get(l) ?? []), dark[i][k]])))
-  const floor = new Map([...byLabel].map(([l, v]) => [l, v.length >= 8 ? Math.min(percentile(v, 0.35), base + 0.07) : base]))
-  const net = groups.map((g, i) => g.labels.map((l, k) => Math.max(0, dark[i][k] - floor.get(l)!)))
-  // รอยฝนปกติของแผ่นนี้ (บางคนมือเบา บางคนใช้ปากกาดำ)
-  const tops = net.map((v) => Math.max(...v)).filter((v) => v > 0.14)
-  const full = Math.max(0.24, tops.length >= 4 ? percentile(tops, 0.5) : 0.45)
-  return net.map((v) => {
+  const floor = new Map([...byLabel].map(([l, v]) => [l, v.length >= 8 ? Math.min(percentile(v, 0.35), base + spread) : base]))
+  return groups.map((g, i) => g.labels.map((l, k) => Math.max(0, dark[i][k] - floor.get(l)!)))
+}
+/** รอยปกติของแผ่นนี้ (บางคนมือเบา บางคนใช้ปากกาดำ) */
+function usual(v: number[][], over: number, least: number, few: number): number {
+  const tops = v.map((x) => Math.max(...x)).filter((x) => x > over)
+  return Math.max(least, tops.length >= 4 ? percentile(tops, 0.5) : few)
+}
+
+export function classify(dark: Dark, groups: Group[]): GroupRead[] {
+  const mean = net(dark.mean, groups, 0.07)
+  const peak = net(dark.peak, groups, 0.2)
+  const rim = net(dark.rim, groups, 0.07)
+  const full = usual(mean, 0.14, 0.24, 0.45)
+  const pen = usual(peak, 0.12, 0.2, 0.4)
+  return mean.map((v, i) => {
     const fill = v.map((x) => Math.min(1, x / full))
-    const order = fill.map((_, k) => k).sort((a, b) => fill[b] - fill[a])
-    const [a, b] = order
-    if (fill[a] < EMPTY) return { status: 'blank', pick: null, fill }
-    if (fill[a] < FILLED) return { status: 'review', pick: a, why: 'faint', fill }
-    if (fill[b] >= EMPTY) return { status: 'review', pick: a, why: 'double', fill }
-    return { status: 'ok', pick: a, fill }
+    const stroke = peak[i].map((x) => x / pen)
+    const seen = fill.flatMap((x, k) => (x >= PART || (x >= HINT && stroke[k] >= HINT_STROKE) || rim[i][k] >= CIRCLED ? [k] : []))
+    if (!seen.length) return { status: 'blank', pick: null, fill, seen }
+    const pick = seen.reduce((a, k) => (fill[k] > fill[a] ? k : a))
+    if (seen.length > 1) return { status: 'review', pick, why: 'double', fill, seen }
+    if (fill[pick] >= FILLED || (fill[pick] >= PART && stroke[pick] >= STROKE)) return { status: 'ok', pick, fill, seen }
+    return { status: 'review', pick, why: 'faint', fill, seen }
   })
 }
 
 /** เฉลี่ยหลายเฟรม (ค่ากลาง) ตัดเฟรมที่สั่น/แสงวูบ */
-export const combine = (frames: number[][][]): number[][] => frames[0].map((g, i) => g.map((_, k) => percentile(frames.map((f) => f[i][k]), 0.5)))
+export function combine(frames: Dark[]): Dark {
+  const mid = (of: keyof Dark) => frames[0][of].map((g, i) => g.map((_, k) => percentile(frames.map((f) => f[of][i][k]), 0.5)))
+  return { mean: mid('mean'), peak: mid('peak'), rim: mid('rim') }
+}
 
 // ── สรุปเป็นคำตอบ ──────────────────────────────────────────────
 export type ItemRead = {
