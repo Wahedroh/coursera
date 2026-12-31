@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { todayBangkok } from '../../shared/attendance'
+import { summarizeLessons } from '../../shared/lessons'
 import { absencesLeft, attendancePct, MIN_ATTENDANCE_PCT } from '../../shared/remedial'
 import { UPCOMING_DAYS, type StudentHomeCards, type UpcomingItem } from '../../shared/studentHome'
 import { slotActiveOn } from '../../shared/timetable'
@@ -7,6 +8,7 @@ import { splitLinks } from '../../shared/workload'
 import { addDays } from '../../shared/leave'
 import type { Db } from '../db/client'
 import { remedials, timetableSlots } from '../db/schema'
+import { studentLessons } from '../lessons/service'
 import { isPaused } from '../timetable/service'
 import { termWindow } from '../terms/service'
 import { closedChecker } from '../workload/service'
@@ -89,5 +91,6 @@ export async function studentHomeCards(db: Db, studentId: string, classId: strin
     attendance: { ...att, pct: attendancePct(att.days, att.absent), left: absencesLeft(att.days, att.absent), min: MIN_ATTENDANCE_PCT },
     feedback,
     remedials: remedialsShown,
+    lessons: summarizeLessons(await studentLessons(db, classId)),
   }
 }

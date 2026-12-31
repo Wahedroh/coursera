@@ -3,6 +3,8 @@ import { Link } from 'react-router'
 import { REMEDIAL_STATUS_LABEL } from '../../shared/remedial'
 import type { StudentHomeCards as Data, UpcomingItem } from '../../shared/studentHome'
 import { todayBangkok } from '../../shared/attendance'
+import { topicName } from '../../shared/lessons'
+import LessonBar from './LessonBar'
 import type { IconName } from './Icon'
 import Icon from './Icon'
 
@@ -34,6 +36,7 @@ export default function StudentHomeCards({ data: d, shown }: { data: Data | null
       {d.next && <NextClass n={d.next} now={now} />}
       <Upcoming items={d.upcoming.filter((x) => !shown.has(`${x.kind}-${x.id}`))} now={now} />
       {remedials.length > 0 && <Remedials items={remedials} />}
+      {d.lessons && <Lessons l={d.lessons} />}
       <Attendance a={d.attendance} />
       {d.feedback.length > 0 && <Feedback items={d.feedback} />}
     </div>
@@ -67,6 +70,24 @@ function NextClass({ n, now }: { n: NonNullable<Data['next']>; now: number }) {
         </Link>
       ))}
     </section>
+  )
+}
+
+/** ห้องของเราเรียนถึงไหนแล้ว · แตะเพื่อดูทุกหัวข้อ */
+function Lessons({ l }: { l: NonNullable<Data['lessons']> }) {
+  return (
+    <Link to="/me/lessons" className={card} data-testid="home-lessons">
+      <span className="flex items-center gap-2">
+        <b className="flex-1 text-base">
+          <Icon n="books" /> เรียนแล้ว {l.done}/{l.total} หัวข้อ
+        </b>
+        <span className="font-semibold text-board">
+          ดูทั้งหมด <span aria-hidden>›</span>
+        </span>
+      </span>
+      <LessonBar done={l.done} total={l.total} />
+      <span className="text-stone-600">{l.next ? <>ต่อไป: {topicName(l.next)}</> : 'เรียนครบทุกหัวข้อแล้ว 🎉'}</span>
+    </Link>
   )
 }
 

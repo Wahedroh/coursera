@@ -1,11 +1,11 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { lessonLogInputSchema, lessonPlanInputSchema, topicTickSchema } from '../../shared/lessons'
-import { requireTeacher } from '../auth/middleware'
+import { requireStudent, requireTeacher } from '../auth/middleware'
 import { getDb, now } from '../db/client'
-import type { AppEnv } from '../env'
+import type { AppEnv, SessionInfo } from '../env'
 import { parseBody } from '../http'
-import { addLog, classBrief, createPlan, deleteLog, deletePlan, listPlans, progressOf, setPlanClasses, tickTopic, updatePlan } from './service'
+import { addLog, classBrief, createPlan, deleteLog, deletePlan, listPlans, progressOf, setPlanClasses, studentLessons, tickTopic, updatePlan } from './service'
 
 export const teacherLessonRoutes = new Hono<AppEnv>()
 teacherLessonRoutes.use('*', requireTeacher)
@@ -35,4 +35,11 @@ teacherLessonRoutes.put('/classes/:id/topics/:topicId/done', async (c) => {
 teacherLessonRoutes.delete('/classes/:id/lesson-logs/:logId', async (c) => {
   await deleteLog(getDb(c.env), c.req.param('id'), c.req.param('logId'))
   return c.json({ ok: true })
+})
+
+export const studentLessonRoutes = new Hono<AppEnv>()
+studentLessonRoutes.use('*', requireStudent)
+studentLessonRoutes.get('/', async (c) => {
+  const s = c.get('session') as Extract<SessionInfo, { kind: 'student' }>
+  return c.json(await studentLessons(getDb(c.env), s.classId))
 })

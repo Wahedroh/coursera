@@ -1,3 +1,4 @@
+import type { LessonSummary } from './lessons'
 
 /** การ์ดหน้าแรกนักเรียน: คาบถัดไป · เวลาเรียน · เป้าหมายเกรด · ครูตอบงาน · งานซ่อม */
 export type StudentHomeCards = {
@@ -15,6 +16,8 @@ export type StudentHomeCards = {
   attendance: { days: number; present: number; late: number; sick: number; leave: number; absent: number; pct: number | null; left: number; min: number }
   feedback: { assignmentId: string; title: string; status: 'graded' | 'returned'; score: number | null; maxScore: number; comment: string; at: number }[]
   remedials: { id: string; title: string; status: 'assigned' | 'submitted' | 'returned' | 'passed'; dueAt: number | null }[]
+  /** ห้องของเราเรียนถึงไหนแล้ว (null = ครูยังไม่ได้ผูกแผนการสอน) */
+  lessons: LessonSummary | null
   /** ภายใน 30 วันข้างหน้า: งานที่ยังไม่ส่ง + วันสำคัญในปฏิทิน (เรียงตามวัน) */
   upcoming: UpcomingItem[]
 }
