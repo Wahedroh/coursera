@@ -54,12 +54,13 @@ describe('คิดคะแนนจากกระดาษ', () => {
   })
   it('ผลอ่านวง: ไม่แน่ใจ = เว้นไว้และบอกสิ่งที่เห็น · ไม่ฝนเลยทั้งแผ่น = ถามครู', () => {
     const { groups } = layoutOf({ mc: 2, num: 1, work: 0 })!
-    const blank = (n: number): GroupRead => ({ status: 'blank', pick: null, fill: Array(n).fill(0) })
+    const blank = (n: number): GroupRead => ({ status: 'blank', pick: null, fill: Array(n).fill(0), seen: [] })
     const read = groups.map((g) => blank(g.labels.length))
     expect(toAnswers(read, groups)).toEqual({ answers: ['', '', ''], asks: [{ q: 0, why: 'empty', read: '' }] })
-    read[0] = { status: 'review', pick: 0, why: 'double', fill: [1, 0, 0.8, 0, 0] }
-    read[1] = { status: 'ok', pick: 4, fill: [0, 0, 0, 0, 1] }
-    const dark = classify(groups.map((g, i) => g.labels.map((l) => (i === 2 && l === '-' ? 0.6 : i === 3 && l === '7' ? 0.6 : 0.1))), groups)
+    read[0] = { status: 'review', pick: 0, why: 'double', fill: [1, 0, 0.8, 0, 0], seen: [0, 2] }
+    read[1] = { status: 'ok', pick: 4, fill: [0, 0, 0, 0, 1], seen: [4] }
+    const ink = groups.map((g, i) => g.labels.map((l) => (i === 2 && l === '-' ? 0.6 : i === 3 && l === '7' ? 0.6 : 0.1)))
+    const dark = classify({ mean: ink, peak: ink, rim: ink.map((r) => r.map(() => 0)) }, groups)
     read[2] = dark[2]
     read[3] = dark[3]
     expect(toAnswers(read, groups)).toEqual({ answers: ['', 'E', '-7'], asks: [{ q: 1, why: 'double', read: 'AC' }] })

@@ -16,6 +16,8 @@ async function shoot(page: Page, nth: number, deg: number, marks: [number, strin
   const dots = marks.map(([q, label]) => {
     const g = groups.find((x) => x.q === q)!
     const p = g.at[g.labels.indexOf(label)]
+    // ข้อ 5–8 ฝนไม่เต็มวง (ครึ่งวง) ต้องอ่านได้เหมือนกัน
+    if (q >= 5 && q <= 8) return `<path d="M${p.x} ${p.y - 7}a7 7 0 0 0 0 14z" fill="#4a4a4e"/>`
     return `<circle cx="${p.x + 0.6}" cy="${p.y - 0.5}" r="7" fill="#4a4a4e"/>`
   })
   const desk = await (await page.context().browser()!.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1, isMobile: false })).newPage()

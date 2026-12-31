@@ -3,11 +3,12 @@ import qrcode from 'qrcode-generator'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
 import { SHEET_H, SHEET_W, BUBBLE_R, layoutOf, parseSheetQr, trialQr } from '../../src/shared/omr/layout'
 import { sheetSvg } from '../../src/shared/omr/svg'
-import { classify, combine, findSquares, items, locate, measure, quality, toGray } from '../../src/shared/omr/read'
+import { classify, combine, findSquares, items, locate, measure, quality, toGray, type Dark } from '../../src/shared/omr/read'
 import { judge, trialParts, trialTask, type McTask } from '../../src/shared/omr/trial'
 
 const S = 3
 let seed = 1
+export const reseed = (s: number) => void (seed = s)
 const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd())
 const NOISE = Float32Array.from({ length: 1 << 17 }, gauss)
@@ -118,7 +119,7 @@ async function paper(sheet: number, pen: Pen, bw: boolean, demo = false) {
 type Shot = { w: number; h: number; fill: number; rot: number; tilt: number; curl: number; blur: number; noise: number; light: number; shadow: number; half: number }
 
 /** แสง/มุม/ความโค้งของภาพ 1 ช็อต (ยังไม่เบลอ) */
-function scene(src: ImageData, o: Shot) {
+export function scene(src: ImageData, o: Shot) {
   const { w, h } = o
   // กล้องรูเข็ม: หมุนกระดาษ 3 แกน แล้วหาจุดบนกระดาษของแต่ละพิกเซล
   const f = 1.25 * Math.max(w, h)
@@ -170,7 +171,7 @@ function scene(src: ImageData, o: Shot) {
 }
 
 /** 1 เฟรมจากช็อตนั้น: เบลอ (โฟกัส + มือสั่นแนวนอน) + นอยซ์ */
-function photo(still: Float32Array, o: Shot) {
+export function photo(still: Float32Array, o: Shot) {
   const { w, h } = o
   const lum = still.slice()
   const out = new Uint8ClampedArray(w * h * 4)
@@ -202,7 +203,7 @@ function photo(still: Float32Array, o: Shot) {
   return new ImageData(out, w, h)
 }
 
-async function jpeg(img: ImageData, q: number) {
+export async function jpeg(img: ImageData, q: number) {
   const c = document.createElement('canvas')
   c.width = img.width
   c.height = img.height
@@ -250,7 +251,7 @@ export async function run(sheet: number, penName: string, shotName: string, fram
   const src = await paper(sheet, PENS[penName], bw)
   const shot = SHOTS[shotName]()
   const still = scene(src, shot)
-  const got: number[][][] = []
+  const got: Dark[] = []
   const problems: Record<string, number> = {}
   let url = ''
   let ms = 0

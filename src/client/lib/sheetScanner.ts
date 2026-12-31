@@ -1,11 +1,11 @@
 import { loadReader } from './cardScanner'
 import { parseSheetQr, SHEET_H, SHEET_W, type Point, type SheetCode } from '../../shared/omr/layout'
-import { findSquares, locate, measure, quality, toGray, type Problem, type SheetMap } from '../../shared/omr/read'
+import { type Dark, findSquares, locate, measure, quality, toGray, type Problem, type SheetMap } from '../../shared/omr/read'
 
 export type Look =
   /** old = กระดาษรุ่นก่อน (ตำแหน่งวงไม่ตรงกับตัวอ่านนี้) */
   | { ok: false; problem: Problem | 'none' | 'old' | 'corners'; code?: SheetCode; corners?: Point[] }
-  | { ok: true; code: SheetCode; corners: Point[]; dark: number[][]; map: SheetMap }
+  | { ok: true; code: SheetCode; corners: Point[]; dark: Dark; map: SheetMap }
 
 /** อ่านภาพ 1 เฟรม: QR (บอกรูปแบบกระดาษ) → มุมกระดาษ → คุณภาพ → ความเข้มทุกวง */
 export async function lookAtSheet(img: ImageData): Promise<Look> {

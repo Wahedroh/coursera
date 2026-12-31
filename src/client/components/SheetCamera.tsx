@@ -3,7 +3,7 @@ import Icon from './Icon'
 import { loadReader } from '../lib/cardScanner'
 import { flatten, lookAtSheet, photoToImage, type Look } from '../lib/sheetScanner'
 import type { SheetCode } from '../../shared/omr/layout'
-import { classify, combine, PROBLEM_TEXT, type GroupRead } from '../../shared/omr/read'
+import { type Dark, classify, combine, PROBLEM_TEXT, type GroupRead } from '../../shared/omr/read'
 
 /** ต้องอ่านชัดกี่เฟรมจึงรับ (ใช้ค่ากลางของทุกเฟรม ตัดมือสั่น/แสงวูบ) */
 const FRAMES = 4
@@ -69,7 +69,7 @@ export default function SheetCamera({ accept, onRead, again = 0, paused, childre
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!
     let sheet: string | null = null
-    let frames: number[][][] = []
+    let frames: Dark[] = []
     let seenAt = 0
     const draw = (l: Look) => {
       const v = video.current
