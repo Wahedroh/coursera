@@ -135,6 +135,48 @@ describe('แผนการสอน', () => {
   })
 })
 
+describe('นักเรียนเห็นความคืบหน้าของเนื้อหา', () => {
+  it('เห็นเฉพาะห้องตัวเอง · ตามที่ครูติ๊ก · ไม่มีโน้ตของครู ชื่อแผน หรือการเทียบห้อง · ต้องเข้าสู่ระบบ', async () => {
+    const cookie = await loginTeacher()
+    const a = await seedClass(db(), { schoolName: 'ประทีป', name: 'ประทีป ม.5' })
+    const b = await seedClass(db(), { schoolName: 'คัมภีร์', name: 'คัมภีร์ ม.5' })
+    const c = await seedClass(db(), { schoolName: 'ดรุณ', name: 'ดรุณ ม.4' })
+    const cookies = await Promise.all([a, b, c].map(async (x) => studentCookie((await seedStudent(db(), x.classId)).id)))
+    const topics = [{ title: 'งาน', chapter: 'งาน พลังงาน' }, { title: 'กำลัง', chapter: 'งาน พลังงาน' }, { title: 'ความร้อน', chapter: null }]
+    const { id } = await json(await postJson('/api/teacher/lesson-plans', { name: 'แผนลับครู', topics }, { cookie }))
+    await putJson(`/api/teacher/lesson-plans/${id}/classes`, { classIds: [a.classId, b.classId] }, cookie)
+    const [plan] = await json(await getJson('/api/teacher/lesson-plans', cookie))
+    const ids = plan.topics.map((t: { id: string }) => t.id)
+    const tick = (topic: string, done: boolean) => putJson(`/api/teacher/classes/${a.classId}/topics/${topic}/done`, { done, date: '2030-01-08' }, cookie)
+    await tick(ids[0], true)
+    await postJson(`/api/teacher/classes/${a.classId}/lesson-logs`, { date: '2030-01-09', topicId: ids[1], note: 'ห้องนี้คุยเก่ง' }, { cookie })
+
+    const mine = await getJson('/api/student/lessons', cookies[0])
+    const text = await mine.clone().text()
+    expect(await json(mine)).toEqual({
+      total: 3,
+      done: 1,
+      nextId: ids[1],
+      topics: topics.map((t, i) => ({ id: ids[i], ...t, doneOn: i ? null : '2030-01-08' })),
+    })
+    for (const x of ['ห้องนี้คุยเก่ง', 'แผนลับครู', 'behind']) expect(text).not.toContain(x)
+    expect(await json(await getJson('/api/student/lessons', cookies[1]))).toMatchObject({ total: 3, done: 0, nextId: ids[0] })
+    expect(await json(await getJson('/api/student/lessons', cookies[2]))).toEqual({ total: 0, done: 0, nextId: null, topics: [] })
+
+    // การ์ดหน้าแรก
+    const card = async (i: number) => (await json(await getJson('/api/student/home-cards', cookies[i]))).lessons
+    expect(await card(0)).toEqual({ total: 3, done: 1, next: { title: 'กำลัง', chapter: 'งาน พลังงาน' } })
+    expect(await card(2)).toBeNull()
+    for (const t of ids) await tick(t, true)
+    expect(await card(0)).toEqual({ total: 3, done: 3, next: null })
+    await tick(ids[2], false)
+    expect(await card(0)).toMatchObject({ done: 2, next: { title: 'ความร้อน' } })
+
+    expect((await getJson('/api/student/lessons')).status).toBe(401)
+    expect((await getJson('/api/student/lessons', cookie)).status).toBeGreaterThanOrEqual(401)
+  })
+})
+
 describe('ก่อนเข้าห้อง', () => {
   it('งานค้าง · ขาดติดกัน 2 ครั้ง · สอบย้อนหลังที่รอ · งานใกล้ครบกำหนด · แจ้งเตือนก่อนคาบบอกหัวข้อ', async () => {
     const cookie = await loginTeacher()

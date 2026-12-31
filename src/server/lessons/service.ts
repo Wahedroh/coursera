@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm'
-import { topicName, type ClassBrief, type ClassProgress, type LessonLog, type LessonLogInput, type LessonPlan, type LessonPlanInput, type LessonTopic } from '../../shared/lessons'
+import { topicName, type ClassBrief, type ClassProgress, type LessonLog, type LessonLogInput, type LessonPlan, type LessonPlanInput, type LessonTopic, type StudentLessons } from '../../shared/lessons'
 import { newId, type Db } from '../db/client'
 import { classes, lessonLogs, lessonPlans, lessonTopics, schools } from '../db/schema'
 import { apiError } from '../http'
@@ -169,6 +169,18 @@ export async function progressOf(db: Db, onlyClassIds?: string[]): Promise<Map<s
   }
   if (onlyClassIds) for (const id of [...out.keys()]) if (!onlyClassIds.includes(id)) out.delete(id)
   return out
+}
+
+/** ที่นักเรียนเห็น: เฉพาะหัวข้อกับวันที่สอนของห้องตัวเอง */
+export async function studentLessons(db: Db, classId: string): Promise<StudentLessons> {
+  // แยกสองคำสั่ง: หน้าแรกนักเรียนเรียกทุกครั้งที่เปิด จึงอ่านแต่ละตารางรอบเดียว (โควตาแถวของ D1)
+  const [rows, ticks] = await Promise.all([
+    db.all<LessonTopic>(sql`SELECT t.id, t.title, t.chapter FROM classes c JOIN lesson_topics t ON t.plan_id = c.lesson_plan_id WHERE c.id = ${classId} ORDER BY t.position`),
+    db.all<{ topicId: string; date: string }>(sql`SELECT topic_id AS topicId, max(date) AS date FROM lesson_logs WHERE class_id = ${classId} AND finished = 1 AND topic_id IS NOT NULL GROUP BY topic_id`),
+  ])
+  const doneOn = new Map(ticks.map((x) => [x.topicId, x.date]))
+  const topics = rows.map((t) => ({ ...t, doneOn: doneOn.get(t.id) ?? null }))
+  return { total: topics.length, done: topics.filter((t) => t.doneOn).length, nextId: topics.find((t) => !t.doneOn)?.id ?? null, topics }
 }
 
 // ---------- ก่อนเข้าห้อง ----------

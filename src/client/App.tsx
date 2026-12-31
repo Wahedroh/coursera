@@ -6,6 +6,7 @@ import StudentLogin from './pages/StudentLogin'
 import StudentProgress from './pages/StudentProgress'
 import StudentScores from './pages/StudentScores'
 import StudentVideos from './pages/StudentVideos'
+import StudentLessons from './pages/StudentLessons'
 import StudentMaterials from './pages/StudentMaterials'
 import StudentStats from './pages/StudentStats'
 import StudentVideo from './pages/StudentVideo'
@@ -95,6 +96,7 @@ export default function App() {
         <Route path="/me/scores" element={<StudentScores />} />
         <Route path="/me/videos" element={<StudentVideos />} />
         <Route path="/me/materials" element={<StudentMaterials />} />
+        <Route path="/me/lessons" element={<StudentLessons />} />
         <Route path="/me/stats" element={<StudentStats />} />
         <Route path="/me/calendar" element={<StudentCalendar />} />
         <Route path="/me/report" element={<StudentReport />} />

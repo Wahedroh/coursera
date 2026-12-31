@@ -121,6 +121,21 @@ export type ClassProgress = {
   topics: (LessonTopic & { doneOn: string | null })[]
 }
 
+/** ที่นักเรียนเห็น: ห้องของเราเรียนถึงไหนแล้ว (ไม่มีโน้ตหลังคาบของครู และไม่เทียบกับห้องอื่น) */
+export type StudentLessons = {
+  total: number
+  done: number
+  /** หัวข้อต่อไป (null = เรียนครบแล้ว) */
+  nextId: string | null
+  topics: (LessonTopic & { doneOn: string | null })[]
+}
+export type LessonSummary = { total: number; done: number; next: TopicLine | null }
+export const summarizeLessons = (l: StudentLessons): LessonSummary | null => {
+  if (!l.total) return null
+  const n = l.topics.find((t) => t.id === l.nextId)
+  return { total: l.total, done: l.done, next: n ? { title: n.title, chapter: n.chapter } : null }
+}
+
 /** การ์ด "ก่อนเข้าห้อง": อ่าน 1 นาทีก่อนลงจากรถ */
 export type ClassBrief = {
   classId: string
