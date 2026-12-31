@@ -24,6 +24,8 @@ export default function TeacherAnswerSheets() {
     return Object.values(want).every((v) => v && /^\d{1,3}$/.test(v)) ? (want as ReturnType<typeof partsToText>) : partsToText(DEFAULT_PARTS)
   })
   const [only, setOnly] = useState('')
+  /** พิมพ์จากรายการสอบ: ชื่อการสอบขึ้นหัวกระดาษ */
+  const exam = query.get('exam')?.trim().slice(0, 200) || undefined
 
   useEffect(() => {
     api<Roster>(`/api/teacher/classes/${id}/cards`)
@@ -38,10 +40,10 @@ export default function TeacherAnswerSheets() {
   const sheets = useMemo(() => {
     const layout = parts && layoutOf(parts)
     if (!data || !layout) return []
-    return list.map((s) => ({ id: s.id, svg: sheetSvg({ layout, name: s.name, detail: `${data.class.name} · เลขที่ ${s.no} · รหัส ${s.zipgradeId}`, qr: qrMatrix(studentQr(s.zipgradeId, layout.parts)), qrCaption: `รหัส ${s.zipgradeId}` }) }))
+    return list.map((s) => ({ id: s.id, svg: sheetSvg({ layout, name: s.name, exam, detail: `${data.class.name} · เลขที่ ${s.no} · รหัส ${s.zipgradeId}`, qr: qrMatrix(studentQr(s.zipgradeId, layout.parts)), qrCaption: `รหัส ${s.zipgradeId}` }) }))
     // key แทน parts (สร้างใหม่ทุกครั้งที่วาดหน้า)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, list, key])
+  }, [data, list, key, exam])
 
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />
   const skipped = data.students.filter((s) => !canPrintId(s.zipgradeId.toUpperCase()))
@@ -66,11 +68,16 @@ export default function TeacherAnswerSheets() {
               ))}
           </select>
         </label>
+        {exam && (
+          <p className="w-full text-sm" data-testid="sheet-exam">
+            หัวกระดาษขึ้นชื่อการสอบ <b>{exam}</b>
+          </p>
+        )}
         <PartsFields text={text} onChange={setText} />
         <SheetPdfButton
-          version={`${key}|${only}`}
+          version={`${key}|${only}|${exam ?? ''}`}
           pages={sheets.length}
-          make={(onPage) => buildSheetPdf(sheets.map((s) => ({ svg: s.svg, body: key! })), `กระดาษคำตอบ ${data.class.name}${only ? ` ${list[0].name}` : ''}.pdf`.replace(/[/\\:*?"<>|]/g, '-'), onPage)}
+          make={(onPage) => buildSheetPdf(sheets.map((s) => ({ svg: s.svg, body: key! })), `กระดาษคำตอบ ${exam ? `${exam.slice(0, 60)} ` : ''}${data.class.name}${only ? ` ${list[0].name}` : ''}.pdf`.replace(/[/\\:*?"<>|]/g, '-'), onPage)}
         />
         {'problem' in result && (
           <p role="alert" className="w-full text-sm font-semibold text-red-700">
@@ -78,7 +85,7 @@ export default function TeacherAnswerSheets() {
           </p>
         )}
         {skipped.length > 0 && <p className="w-full text-sm text-amber-800">พิมพ์ไม่ได้เพราะรหัสมีอักขระที่ QR เก็บไม่ได้: {skipped.map((s) => `${s.name} (${s.zipgradeId})`).join(', ')}</p>}
-        <span className="text-xs text-stone-500 w-full">ใส่ 0 = ไม่มีส่วนนั้น · กระดาษ A4 คนละ 1 แผ่น ใช้ได้ทุกการสอบที่จำนวนข้อตรงกัน · ต้องเห็นสี่เหลี่ยมดำครบทั้ง 4 มุม · สแกนลงคะแนนที่ คะแนนสอบ → เลือกรายการ → สแกนกระดาษคำตอบ</span>
+        <span className="text-xs text-stone-500 w-full">ใส่ 0 = ไม่มีส่วนนั้น · กระดาษ A4 คนละ 1 แผ่น{exam ? '' : ' ใช้ได้ทุกการสอบที่จำนวนข้อตรงกัน'} · ต้องเห็นสี่เหลี่ยมดำครบทั้ง 4 มุม · สแกนลงคะแนนที่ คะแนนสอบ → เลือกรายการ → สแกนกระดาษคำตอบ</span>
       </div>
       {data.students.length === 0 && <p className="p-6 text-center text-stone-500">ห้องนี้ยังไม่มีนักเรียน</p>}
       <div className="py-4 overflow-x-auto print:p-0 print:overflow-visible">

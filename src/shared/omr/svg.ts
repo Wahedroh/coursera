@@ -15,6 +15,8 @@ export type SheetOptions = {
   layout: SheetLayout
   /** บรรทัดเด่นบนหัวกระดาษ: ชื่อนักเรียน หรือแผ่นทดลองที่เท่าไร */
   name: string
+  /** ชื่อการสอบ (พิมพ์จากรายการสอบ) ไว้ให้คนเทียบกับจอสแกน · ตัวอ่านไม่ได้ใช้ */
+  exam?: string
   /** บรรทัดรอง: ห้อง เลขที่ รหัส */
   detail: string
   /** ตาราง QR: true = จุดดำ */
@@ -24,9 +26,16 @@ export type SheetOptions = {
 
 /** ชื่อยาวให้ตัวเล็กลง ไม่ชน QR (สระ/วรรณยุกต์บนล่างไม่กินที่) */
 const fitSize = (s: string, size: number, room: number) => Math.min(size, room / (Math.max(1, s.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '').length) * 0.62))
+/** ยาวจนตัวเล็กกว่า min → ตัดท้ายใส่ … */
+function cutToFit(s: string, min: number, room: number): string {
+  if (fitSize(s, min, room) >= min) return s
+  const chars = [...s]
+  while (chars.length > 1 && fitSize(`${chars.join('')}…`, min, room) < min) chars.pop()
+  return `${chars.join('').trimEnd()}…`
+}
 
 /** กระดาษคำตอบ 1 แผ่นเป็น SVG (ใช้พิมพ์จริง และใช้จำลองภาพถ่ายตอนทดสอบตัวอ่าน) */
-export function sheetSvg({ layout, name, detail, qr, qrCaption }: SheetOptions): string {
+export function sheetSvg({ layout, name, exam, detail, qr, qrCaption }: SheetOptions): string {
   let o = ''
   const text = (x: number, y: number, s: string, size = 12, anchor = 'start', weight = 400, fill = '#111') =>
     (o += `<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}" font-weight="${weight}" fill="${fill}">${esc(s)}</text>`)
@@ -37,9 +46,14 @@ export function sheetSvg({ layout, name, detail, qr, qrCaption }: SheetOptions):
   for (const d of ALL_DOTS) square(d.x, d.y, DOT_SIZE)
 
   const room = QR_BOX.x - 20 - 70
-  text(70, 60, 'กระดาษคำตอบ', 22, 'start', 800)
-  text(70, 92, name, fitSize(name, 17, room), 'start', 700)
-  text(70, 116, detail, fitSize(detail, 14, room), 'start', 600, '#333')
+  if (exam) {
+    // ชื่อการสอบอยู่ต่ำกว่าจุดดำกลางขอบบน (y 44) ให้ตัวอ่านเห็นจุดชัด
+    const title = cutToFit(exam, 11, room)
+    text(70, 53, 'กระดาษคำตอบ', 12, 'start', 600, '#333')
+    text(70, 77, title, fitSize(title, 18, room), 'start', 800)
+  } else text(70, 60, 'กระดาษคำตอบ', 22, 'start', 800)
+  text(70, exam ? 99 : 92, name, fitSize(name, exam ? 16 : 17, room), 'start', 700)
+  text(70, exam ? 119 : 116, detail, fitSize(detail, 14, room), 'start', 600, '#333')
 
   const m = QR_BOX.size / qr.length
   let d = ''

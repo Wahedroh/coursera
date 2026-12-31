@@ -79,7 +79,7 @@ export default function TeacherScanItem() {
               <Link to={`/teacher/score-items/${id}/scan/camera`} className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-board px-4 font-bold text-white">
                 <Icon n="camera" /> {book.sheets.length ? 'สแกนต่อ' : 'เริ่มสแกน'}
               </Link>
-              <Link to={`/teacher/classes/${book.class.id}/answer-sheets?mc=${key.parts.mc}&num=${key.parts.num}&work=${key.parts.work}`} className="inline-flex min-h-11 items-center gap-2 rounded-2xl border-2 border-line bg-white px-4 font-bold">
+              <Link to={`/teacher/classes/${book.class.id}/answer-sheets?mc=${key.parts.mc}&num=${key.parts.num}&work=${key.parts.work}&exam=${encodeURIComponent(book.item.title)}`} className="inline-flex min-h-11 items-center gap-2 rounded-2xl border-2 border-line bg-white px-4 font-bold">
                 <Icon n="printer" /> พิมพ์กระดาษคำตอบ
               </Link>
               <button type="button" className="min-h-11 rounded-2xl border-2 border-line bg-white px-4 font-bold" onClick={() => setEditing(true)}>

@@ -60,6 +60,8 @@ test('สแกนลงคะแนน: ใส่เฉลย → พิมพ�
   await page.getByRole('link', { name: 'พิมพ์กระดาษคำตอบ' }).click()
   await expect(page.getByTestId('answer-sheet')).toHaveCount(students.length)
   await expect(page.getByLabel('จำนวนข้อแสดงวิธีทำ')).toHaveValue('4')
+  await expect(page.getByTestId('answer-sheet').first()).toContainText('กลางภาคฟิสิกส์')
+  await expect(page.getByTestId('sheet-exam')).toContainText('หัวกระดาษขึ้นชื่อการสอบ กลางภาคฟิสิกส์')
   const [a, b] = students
   const good = await shoot(page, 0, 4, [...right(28), [31, '5'], [32, '3'], [33, '0'], [34, '4']])
   // ข้อ 2 ฝนสองวง · ข้อ 32 ครูยังไม่ฝนคะแนน
@@ -89,6 +91,7 @@ test('สแกนลงคะแนน: ใส่เฉลย → พิมพ�
     // 28 + 2.5 + 1.5 + 0 + 2 = 34
     await expect(result).toContainText(a.name)
     await expect(result).toContainText('ลงคะแนน 34 / 40')
+    await expect(phone.getByTestId('scan-exam')).toHaveText('กลางภาคฟิสิกส์โรงเรียนทดสอบ ชั้น 1')
     await expect(phone.getByTestId('scan-hint')).toContainText('วางแผ่นถัดไปได้เลย')
     if (SHOT) await phone.screenshot({ path: `${SHOT}-camera.png` })
 
@@ -107,6 +110,7 @@ test('สแกนลงคะแนน: ใส่เฉลย → พิมพ�
     await expect(ask.getByTestId('ask-32')).toContainText('ยังไม่ได้ฝนคะแนนครู')
     await expect(ask.getByRole('button', { name: 'เหลืออีก 2 จุดที่ต้องเลือก' })).toBeDisabled()
     await ask.getByTestId('ask-2').getByRole('button', { name: 'B', exact: true }).click()
+    await expect(phone.getByTestId('scan-exam')).toBeVisible()
     if (SHOT) await phone.screenshot({ path: `${SHOT}-ask.png` })
     await ask.getByTestId('ask-32').getByRole('button', { name: '1.5', exact: true }).click()
     await ask.getByRole('button', { name: 'ลงคะแนน 39 / 40' }).click()
