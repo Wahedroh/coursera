@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test'
 import { beforeEach, expect, it } from 'vitest'
 import { getDb } from '../src/server/db/client'
+import { secretPets } from '../src/shared/eggItems'
 import { getJson, json, loginTeacher, postJson, resetDb, seedClass, seedStudent, studentCookie } from './helpers'
 
 const db = () => getDb(env)
@@ -23,13 +24,14 @@ it('ครูดูรายละเอียดนักเรียนรา�
   const sc = await studentCookie(s.id)
   const prog = await json(await getJson('/api/student/progress', sc))
   expect(prog.eggs).toHaveLength(2)
-  const { characterId } = await json(await postJson(`/api/student/eggs/${prog.eggs[0].id}/open`, {}, { cookie: sc }))
+  const { characterId, bonus } = await json(await postJson(`/api/student/eggs/${prog.eggs[0].id}/open`, {}, { cookie: sc }))
 
   const p = await json(await getJson(`/api/teacher/students/${s.id}/profile`, cookie))
   expect(p.eggsOwed).toBe(0)
   expect(p.eggs).toHaveLength(2)
   expect(p.eggs.filter((e: { openedAt: number | null }) => e.openedAt)).toEqual([expect.objectContaining({ level: 1, characterId })])
-  expect(p.pets).toEqual([characterId])
+  // ของแถมสุ่ม: บางครั้งได้ตัวละครลึกลับ ซึ่งนับเป็นสัตว์ที่มีด้วย (ต่อท้าย)
+  expect(p.pets).toEqual([characterId, ...secretPets(bonus ? [bonus] : [])])
   expect(p.pet).toBe(characterId)
   expect(p.attendance).toMatchObject({ records: 0, pct: null })
   expect(p.assignments).toMatchObject({ due: 0, done: 0, missing: [] })
