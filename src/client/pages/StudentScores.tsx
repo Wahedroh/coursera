@@ -46,27 +46,34 @@ export default function StudentScores() {
         {!items && !error && <Loading />}
         {items?.length === 0 && <p className="text-sm text-stone-500 text-center py-6">ยังไม่มีคะแนนที่ครูเผยแพร่</p>}
         {items?.map((s) => (
-          <Card key={s.id} className="p-4 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex gap-2 items-center">
-                <Chip tone={s.category === 'quiz' ? 'gray' : 'blue'}>{CATEGORY_LABEL[s.category]}</Chip>
-                <span className="text-xs text-stone-500">{formatDate(s.takenOn)}</span>
+          <Card key={s.id} className="p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex gap-2 items-center">
+                  <Chip tone={s.category === 'quiz' ? 'gray' : 'blue'}>{CATEGORY_LABEL[s.category]}</Chip>
+                  <span className="text-xs text-stone-500">{formatDate(s.takenOn)}</span>
+                </div>
+                <h3 className="font-bold mt-1">{s.title}</h3>
               </div>
-              <h3 className="font-bold mt-1">{s.title}</h3>
+              <div className="text-right shrink-0" data-testid="my-score">
+                {s.absent ? (
+                  <Chip tone="red">ขาดสอบ</Chip>
+                ) : s.score === null ? (
+                  <span className="text-sm text-stone-400">ยังไม่มีคะแนน</span>
+                ) : (
+                  <span className="text-2xl font-extrabold text-board">
+                    {s.score}
+                    <span className="text-sm font-semibold text-stone-500">/{s.maxScore}</span>
+                    {s.bonus > 0 && <span className="block text-xs font-bold text-violet-700" data-testid="my-bonus">รวมโบนัสพัฒนาการ +{s.bonus} 🚀</span>}
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="text-right shrink-0" data-testid="my-score">
-              {s.absent ? (
-                <Chip tone="red">ขาดสอบ</Chip>
-              ) : s.score === null ? (
-                <span className="text-sm text-stone-400">ยังไม่มีคะแนน</span>
-              ) : (
-                <span className="text-2xl font-extrabold text-board">
-                  {s.score}
-                  <span className="text-sm font-semibold text-stone-500">/{s.maxScore}</span>
-                  {s.bonus > 0 && <span className="block text-xs font-bold text-violet-700" data-testid="my-bonus">รวมโบนัสพัฒนาการ +{s.bonus} 🚀</span>}
-                </span>
-              )}
-            </div>
+            {s.paper && (
+              <Link to={`/me/scores/${s.id}/paper`} className="mt-2 flex min-h-11 items-center justify-between rounded-xl bg-board-soft px-3 text-sm font-bold text-board">
+                ดูผลรายข้อ <span aria-hidden>›</span>
+              </Link>
+            )}
           </Card>
         ))}
       </section>

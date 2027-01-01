@@ -17,6 +17,8 @@ const hint = (l: Look): string => {
   return PROBLEM_TEXT[l.problem]
 }
 
+/** id ของแผ่นสำรอง (ยังไม่รู้ว่าเป็นของใคร) */
+export const SPARE_ID = 'spare:'
 /** แผ่นนี้รับไหม: id = แผ่นไหน (กันอ่านซ้ำ) + ชื่อที่บอกครู · refuse = เหตุผลที่ไม่รับ */
 export type Accept = { id: string; name: string } | { refuse: string }
 export type SheetReading = { id: string; code: SheetCode; read: GroupRead[]; image: string }
@@ -71,6 +73,7 @@ export default function SheetCamera({ accept, onRead, again = 0, paused, childre
     let sheet: string | null = null
     let frames: Dark[] = []
     let seenAt = 0
+    let goneAt = 0
     const draw = (l: Look) => {
       const v = video.current
       const o = overlay.current
@@ -103,6 +106,10 @@ export default function SheetCamera({ accept, onRead, again = 0, paused, childre
             if (!alive) return
             if (live.current.paused) continue
             draw(l)
+            // แผ่นสำรองที่ถ่ายเอกสารมี QR เหมือนกันทุกแผ่น → ยกแผ่นเดิมออกแล้วถือว่าแผ่นต่อไปเป็นแผ่นใหม่
+            if (l.code) goneAt = 0
+            else if (!goneAt) goneAt = Date.now()
+            else if (Date.now() - goneAt > 1000 && done.current?.startsWith(SPARE_ID)) done.current = null
             const who = l.code ? live.current.accept(l.code) : null
             const id = who && 'id' in who ? who.id : null
             if (who && 'refuse' in who) setSay(who.refuse)

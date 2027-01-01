@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm'
 import { index, primaryKey, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { WrittenQuestion } from '../../shared/makeupExam'
-import type { Ask, ScanKey } from '../../shared/scanScore'
+import type { SetName } from '../../shared/omr/layout'
+import type { Ask, ScanKey, ShareLevel } from '../../shared/scanScore'
 
 export const schools = sqliteTable('schools', {
   id: text('id').primaryKey(),
@@ -261,10 +262,12 @@ export const scanKeys = sqliteTable('scan_keys', {
     .primaryKey()
     .references(() => scoreItems.id),
   data: text('data', { mode: 'json' }).$type<ScanKey>().notNull(),
+  /** นักเรียนดูผลรายข้อของตัวเองได้แค่ไหน */
+  share: text('share').$type<ShareLevel>().notNull().default('off'),
   updatedAt: integer('updated_at').notNull(),
 })
 
-/** คำตอบที่อ่านได้จากกระดาษของนักเรียน 1 คน (ไม่เก็บรูปกระดาษ) */
+/** คำตอบที่อ่านได้จากกระดาษของนักเรียน 1 คน */
 export const scanSheets = sqliteTable(
   'scan_sheets',
   {
@@ -279,6 +282,10 @@ export const scanSheets = sqliteTable(
     asks: text('asks', { mode: 'json' }).$type<Ask[]>().notNull(),
     /** คะแนนล่าสุดที่การสแกนลงในสมุดคะแนน · ต่างจากสมุด = ครูแก้เอง ห้ามทับ */
     applied: real('applied'),
+    /** ชุดข้อสอบของแผ่นนี้ */
+    variant: text('variant').$type<SetName>().notNull().default('A'),
+    /** รูปกระดาษใน R2 (ลบเองหลังสแกน 30 วัน) */
+    photo: text('photo'),
     updatedAt: integer('updated_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.itemId, t.studentId] }), index('scan_sheets_student_idx').on(t.studentId)],

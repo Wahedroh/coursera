@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react'
 import { CHOICES, layoutOf } from '../../shared/omr/layout'
-import { canBubble, earnedAt, fullOf, itemScore, mayWrite, questionCount, sameScore, slotOf, TODO_TEXT, todoOf, workValues, type ScanKey, type ScanSheet, type ScanStudent, type SheetInput } from '../../shared/scanScore'
+import { canBubble, earnedAt, fullOf, itemScore, keyFor, keyTextOf, mayWrite, questionCount, sameScore, setNames, slotOf, TODO_TEXT, todoOf, workValues, type ScanKey, type ScanSheet, type ScanStudent } from '../../shared/scanScore'
+import type { SaveInput } from '../lib/useScanBook'
 import { Button } from '../ui'
 import SheetCrop from './SheetCrop'
 
@@ -46,7 +47,10 @@ function Pick({ k, q, value, read, onChange }: { k: ScanKey; q: number; value: s
 }
 
 /** ตรวจกระดาษ 1 แผ่น: ข้อที่ระบบไม่แน่ใจขึ้นก่อน (ครูตัดสินครบจึงลงคะแนนได้) · เปิดดูและแก้ได้ทุกข้อ */
-export default function ScanReview({ k, max, student, sheet, image, onSave, onClose }: { k: ScanKey; max: number; student: ScanStudent; sheet: ScanSheet; image?: string; onSave: (s: SheetInput) => Promise<void>; onClose: () => void }) {
+export default function ScanReview({ k: allSets, max, student, sheet, image, onSave, onClose, onRemove }: { /** เฉลยทุกชุด */ k: ScanKey; max: number; student: ScanStudent; sheet: ScanSheet; image?: string; onSave: (s: SaveInput) => Promise<void>; onClose: () => void; onRemove?: () => Promise<void> }) {
+  const [set, setSet] = useState(sheet.set)
+  const k = keyFor(allSets, set)
+  const sets = setNames(allSets)
   const [edits, setEdits] = useState<Record<number, string>>({})
   const [emptyOk, setEmptyOk] = useState(false)
   const [all, setAll] = useState(false)
@@ -56,24 +60,20 @@ export default function ScanReview({ k, max, student, sheet, image, onSave, onCl
   const [error, setError] = useState<string | null>(null)
   const { groups } = layoutOf(k.parts)!
   const todo = todoOf(k, sheet)
-  const edited = Object.keys(edits).length > 0
+  const edited = Object.keys(edits).length > 0 || set !== sheet.set
   const answers = sheet.answers.map((a, i) => edits[i + 1] ?? a)
-  const left = todo.filter((t) => (t.q === 0 ? !emptyOk && !edited : edits[t.q] === undefined))
+  const left = todo.filter((t) => (t.q === 0 ? !emptyOk && !Object.keys(edits).length : edits[t.q] === undefined))
   const bad = Object.entries(edits).filter(([q, v]) => slotOf(k.parts, Number(q)).kind === 'num' && v !== '' && !canBubble(v))
   const score = itemScore(k, answers, max)
   const changes = todo.length > 0 || edited || student.absent || !sameScore(student.score, score)
   const replaces = !mayWrite(student, sheet.applied, score)
-  const set = (q: number, v: string) => setEdits({ ...edits, [q]: v })
-  const keyText = (q: number) => {
-    const { kind, i } = slotOf(k.parts, q)
-    return kind === 'mc' ? (k.mc[i].length === 5 ? 'ให้ทุกคน' : k.mc[i].split('').join(' หรือ ')) : kind === 'num' ? minus(k.num[i]!.answer) : ''
-  }
+  const put = (q: number, v: string) => setEdits({ ...edits, [q]: v })
 
   async function submit() {
     setBusy(true)
     setError(null)
     try {
-      await onSave({ answers, asks: sheet.asks.filter((a) => a.q !== 0 && edits[a.q] === undefined && !todo.some((t) => t.q === a.q)), overwrite: replaces })
+      await onSave({ answers, set, asks: sheet.asks.filter((a) => a.q !== 0 && edits[a.q] === undefined && !todo.some((t) => t.q === a.q)), overwrite: replaces })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ ลองอีกครั้ง')
     } finally {
@@ -83,6 +83,16 @@ export default function ScanReview({ k, max, student, sheet, image, onSave, onCl
 
   return (
     <section className="flex flex-col gap-3 rounded-2xl bg-stone-50 p-3 text-stone-900" data-testid="scan-review" aria-label={`ตรวจกระดาษของ ${student.name}`}>
+      {sets.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="ชุดข้อสอบ">
+          <b className="mr-1 text-sm">ชุดข้อสอบ</b>
+          {sets.map((s) => (
+            <button key={s} type="button" className={pill(set === s)} aria-pressed={set === s} onClick={() => setSet(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
       {todo.map((t) => (
         <div key={t.q} className="flex flex-wrap items-start gap-3 rounded-xl border-2 border-amber-200 bg-white p-3" data-testid={`ask-${t.q}`}>
           {t.q > 0 && image && <SheetCrop image={image} groups={groups.filter((g) => g.q === t.q)} alt={`ภาพข้อ ${t.q}`} />}
@@ -92,7 +102,7 @@ export default function ScanReview({ k, max, student, sheet, image, onSave, onCl
               {t.read && t.why !== 'over' && <> · เห็นรอยที่ {t.why === 'format' || slotOf(k.parts, t.q).kind === 'num' ? minus(t.read) : slotOf(k.parts, t.q).kind === 'work' ? [...t.read].join(', ') : [...t.read].join(' และ ')}</>}
             </p>
             {t.q ? (
-              <Pick k={k} q={t.q} value={edits[t.q]} read={t.read} onChange={(v) => set(t.q, v)} />
+              <Pick k={k} q={t.q} value={edits[t.q]} read={t.read} onChange={(v) => put(t.q, v)} />
             ) : (
               <button type="button" className={`${pill(emptyOk)} self-start px-4`} aria-pressed={emptyOk} onClick={() => setEmptyOk(!emptyOk)}>
                 นักเรียนไม่ได้ตอบจริง
@@ -102,7 +112,7 @@ export default function ScanReview({ k, max, student, sheet, image, onSave, onCl
         </div>
       ))}
       <button type="button" className="self-start text-sm font-bold text-board underline" aria-expanded={all} onClick={() => setAll(!all)}>
-        {all ? 'ซ่อนคำตอบทุกข้อ' : 'ดูและแก้คำตอบทุกข้อ'}
+        {all ? 'ซ่อนคำตอบทุกข้อ' : image ? 'ดูรูปกระดาษและแก้คำตอบทุกข้อ' : 'ดูและแก้คำตอบทุกข้อ'}
       </button>
       {all && (
         <>
@@ -132,9 +142,9 @@ export default function ScanReview({ k, max, student, sheet, image, onSave, onCl
                       <li className="col-span-full flex flex-col gap-2 rounded-xl border-2 border-board bg-white p-3" data-testid="fix-one">
                         <p className="text-sm">
                           <b>ข้อ {q}</b>
-                          {keyText(q) && ` · เฉลย ${keyText(q)}`} · ได้ {got}/{full}
+                          {keyTextOf(k, q) && ` · เฉลย ${keyTextOf(k, q)}`} · ได้ {got}/{full}
                         </p>
-                        <Pick k={k} q={q} value={answers[q - 1]} onChange={(v) => set(q, v)} />
+                        <Pick k={k} q={q} value={answers[q - 1]} onChange={(v) => put(q, v)} />
                       </li>
                     )}
                   </Fragment>
@@ -163,6 +173,23 @@ export default function ScanReview({ k, max, student, sheet, image, onSave, onCl
         <Button type="button" variant="ghost" onClick={onClose}>
           {todo.length ? 'ไว้ทีหลัง' : 'ปิด'}
         </Button>
+        {onRemove && (
+          <button
+            type="button"
+            className="ml-auto min-h-11 text-sm text-red-700 underline"
+            disabled={busy}
+            onClick={() => {
+              if (!window.confirm(`ลบผลสแกนของ ${student.name}? คะแนนที่ลงจากแผ่นนี้จะหายไปด้วย (คะแนนที่ครูกรอกเองยังอยู่)`)) return
+              setBusy(true)
+              onRemove().catch((e) => {
+                setError(e instanceof Error ? e.message : 'ลบไม่สำเร็จ ลองอีกครั้ง')
+                setBusy(false)
+              })
+            }}
+          >
+            ไม่ใช่แผ่นของคนนี้ (ลบ)
+          </button>
+        )}
       </div>
     </section>
   )

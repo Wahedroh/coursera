@@ -160,7 +160,8 @@ export async function purgeOrphans(db: Db, bucket: R2Bucket, t: number): Promise
     UNION SELECT key FROM makeup_photos`)
   const written = await db.all<{ k: string }>(sql`
     SELECT key AS k FROM makeup_work
-    UNION SELECT (j.value ->> 'image') FROM exam_sets e, json_each(e.written) j WHERE (j.value ->> 'image') IS NOT NULL`)
+    UNION SELECT (j.value ->> 'image') FROM exam_sets e, json_each(e.written) j WHERE (j.value ->> 'image') IS NOT NULL
+    UNION SELECT photo FROM scan_sheets WHERE photo IS NOT NULL`)
   // รูปหน้านักเรียน: ที่ใช้อยู่ + ที่รอครูอนุมัติ
   const faces = await db.all<{ k: string }>(sql`
     SELECT approved_key AS k FROM student_faces WHERE approved_key IS NOT NULL
@@ -189,6 +190,7 @@ export const STORAGE_GROUPS = [
   { id: 'exam', label: 'ข้อสอบย้อนหลัง (PDF/รูป)' },
   { id: 'work', label: 'รูปวิธีทำข้ออัตนัย (สอบย้อนหลัง)' },
   { id: 'proctor', label: 'ภาพคุมสอบ (ลบเองหลังสอบ 7 วัน)' },
+  { id: 'sheet', label: 'รูปกระดาษคำตอบ (ลบเองหลังสแกน 30 วัน)' },
   { id: 'face', label: 'รูปหน้านักเรียน' },
   { id: 'evi', label: 'หลักฐานสอนชดเชย' },
   { id: 'other', label: 'อื่น ๆ' },
@@ -200,7 +202,7 @@ export async function storageBreakdown(db: Db): Promise<StorageBreakdown> {
   const rows = await db.all<{ g: string; files: number; bytes: number }>(sql`
     SELECT CASE
         WHEN f.key LIKE 'mat/%' THEN CASE WHEN EXISTS (SELECT 1 FROM materials m WHERE m.file_key = f.key AND m.kind = 'notes') THEN 'mat-notes' ELSE 'mat-blank' END
-        WHEN substr(f.key, 1, instr(f.key, '/') - 1) IN ('sub', 'ann', 'asg', 'quiz', 'pay', 'exam', 'proctor', 'face', 'evi') THEN substr(f.key, 1, instr(f.key, '/') - 1)
+        WHEN substr(f.key, 1, instr(f.key, '/') - 1) IN ('sub', 'ann', 'asg', 'quiz', 'pay', 'exam', 'work', 'proctor', 'sheet', 'face', 'evi') THEN substr(f.key, 1, instr(f.key, '/') - 1)
         ELSE 'other' END AS g,
       count(*) AS files, coalesce(sum(f.size), 0) AS bytes
     FROM stored_files f GROUP BY g`)

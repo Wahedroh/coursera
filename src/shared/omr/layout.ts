@@ -137,14 +137,25 @@ export function layoutOf(p: Parts): SheetLayout | null {
 const partsKey = (p: Parts) => `${p.mc}-${p.num}-${p.work}`
 export const QR_PREFIX = 'OMR2:'
 export const trialQr = (sheet: number, p: Parts) => `${QR_PREFIX}T:${String(sheet).padStart(2, '0')}:${partsKey(p)}`
-export const studentQr = (id: string, p: Parts) => `${QR_PREFIX}S:${id.toUpperCase()}:${partsKey(p)}`
+/** ชุดข้อสอบ (กันลอก): พิมพ์มากับกระดาษ นักเรียนไม่ต้องฝนเลือกชุด */
+export const SET_NAMES = ['A', 'B', 'C', 'D'] as const
+export type SetName = (typeof SET_NAMES)[number]
+/** สลับชุดตามเลขที่: 1 = A, 2 = B, … (พิมพ์ใหม่เมื่อไรก็ได้ชุดเดิม) */
+export const setFor = (no: number, sets: number): SetName | undefined => (sets > 1 ? SET_NAMES[(no - 1) % sets] : undefined)
+// ชุดอยู่ในตัวอักษรบอกชนิด (S = ไม่มีชุด) ไม่ต่อท้าย เพราะเกิน 20 ตัวแล้ว QR จะถี่ขึ้น กล้องอ่านยากขึ้นมาก (รหัส 5 หลัก = 19–20 ตัวพอดี)
+export const studentQr = (id: string, p: Parts, set?: SetName) => `${QR_PREFIX}${set ?? 'S'}:${id.toUpperCase()}:${partsKey(p)}`
+/** แผ่นสำรองไม่มีชื่อ: serial แยกแต่ละแผ่นที่พิมพ์ (ถ่ายเอกสารแล้วเลขซ้ำได้ จึงถามครูทุกแผ่น ไม่จำว่าเป็นของใคร) */
+export const spareQr = (serial: string, p: Parts, set?: SetName) => `${QR_PREFIX}N${set ?? ''}:${serial}:${partsKey(p)}`
 /** รหัสที่ QR แบบตัวอักษรใหญ่+ตัวเลขเก็บได้ */
 export const canPrintId = (id: string) => /^[0-9A-Z-]{1,20}$/.test(id)
 
-export type SheetCode = { type: 'trial'; sheet: number; layout: SheetLayout } | { type: 'student'; id: string; layout: SheetLayout }
+export type SheetCode = { type: 'trial'; sheet: number; layout: SheetLayout } | { type: 'student'; id: string; set?: SetName; layout: SheetLayout } | { type: 'spare'; serial: string; set?: SetName; layout: SheetLayout }
 export function parseSheetQr(text: string): SheetCode | null {
-  const m = /^OMR2:(?:T:(\d{2})|S:([0-9A-Z-]{1,20})):(\d{1,3})-(\d{1,2})-(\d)$/.exec(text.trim())
-  const layout = m && layoutOf({ mc: Number(m[3]), num: Number(m[4]), work: Number(m[5]) })
+  const m = /^OMR2:(?:T:(\d{2})|([SA-D]):([0-9A-Z-]{1,20})|N([A-D])?:([0-9A-Z]{4})):(\d{1,3})-(\d{1,2})-(\d)$/.exec(text.trim())
+  const layout = m && layoutOf({ mc: Number(m[6]), num: Number(m[7]), work: Number(m[8]) })
   if (!m || !layout) return null
-  return m[1] ? { type: 'trial', sheet: Number(m[1]), layout } : { type: 'student', id: m[2], layout }
+  if (m[1]) return { type: 'trial', sheet: Number(m[1]), layout }
+  const name = m[5] ? m[4] : m[2] === 'S' ? undefined : m[2]
+  const set = name ? { set: name as SetName } : {}
+  return m[5] ? { type: 'spare', serial: m[5], ...set, layout } : { type: 'student', id: m[3], ...set, layout }
 }

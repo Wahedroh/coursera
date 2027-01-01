@@ -168,12 +168,14 @@ export async function saveScore(db: Db, itemId: string, studentId: string, input
 export async function scoresForStudent(db: Db, studentId: string, classId: string): Promise<StudentScore[]> {
   const w = await termWindow(db)
   const rows = await db
-    .select({ i: scoreItems, s: scores })
+    .select({ i: scoreItems, s: scores, paper: sql<number>`${scanKeys.share} != 'off' AND ${scanSheets.applied} IS NOT NULL AND json_array_length(${scanSheets.asks}) = 0` })
     .from(scoreItems)
     .leftJoin(scores, and(eq(scores.itemId, scoreItems.id), eq(scores.studentId, studentId)))
+    .leftJoin(scanKeys, eq(scanKeys.itemId, scoreItems.id))
+    .leftJoin(scanSheets, and(eq(scanSheets.itemId, scoreItems.id), eq(scanSheets.studentId, studentId)))
     .where(and(eq(scoreItems.classId, classId), eq(scoreItems.published, true), itemInTerm(w)))
     .orderBy(asc(scoreItems.takenOn), asc(scoreItems.createdAt))
-  return rows.map(({ i, s }) => ({
+  return rows.map(({ i, s, paper }) => ({
     id: i.id,
     title: i.title,
     category: i.category,
@@ -182,6 +184,7 @@ export async function scoresForStudent(db: Db, studentId: string, classId: strin
     score: s?.score ?? null,
     absent: s?.absent ?? false,
     bonus: s?.bonus ?? 0,
+    paper: !!paper,
   }))
 }
 

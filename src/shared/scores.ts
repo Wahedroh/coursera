@@ -92,7 +92,7 @@ export type ScoreSheet = {
 }
 
 /** หมายเหตุเป็นของครูเท่านั้น ไม่ส่งให้นักเรียน */
-export type StudentScore = { id: string; title: string; category: ScoreCategory; maxScore: number; takenOn: string; score: number | null; absent: boolean; bonus: number }
+export type StudentScore = { id: string; title: string; category: ScoreCategory; maxScore: number; takenOn: string; score: number | null; absent: boolean; bonus: number; /** มีผลรายข้อจากกระดาษคำตอบให้ดู */ paper: boolean }
 
 export type ScoreBook = {
   items: { id: string; title: string; maxScore: number; takenOn: string }[]

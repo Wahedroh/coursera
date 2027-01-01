@@ -16,7 +16,7 @@ test('กระดาษคำตอบรายคน: ทั้งห้อง
   const print = t.getByRole('button', { name: /^สร้าง PDF เพื่อพิมพ์/ })
   const field = (name: string) => t.getByLabel(`จำนวนข้อ${name}`)
   await expect(sheets.first()).toBeVisible()
-  const options = await t.getByLabel('พิมพ์ของใคร').locator('option').allTextContents()
+  const options = (await t.getByLabel('พิมพ์ของใคร').locator('option').allTextContents()).slice(0, -1)
   const n = options.length - 1
   expect(n).toBeGreaterThan(1)
   await expect(sheets).toHaveCount(n)
@@ -87,6 +87,20 @@ test('กระดาษคำตอบรายคน: ทั้งห้อง
   const one = await sheetPdfPages(t)
   expect(one.pages).toHaveLength(1)
   expectExactA4(one.pages[0])
+
+  // เฉพาะแผ่นสำรอง 2 ชุด: เขียนชื่อเอง ชุดสลับกัน
+  await t.getByLabel('พิมพ์ของใคร').selectOption('none')
+  await expect(sheets).toHaveCount(0)
+  await expect(print).toBeDisabled()
+  await t.getByLabel('จำนวนแผ่นสำรอง').fill('3')
+  await t.getByLabel('จำนวนชุดข้อสอบ').selectOption('2')
+  await expect(sheets).toHaveCount(3)
+  for (const [i, set] of ['A', 'B', 'A'].entries()) expect((await sheets.nth(i).locator('text').allTextContents()).join(' ')).toMatch(new RegExp(`ชื่อ–สกุล ห้อง เลขที่ ชุด ${set} `))
+  const spare = await sheetPdfPages(t)
+  expect(spare.name).toBe('กระดาษคำตอบ โรงเรียนทดสอบ ชั้น 1 แผ่นสำรอง.pdf')
+  spare.pages.forEach(expectExactA4)
+  await t.getByLabel('จำนวนแผ่นสำรอง').fill('51')
+  await expect(t.getByRole('alert')).toHaveText('แผ่นสำรองใส่ได้ 0–50 แผ่น')
 })
 
 test('กระดาษคำตอบรายคน: รหัสที่ QR เก็บไม่ได้ · ชื่อยาว · ห้องว่าง · จอมือถือไม่ล้น', async ({ browser }) => {

@@ -8,7 +8,7 @@ import { trialParts, TRIAL_SHEETS } from '../../shared/omr/trial'
 import { sameParts } from '../../shared/scanScore'
 
 function accept(code: SheetCode): Accept {
-  if (code.type === 'student') return { refuse: 'กระดาษของนักเรียน สแกนลงคะแนนที่หน้า คะแนนสอบ ของห้องนั้น' }
+  if (code.type !== 'trial') return { refuse: 'กระดาษของนักเรียน สแกนลงคะแนนที่หน้า คะแนนสอบ ของห้องนั้น' }
   if (code.sheet < 1 || code.sheet > TRIAL_SHEETS || !sameParts(trialParts(code.sheet), code.layout.parts)) return { refuse: 'ไม่ใช่แผ่นในชุดทดลองนี้' }
   return { id: String(code.sheet), name: `แผ่นที่ ${code.sheet}` }
 }

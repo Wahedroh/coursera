@@ -2,11 +2,12 @@ import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import Icon from '../components/Icon'
 import ScanReview from '../components/ScanReview'
-import SheetCamera, { type Accept, type SheetReading } from '../components/SheetCamera'
+import SheetCamera, { SPARE_ID, type Accept, type SheetReading } from '../components/SheetCamera'
+import SheetOwner from '../components/SheetOwner'
 import { toAnswers } from '../lib/sheetAnswers'
-import { keepImage, sheetImage, useScanBook } from '../lib/useScanBook'
-import type { SheetCode } from '../../shared/omr/layout'
-import { partsText, sameParts, stateOf, todoOf, type SheetAnswers } from '../../shared/scanScore'
+import { imageOf, keepImage, useScanBook, type SaveInput } from '../lib/useScanBook'
+import type { SetName, SheetCode } from '../../shared/omr/layout'
+import { keyFor, partsText, sameParts, setNames, stateOf, todoOf, type SheetAnswers } from '../../shared/scanScore'
 import { canonicalZipgradeId } from '../../shared/zipgrade'
 import { ErrorBox, Loading } from '../ui'
 import { useTeacherErrorHandler } from './useTeacherGuard'
@@ -18,15 +19,21 @@ const sameSheet = (old: SheetAnswers, now: SheetAnswers) => now.asks.every((a) =
 export default function TeacherScanSheets() {
   const { id = '' } = useParams()
   const handle = useTeacherErrorHandler()
-  const { book, error, save } = useScanBook(id, handle)
+  const { book, error, save, savePhoto, photoFailed } = useScanBook(id, handle)
   const [last, setLast] = useState<{ id: string; note?: string } | null>(null)
   const [saving, setSaving] = useState(false)
   // แผ่นที่บันทึกไม่สำเร็จ (เน็ตหลุด) เก็บไว้ให้กดส่งใหม่ ไม่ต้องสแกนซ้ำ
-  const failed = useRef(new Map<string, SheetAnswers>())
+  const failed = useRef(new Map<string, SaveInput>())
   const [failCount, setFailCount] = useState(0)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [review, setReview] = useState(false)
   const [again, setAgain] = useState(0)
+  /** แผ่นที่ต้องถามครูก่อนว่าเป็นของใครหรือชุดไหน · done = อ่านแผ่นถัดไปได้ */
+  const [ask, setAsk] = useState<{ image: string; studentId?: string; sets: SetName[]; done: (r: { studentId: string; set?: SetName } | null) => void } | null>(null)
+
+  // อ่านหลายรูปต่อกัน/รอครูเลือกชื่ออยู่ ข้อมูลในสมุดเปลี่ยนไปแล้ว → อ่านค่าล่าสุดเสมอ
+  const live = useRef({ sheets: book?.sheets ?? [], students: book?.students ?? [] })
+  live.current = { sheets: book?.sheets ?? [], students: book?.students ?? [] }
 
   if (!book) return error ? <ErrorBox message={error} /> : <Loading />
   const back = `/teacher/score-items/${id}/scan`
@@ -40,22 +47,26 @@ export default function TeacherScanSheets() {
         </Link>
       </main>
     )
+  const sets = setNames(key)
   const byZip = new Map(book.students.map((s) => [canonicalZipgradeId(s.zipgradeId.toUpperCase()), s]))
   const accept = (code: SheetCode): Accept => {
     if (code.type === 'trial') return { refuse: 'แผ่นนี้เป็นกระดาษทดลอง ไม่ใช่ของนักเรียน' }
-    const st = byZip.get(canonicalZipgradeId(code.id))
-    if (!st) return { refuse: `รหัส ${code.id} ไม่อยู่ใน ${book.class.name}` }
+    const st = code.type === 'student' ? byZip.get(canonicalZipgradeId(code.id)) : null
+    if (code.type === 'student' && !st) return { refuse: `รหัส ${code.id} ไม่อยู่ใน ${book.class.name}` }
     if (!sameParts(code.layout.parts, key.parts)) return { refuse: `กระดาษแบบ ${partsText(code.layout.parts)} ไม่ตรงกับเฉลย (${partsText(key.parts)})` }
+    if (code.set && !sets.includes(code.set)) return { refuse: `กระดาษชุด ${code.set} ยังไม่มีเฉลย เพิ่มชุดที่ “แก้เฉลย” ก่อน` }
+    if (!st) return { id: `${SPARE_ID}${code.type === 'spare' ? code.serial : ''}`, name: 'แผ่นสำรอง' }
     return { id: st.id, name: st.name }
   }
 
-  async function send(studentId: string, s: SheetAnswers, note?: string) {
+  async function send(studentId: string, s: SaveInput, note?: string) {
     setSaving(true)
     setSaveError(null)
     try {
       await save(studentId, s)
       failed.current.delete(studentId)
       setLast({ id: studentId, note })
+      void savePhoto(studentId)
     } catch (e) {
       failed.current.set(studentId, s)
       setLast({ id: studentId })
@@ -67,18 +78,38 @@ export default function TeacherScanSheets() {
   }
   async function onRead(r: SheetReading) {
     setReview(false)
-    keepImage(id, r.id, r.image)
+    if (r.code.type === 'trial') return
+    const known = r.code.type === 'student' ? r.id : undefined
     const s = toAnswers(r.read, r.code.layout.groups)
-    const old = book!.sheets.find((x) => x.studentId === r.id)
-    if (old && !failed.current.has(r.id) && sameSheet(old, s)) return setLast({ id: r.id, note: 'สแกนไว้แล้ว' })
-    const before = book!.students.find((x) => x.id === r.id)!.score
-    await send(r.id, s, old && before !== null ? `คะแนนก่อนสแกนใหม่ ${before}` : undefined)
+    const old = known ? live.current.sheets.find((x) => x.studentId === known) : undefined
+    let studentId = known
+    let set = r.code.set ?? (sets.length === 1 ? 'A' : undefined)
+    // กระดาษไม่ได้พิมพ์ชุดไว้ แต่เคยสแกนและเลือกชุดแล้ว → ใช้ชุดเดิม
+    if (!set && old) set = old.set
+    if (!studentId || !set) {
+      const who = await new Promise<{ studentId: string; set?: SetName } | null>((done) => setAsk({ image: r.image, studentId: known, sets: set ? [] : sets, done }))
+      setAsk(null)
+      if (!who) return
+      studentId = who.studentId
+      set = set ?? who.set ?? 'A'
+    }
+    const now = live.current
+    const had = now.sheets.find((x) => x.studentId === studentId)
+    keepImage(id, studentId, r.image)
+    // ครูเปลี่ยนชุดเองไว้ (พิมพ์ผิดชุด) จะไม่ถูกเปลี่ยนกลับเมื่อสแกนแผ่นเดิมซ้ำ
+    if (had && known && !failed.current.has(studentId) && sameSheet(had, s)) {
+      setLast({ id: studentId, note: 'สแกนไว้แล้ว' })
+      if (!had.photo) void savePhoto(studentId)
+      return
+    }
+    const before = now.students.find((x) => x.id === studentId)!.score
+    await send(studentId, { ...s, set, scanned: true }, had && before !== null ? `คะแนนก่อนสแกนใหม่ ${before}` : undefined)
   }
 
   const student = last && book.students.find((s) => s.id === last.id)
   const sheet = last && book.sheets.find((s) => s.studentId === last.id)
-  const state = student && sheet && !failed.current.has(student.id) ? stateOf(key, item.maxScore, student, sheet) : null
-  const waiting = book.sheets.filter((s) => todoOf(key, s).length).length
+  const state = student && sheet && !failed.current.has(student.id) ? stateOf(keyFor(key, sheet.set), item.maxScore, student, sheet) : null
+  const waiting = book.sheets.filter((s) => todoOf(keyFor(key, s.set), s).length).length
   return (
     <main className="fixed inset-0 bg-black text-white flex flex-col max-w-xl mx-auto">
       <header className="bg-board px-4 pt-2 pb-2.5">
@@ -101,10 +132,11 @@ export default function TeacherScanSheets() {
         accept={accept}
         onRead={onRead}
         again={again}
-        paused={review}
+        paused={review || !!ask}
         actions={
           last &&
-          !review && (
+          !review &&
+          !ask && (
             <button
               type="button"
               className="rounded-xl bg-board-soft text-board px-3 py-2 text-sm font-bold"
@@ -118,8 +150,10 @@ export default function TeacherScanSheets() {
           )
         }
       >
-        <div className={`overflow-y-auto ${review ? 'max-h-[78vh]' : 'max-h-[50vh]'}`} data-testid="scan-result" aria-live="polite">
-          {saving ? (
+        <div className={`overflow-y-auto ${review || ask ? 'max-h-[78vh]' : 'max-h-[50vh]'}`} data-testid="scan-result" aria-live="polite">
+          {ask ? (
+            <SheetOwner key={ask.image} book={book} image={ask.image} studentId={ask.studentId} sets={ask.sets} onPick={(studentId, set) => ask.done({ studentId, set })} onSkip={() => ask.done(null)} />
+          ) : saving ? (
             <p className="font-bold">กำลังลงคะแนน…</p>
           ) : student && state && sheet && review ? (
             <>
@@ -129,7 +163,7 @@ export default function TeacherScanSheets() {
                 max={item.maxScore}
                 student={student}
                 sheet={sheet}
-                image={sheetImage(id, student.id)}
+                image={imageOf(id, sheet)}
                 onClose={() => setReview(false)}
                 onSave={async (s) => {
                   await save(student.id, s)
@@ -137,10 +171,11 @@ export default function TeacherScanSheets() {
                 }}
               />
             </>
-          ) : student && state ? (
+          ) : student && state && sheet ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <b className="text-lg">{student.name}</b>
+                {sets.length > 1 && <span className="ml-2 rounded-full bg-board-soft px-2 py-0.5 text-sm font-bold text-board">ชุด {sheet.set}</span>}
                 {state.kind === 'done' && (
                   <p>
                     ✓ ลงคะแนน <b className="text-2xl tabular-nums">{state.paper}</b> / {item.maxScore}
@@ -161,9 +196,17 @@ export default function TeacherScanSheets() {
               )}
             </div>
           ) : (
-            !failCount && <p className="text-sm text-stone-600">วางกระดาษบนโต๊ะสีเข้ม ถือมือถือแนวตั้งเหนือกระดาษ ให้เต็มจอพอดี</p>
+            !failCount && !photoFailed.length && <p className="text-sm text-stone-600">วางกระดาษบนโต๊ะสีเข้ม ถือมือถือแนวตั้งเหนือกระดาษ ให้เต็มจอพอดี</p>
           )}
-          {failCount > 0 && !saving && (
+          {photoFailed.length > 0 && !saving && !ask && (
+            <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-amber-800">
+              คะแนนลงแล้ว แต่ยังไม่ได้เก็บรูป {photoFailed.length} แผ่น
+              <button type="button" className="min-h-11 rounded-xl border-2 border-line bg-white px-3 font-bold" onClick={() => photoFailed.forEach((sid) => void savePhoto(sid))}>
+                ส่งรูปอีกครั้ง
+              </button>
+            </div>
+          )}
+          {failCount > 0 && !saving && !ask && (
             <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-red-700">
               บันทึกไม่สำเร็จ {failCount} แผ่น{saveError && ` (${saveError})`}
               <button
