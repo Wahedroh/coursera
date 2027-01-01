@@ -18,6 +18,8 @@ export type StudentHomeCards = {
   remedials: { id: string; title: string; status: 'assigned' | 'submitted' | 'returned' | 'passed'; dueAt: number | null }[]
   /** ห้องของเราเรียนถึงไหนแล้ว (null = ครูยังไม่ได้ผูกแผนการสอน) */
   lessons: LessonSummary | null
+  /** คลิปที่ต้องดูแต่ยังไม่ดูครบ (วันที่ไม่ได้มาเรียน หรือครูกำหนดวันไว้) */
+  clips: { id: string; title: string; missed: boolean; taughtOn: string | null; dueOn: string | null }[]
   /** ภายใน 30 วันข้างหน้า: งานที่ยังไม่ส่ง + วันสำคัญในปฏิทิน (เรียงตามวัน) */
   upcoming: UpcomingItem[]
 }

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { fileUrl } from '../lib/upload'
 import { api, ApiClientError } from '../api'
-import ProtectedYouTube from '../components/ProtectedYouTube'
-import type { StudentVideo as Video, VideoWatchResult } from '../../shared/videos'
+import ProtectedYouTube, { type WatchState } from '../components/ProtectedYouTube'
+import { mergeRanges, rangeSeconds, resumeAt, type SeenRange, type StudentVideoDetail as Video, type VideoWatchResult } from '../../shared/videos'
+import ClipWhy from '../components/ClipWhy'
 import { ErrorBox, Loading } from '../ui'
 import { EXP_RULES, VIDEO_WATCH_RATIO } from '../../shared/points'
 import Icon from '../components/Icon'
@@ -17,32 +18,36 @@ export default function StudentVideo() {
   const [pct, setPct] = useState(0)
   const [got, setGot] = useState<'no' | 'sending' | 'quiz' | 'yes'>('no')
   const sent = useRef(false)
-  // วินาทีที่ดูแล้ว (ใช้ส่งพร้อมคำตอบ)
-  const watch = useRef({ watched: 0, duration: 1 })
+  // ช่วงที่ดูแล้วทั้งหมด (รวมครั้งก่อน ๆ) · วินาทีที่ดูอยู่ · ความยาวคลิป
+  const watch = useRef<WatchState>({ seen: [], position: 0, duration: 0 })
+  const before = useRef<SeenRange[]>([])
   const [answers, setAnswers] = useState<(number | null)[]>([])
   const [quizMsg, setQuizMsg] = useState<string | null>(null)
 
-  function send(body: { watchedSeconds: number; durationSeconds: number; answers?: number[] }) {
-    return api<VideoWatchResult>(`/api/student/videos/${id}/watched`, { body })
+  const body = () => {
+    const { seen, position, duration } = watch.current
+    return { watchedSeconds: rangeSeconds(seen), durationSeconds: duration, seen, position }
   }
+  const send = (extra: { answers?: number[] } = {}) => api<VideoWatchResult>(`/api/student/videos/${id}/watched`, { body: { ...body(), ...extra } })
+  const percentNow = () => Math.min(100, Math.floor((rangeSeconds(watch.current.seen) * 100) / watch.current.duration))
 
-  // ส่งความคืบหน้าให้ครูเห็น: ทุก ๆ +5% และตอนออกจากหน้า (เก็บเปอร์เซ็นต์สูงสุดที่เคยดู)
-  const lastSent = useRef(0)
+  // ส่งความคืบหน้า: ทุก ๆ +5% และตอนออกจากหน้า (จำที่ค้างไว้ด้วย) · เซิร์ฟเวอร์รวมกับที่เคยดู
+  const lastSent = useRef({ percent: 0, position: 0 })
   const inFlight = useRef(false)
-  function sendProgress(keepalive = false) {
-    const { watched, duration } = watch.current
-    const p = Math.min(100, Math.round((watched / duration) * 100))
-    if (duration <= 1 || p <= lastSent.current) return
-    if (keepalive) {
-      lastSent.current = p
-      void fetch(`/api/student/videos/${id}/progress`, { method: 'POST', credentials: 'include', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ watchedSeconds: watched, durationSeconds: duration }) }).catch(() => {})
+  function sendProgress(leaving = false) {
+    if (watch.current.duration <= 1) return
+    const now = { percent: percentNow(), position: watch.current.position }
+    if (now.percent <= lastSent.current.percent && (!leaving || now.position === lastSent.current.position)) return
+    if (leaving) {
+      lastSent.current = now
+      void fetch(`/api/student/videos/${id}/progress`, { method: 'POST', credentials: 'include', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body()) }).catch(() => {})
       return
     }
     if (inFlight.current) return
     inFlight.current = true
-    api(`/api/student/videos/${id}/progress`, { body: { watchedSeconds: watched, durationSeconds: duration } })
+    api(`/api/student/videos/${id}/progress`, { body: body() })
       .then(() => {
-        lastSent.current = Math.max(lastSent.current, p)
+        lastSent.current = now
       })
       .catch(() => {})
       .finally(() => {
@@ -62,21 +67,25 @@ export default function StudentVideo() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
-  function onWatch(watched: number, duration: number) {
-    setPct(Math.min(100, Math.round((watched / duration) * 100)))
-    watch.current = { watched: Math.max(watch.current.watched, watched), duration }
-    const p = Math.min(100, Math.round((watch.current.watched / duration) * 100))
-    if (p >= lastSent.current + 5 || (p === 100 && lastSent.current < 100)) sendProgress()
-    if (!v || v.rewarded || sent.current || watched + 1 < duration * VIDEO_WATCH_RATIO) return
+  function onWatch(w: WatchState) {
+    watch.current = { ...w, seen: mergeRanges([...before.current, ...w.seen], w.duration) }
+    const p = percentNow()
+    setPct((old) => Math.max(old, p))
+    if (p >= lastSent.current.percent + 5 || (p === 100 && lastSent.current.percent < 100)) sendProgress()
+    if (v) reward(v)
+  }
+
+  /** ดูรวมกันถึงเกณฑ์แล้ว → ตอบคำถาม (ถ้ามี) หรือรับ EXP */
+  function reward(video: Video) {
+    if (video.rewarded || sent.current || rangeSeconds(watch.current.seen) + 1 < watch.current.duration * VIDEO_WATCH_RATIO) return
     sent.current = true
-    // มีคำถามท้ายคลิป: ดูครบแล้วให้ตอบคำถามก่อน
-    if (v.quiz.length) {
-      setAnswers(v.quiz.map(() => null))
+    if (video.quiz.length) {
+      setAnswers(video.quiz.map(() => null))
       setGot('quiz')
       return
     }
     setGot('sending')
-    send({ watchedSeconds: watched, durationSeconds: duration })
+    send()
       .then(() => setGot('yes'))
       .catch(() => {
         sent.current = false
@@ -88,7 +97,7 @@ export default function StudentVideo() {
     e.preventDefault()
     setQuizMsg(null)
     try {
-      const r = await send({ watchedSeconds: watch.current.watched, durationSeconds: watch.current.duration, answers: answers.map((a) => a ?? 0) })
+      const r = await send({ answers: answers.map((a) => a ?? 0) })
       if (r.awarded || r.correct === r.total) setGot('yes')
       else setQuizMsg(`ถูก ${r.correct}/${r.total} ข้อ — ลองทบทวนแล้วตอบใหม่อีกครั้งนะ`)
     } catch (err) {
@@ -98,8 +107,19 @@ export default function StudentVideo() {
 
   useEffect(() => {
     api<Video>(`/api/student/videos/${id}`)
-      .then(setV)
+      .then((x) => {
+        before.current = x.seen
+        lastSent.current = { percent: x.percent, position: x.position }
+        setPct(x.percent)
+        setV(x)
+        // เคยดูถึงเกณฑ์แล้วแต่ยังไม่ได้ตอบคำถาม/รับ EXP → ทำต่อได้เลย ไม่ต้องดูใหม่
+        if (x.durationSeconds && x.durationSeconds > 1) {
+          watch.current = { seen: mergeRanges(x.seen, x.durationSeconds), position: x.position, duration: x.durationSeconds }
+          reward(x)
+        }
+      })
       .catch((e) => (e instanceof ApiClientError && e.status === 401 ? navigate(`/?next=/me/videos/${id}`, { replace: true }) : setError(e.message)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, navigate])
 
   return (
@@ -114,7 +134,7 @@ export default function StudentVideo() {
         {!v && !error && <Loading />}
         {v && (
           <>
-            <ProtectedYouTube videoId={v.youtubeId} title={v.title} onWatch={onWatch} />
+            <ProtectedYouTube videoId={v.youtubeId} title={v.title} startAt={resumeAt(v.position, v.durationSeconds ?? 0)} onWatch={onWatch} />
             <div className="mx-2 rounded-xl bg-white border border-line px-3 py-2 text-sm flex items-center gap-3" data-testid="watch-reward">
               {v.rewarded || got === 'yes' ? (
                 <span className="font-semibold text-ok">✓ ทบทวนคลิปนี้แล้ว ได้ +{EXP_RULES.video} EXP</span>
@@ -161,6 +181,7 @@ export default function StudentVideo() {
             <h1 className="text-xl font-extrabold px-2" data-testid="video-title">
               {v.title}
             </h1>
+            <ClipWhy video={{ ...v, rewarded: v.rewarded || got === 'yes' }} className="px-2" />
             {v.description && <p className="text-sm text-stone-600 whitespace-pre-line px-2">{v.description}</p>}
           </>
         )}

@@ -202,8 +202,9 @@ describe('คำถามท้ายคลิป', () => {
     expect(await json(await watch([1, 1]))).toEqual({ awarded: true, exp: 5, correct: 2, total: 2 })
     expect(await json(await watch([1, 1]))).toMatchObject({ awarded: false })
     expect((await json(await getJson('/api/student/exp', sa))).exp).toBe(5)
-    // ดูไม่ถึง 70% ยังได้ 400 เหมือนเดิม
-    expect((await postJson(`/api/student/videos/${ids[0]}/watched`, { watchedSeconds: 10, durationSeconds: 100, answers: [1, 1] }, { cookie: sa })).status).toBe(400)
+    // ดูไม่ถึงเกณฑ์ยังได้ 400 (คนใหม่ เพราะเวลาที่ดูนับสะสม)
+    const other = await studentCookie((await seedStudent(db(), classId)).id)
+    expect((await postJson(`/api/student/videos/${ids[0]}/watched`, { watchedSeconds: 10, durationSeconds: 100, answers: [1, 1] }, { cookie: other })).status).toBe(400)
   })
 
   it('ตรวจรูปแบบคำถาม: เฉลยต้องอยู่ในตัวเลือก · ไม่เกิน 3 ข้อ', async () => {

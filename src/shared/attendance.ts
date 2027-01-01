@@ -10,6 +10,9 @@ export const dateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((v) => v >= '2000-01-01' && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v)
+const thDay = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
+/** YYYY-MM-DD → "พฤ. 7 ม.ค." */
+export const thaiDay = (d: string) => thDay.format(Date.parse(`${d}T00:00:00Z`))
 export const statusInputSchema = z.object({ status: z.enum(ATTENDANCE_STATUSES) })
 
 export type AttendanceRecordRow = {

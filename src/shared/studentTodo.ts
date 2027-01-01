@@ -1,6 +1,6 @@
 import type { StudentAnnouncement } from './announcements'
 import type { StudentAssignment } from './assignments'
-import { todayBangkok } from './attendance'
+import { thaiDay, todayBangkok } from './attendance'
 import { baht } from './fees'
 import type { PracticeSet } from './practice'
 import { REMEDIAL_STATUS_LABEL } from './remedial'
@@ -36,7 +36,7 @@ export function announcedText(createdAt: number, now: number): string {
 
 /** แถวใน "วันนี้ต้องทำ": แตะแล้วไปหน้า `to` · ประกาศเปิดอ่านในแถว */
 export type TodoRow = { key: string; title: string; detail: string; hot: boolean } & (
-  | { kind: 'exam' | 'assignment' | 'returned' | 'remedial' | 'practice' | 'fee'; to: string; action: string }
+  | { kind: 'exam' | 'assignment' | 'returned' | 'remedial' | 'clip' | 'practice' | 'fee'; to: string; action: string }
   | { kind: 'announcement'; body: string; pinned: boolean }
 )
 
@@ -45,7 +45,7 @@ export type TodoInput = {
   announcements: StudentAnnouncement[]
   practice: PracticeSet[]
   feeOwed: number
-  cards: Pick<StudentHomeCards, 'remedials' | 'upcoming'> | null
+  cards: Pick<StudentHomeCards, 'remedials' | 'upcoming'> & Partial<Pick<StudentHomeCards, 'clips'>> | null
 }
 
 /** ข้อสอบลองทำที่ยังไม่เคยทำ หรือทำค้างไว้ */
@@ -55,7 +55,7 @@ export function practiceRow(sets: PracticeSet[]): Exclude<TodoRow, { kind: 'anno
   return { kind: 'practice', key: 'practice', title: 'ลองทำข้อสอบ', detail: `ครูเปิดให้ลอง ${sets.length} ชุด ไม่เก็บคะแนน`, hot: false, to: '/me/practice', action: doing ? 'ทำต่อ' : practiceWaiting(sets) ? 'เริ่ม' : 'ทำอีกรอบ' }
 }
 
-/** รวมสิ่งที่ต้องทำไว้ที่เดียว เรียงตามความเร่ง: สอบวันนี้/พรุ่งนี้ → งานชิ้นที่ใกล้ส่งที่สุด → งานส่งกลับ → งานซ่อม → ประกาศที่ยังไม่อ่าน → ลองทำ → ค่าเอกสาร */
+/** รวมสิ่งที่ต้องทำไว้ที่เดียว เรียงตามความเร่ง: สอบวันนี้/พรุ่งนี้ → งานชิ้นที่ใกล้ส่งที่สุด → งานส่งกลับ → งานซ่อม → คลิปที่ต้องดู → ประกาศที่ยังไม่อ่าน → ลองทำ → ค่าเอกสาร */
 export function todoRows({ assignments, announcements, practice, feeOwed, cards }: TodoInput, now: number): TodoRow[] {
   const rows: TodoRow[] = []
   const today = Date.parse(todayBangkok(now))
@@ -71,6 +71,12 @@ export function todoRows({ assignments, announcements, practice, feeOwed, cards 
   }
   for (const a of assignments) if (a.status === 'returned' && !a.closed) rows.push({ kind: 'returned', key: `returned-${a.id}`, title: a.title, detail: 'ครูส่งกลับให้แก้', hot: true, to: `/me/assignments/${a.id}`, action: 'แก้งาน' })
   for (const r of cards?.remedials ?? []) if (r.status === 'assigned' || r.status === 'returned') rows.push({ kind: 'remedial', key: `remedial-${r.id}`, title: r.title, detail: `งานซ่อม ${REMEDIAL_STATUS_LABEL[r.status]}`, hot: true, to: `/me/remedial/${r.id}`, action: 'ทำ' })
+  for (const c of (cards?.clips ?? []).slice(0, 3)) {
+    const n = c.dueOn ? Math.round((Date.parse(c.dueOn) - today) / 86400_000) : null
+    const due = n === null || n < 0 ? '' : n === 0 ? 'ดูภายในวันนี้' : n === 1 ? 'ดูภายในพรุ่งนี้' : `ดูภายใน ${thaiDay(c.dueOn!)}`
+    const why = c.missed && c.taughtOn ? `คลิปวันที่ไม่ได้มาเรียน (${thaiDay(c.taughtOn)})` : 'คลิปย้อนหลัง'
+    rows.push({ kind: 'clip', key: `clip-${c.id}`, title: c.title, detail: due ? `${why} · ${due}` : why, hot: n !== null && n >= 0 && n <= 1, to: `/me/videos/${c.id}`, action: 'ดู' })
+  }
   for (const a of announcements) if (!a.read) rows.push({ kind: 'announcement', key: `announcement-${a.id}`, title: a.title, detail: announcedText(a.createdAt, now), hot: false, body: a.body, pinned: a.pinned })
   if (practice.length && practiceWaiting(practice)) rows.push(practiceRow(practice))
   if (feeOwed > 0) rows.push({ kind: 'fee', key: 'fee', title: `ค้างค่าเอกสาร ${baht(feeOwed)}`, detail: 'แตะเพื่อดูรายการและวิธีจ่าย', hot: false, to: '/me/fees', action: 'ดู' })
