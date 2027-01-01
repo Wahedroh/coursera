@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_DOTS, BUBBLE_R, canPrintId, CORNERS, CORNER_SIZE, DEFAULT_PARTS, DOT_SIZE, layoutOf, MAX_PARTS, parseSheetQr, QR_BOX, roomFor, SHEET_H, SHEET_W, studentQr, trialQr, type Parts, type Point } from '../src/shared/omr/layout'
+import { ALL_DOTS, BUBBLE_R, CORNERS, CORNER_SIZE, DEFAULT_PARTS, DOT_SIZE, MAX_PARTS, QR_BOX, SHEET_H, SHEET_W, canPrintId, layoutOf, parseSheetQr, roomFor, setFor, spareQr, studentQr, trialQr, type Parts, type Point } from '../src/shared/omr/layout'
 import { sheetSvg } from '../src/shared/omr/svg'
 import { classify, findSquares, items, locate, measure, quality, type Gray } from '../src/shared/omr/read'
 import { judge, trialParts, trialTask, TRIAL_SHEETS } from '../src/shared/omr/trial'
@@ -197,6 +197,31 @@ describe('จัดหน้ากระดาษตามจำนวนข้�
     expect([canPrintId('137'), canPrintId('a_b'), canPrintId('')]).toEqual([true, false, false])
     // กระดาษรุ่นเก่า การ์ดเกม และแบบที่ใส่ไม่พอหน้า
     for (const bad of ['OMR1:T:07', 'CC:1234', 'OMR2:S:137:100-15-8', 'OMR2:S:137:0-0-0']) expect(parseSheetQr(bad)).toBeNull()
+  })
+
+  it('ชุดข้อสอบใน QR: มีชุดก็ได้ไม่มีก็ได้ (กระดาษที่พิมพ์ไปแล้วใช้ต่อได้) · แผ่นสำรองมีเลขประจำแผ่น ไม่มีรหัสนักเรียน', () => {
+    const p = { mc: 30, num: 0, work: 4 }
+    expect(studentQr('137', p, 'B')).toBe('OMR2:B:137:30-0-4')
+    expect(parseSheetQr(studentQr('137', p, 'B'))).toMatchObject({ type: 'student', id: '137', set: 'B' })
+    expect(parseSheetQr(studentQr('137', p))).not.toHaveProperty('set')
+    expect(parseSheetQr(spareQr('K3A9', p, 'A'))).toMatchObject({ type: 'spare', serial: 'K3A9', set: 'A', layout: { parts: p } })
+    expect(parseSheetQr(spareQr('K3A9', p))).toMatchObject({ type: 'spare', serial: 'K3A9' })
+    expect(parseSheetQr(spareQr('K3A9', p))).not.toHaveProperty('set')
+    // เกิน 20 ตัว QR จะถี่ขึ้นและกล้องอ่านยาก: รหัส 5 หลักมีชุดด้วยก็ยังต้องไม่เกิน
+    for (const q of [studentQr('10375', { mc: 100, num: 0, work: 0 }, 'D'), spareQr('K3A9', { mc: 100, num: 0, work: 0 }, 'D'), spareQr('K3A9', { mc: 40, num: 10, work: 1 }, 'D')]) expect(q.length).toBeLessThanOrEqual(20)
+    for (const bad of ['OMR2:E:137:30-0-4', 'OMR2:N:K3:30-0-4', 'OMR2:S:137:30-0-4:B']) expect(parseSheetQr(bad)).toBeNull()
+    expect([1, 2, 3, 4, 5].map((no) => setFor(no, 2))).toEqual(['A', 'B', 'A', 'B', 'A'])
+    expect(setFor(3, 1)).toBeUndefined()
+  })
+
+  it('หัวกระดาษ: ชุดข้อสอบและช่องเขียนชื่ออยู่ในส่วนหัว ไม่ทับวงฝนและ QR', () => {
+    const base = { layout: layoutOf(DEFAULT_PARTS)!, detail: '', qr: [[true]], qrCaption: 'แผ่นสำรอง' }
+    const svg = sheetSvg({ ...base, name: null, set: 'B' })
+    expect(svg).toContain('>B<')
+    expect(svg).toContain('>ชื่อ–สกุล<')
+    const below = (s: string) => [...s.matchAll(/<(?:circle|rect|text|path)[^>]*?(?: c?y="|d="M[\d.]+ )([\d.]+)[^>]*>/g)].filter((m) => Number(m[1]) >= 136).map((m) => m[0])
+    expect(below(svg).length).toBeGreaterThan(100)
+    expect(below(svg)).toEqual(below(sheetSvg({ ...base, name: 'สมชาย' })))
   })
 
   it('หัวกระดาษ: ชื่อมีอักขระพิเศษไม่ทำให้พัง · ชื่อยาวตัวเล็กลง', () => {

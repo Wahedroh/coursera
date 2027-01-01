@@ -25,6 +25,11 @@ export async function putImage(bucket: R2Bucket, key: string, body: ArrayBuffer,
 export async function canRead(db: Db, session: SessionInfo, key: string): Promise<boolean> {
   if (session.kind === 'teacher') return true
   if (key.startsWith(`sub/${session.studentId}/`) || key.startsWith(`face/${session.studentId}/`)) return true
+  // กระดาษคำตอบของตัวเอง เมื่อครูเปิดผลรายข้อของการสอบที่เผยแพร่แล้ว
+  if (key.startsWith('sheet/'))
+    return !!(await db.get<{ ok: number }>(sql`
+      SELECT 1 AS ok FROM scan_sheets s JOIN scan_keys k ON k.item_id = s.item_id JOIN score_items i ON i.id = s.item_id
+      WHERE s.student_id = ${session.studentId} AND s.photo = ${key} AND k.share != 'off' AND i.published = 1 AND i.class_id = ${session.classId} AND s.applied IS NOT NULL`))
   const row = await db.get<{ ok: number }>(sql`
     SELECT 1 AS ok WHERE
       EXISTS (SELECT 1 FROM assignments a, json_each(a.attachment_keys) j WHERE a.class_id = ${session.classId} AND j.value = ${key})

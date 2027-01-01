@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import { parseAnswer, sameAnswer } from './mathAnswer'
-import { CHOICES, layoutOf, MAX_PARTS, WORK_MAX, type Parts, type PartKind } from './omr/layout'
+import { CHOICES, layoutOf, MAX_PARTS, SET_NAMES, WORK_MAX, type Parts, type PartKind, type SetName } from './omr/layout'
 
 /**
  * สแกนกระดาษคำตอบลงคะแนน: เฉลย 1 ชุดต่อรายการคะแนน + คำตอบที่อ่านได้รายคน
  * เซิร์ฟเวอร์คิดคะแนนเองจากคำตอบเสมอ · แก้เฉลยแล้วคิดใหม่ได้โดยไม่ต้องสแกนซ้ำ
  */
 export type NumKey = { answer: string; /** คลาดเคลื่อนได้ ± */ tol?: number }
+/** เฉลยของข้อสอบชุด B ขึ้นไป (จำนวนข้อและคะแนนต่อข้อเท่ากับชุด A) */
+export type SetKey = { mc: string[]; num: (NumKey | null)[]; work: number[] }
 export type ScanKey = {
   /** จำนวนข้อต้องตรงกับกระดาษที่พิมพ์ (เลขข้อบนกระดาษขึ้นกับค่านี้) */
   parts: Parts
@@ -18,24 +20,38 @@ export type ScanKey = {
   work: number[]
   mcPoints: number
   numPoints: number
+  /** ชุด B, C, D ตามลำดับ · ไม่มี = ข้อสอบชุดเดียว */
+  sets?: SetKey[]
 }
 
 const ALL = CHOICES.join('')
 /** ตัวเลขที่ฝนบนกระดาษได้: ไม่เกิน 5 ช่อง ลบอยู่ช่องแรก */
 export const canBubble = (s: string) => s.length <= 5 && /^-?(\d+(\.\d+)?|\.\d+)(\/\d+)?$/.test(s) && parseAnswer(s) !== null
 const points = z.number().min(0).max(100).refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6)
+const setFields = {
+  mc: z.array(z.string().regex(/^A?B?C?D?E?$/)).max(MAX_PARTS.mc),
+  num: z.array(z.object({ answer: z.string().max(5).refine(canBubble), tol: z.number().min(0).max(1e5).optional() }).nullable()).max(MAX_PARTS.num),
+  // ทีละ 0.5 → วงละ 1 ใน 5 ของคะแนนเต็มเป็นทศนิยมไม่เกิน 1 ตำแหน่ง
+  work: z.array(z.number().min(0).max(100).multipleOf(0.5)).max(MAX_PARTS.work),
+}
 export const scanKeySchema = z
   .object({
     parts: z.object({ mc: z.number().int().min(0).max(MAX_PARTS.mc), num: z.number().int().min(0).max(MAX_PARTS.num), work: z.number().int().min(0).max(MAX_PARTS.work) }),
-    mc: z.array(z.string().regex(/^A?B?C?D?E?$/)).max(MAX_PARTS.mc),
-    num: z.array(z.object({ answer: z.string().max(5).refine(canBubble), tol: z.number().min(0).max(1e5).optional() }).nullable()).max(MAX_PARTS.num),
-    // ทีละ 0.5 → วงละ 1 ใน 5 ของคะแนนเต็มเป็นทศนิยมไม่เกิน 1 ตำแหน่ง
-    work: z.array(z.number().min(0).max(100).multipleOf(0.5)).max(MAX_PARTS.work),
+    ...setFields,
     mcPoints: points,
     numPoints: points,
+    sets: z.array(z.object(setFields)).min(1).max(SET_NAMES.length - 1).optional(),
   })
-  .refine((k) => k.mc.length === k.parts.mc && k.num.length === k.parts.num && k.work.length === k.parts.work && layoutOf(k.parts) !== null)
-  .refine((k) => totalOf(k) > 0)
+  .refine((k) => layoutOf(k.parts) !== null && [k, ...(k.sets ?? [])].every((s) => s.mc.length === k.parts.mc && s.num.length === k.parts.num && s.work.length === k.parts.work))
+  .refine((k) => setNames(k).every((s) => totalOf(keyFor(k, s)) > 0))
+
+/** ชุดที่มีเฉลยแล้ว เช่น ['A', 'B'] */
+export const setNames = (k: ScanKey): SetName[] => SET_NAMES.slice(0, 1 + (k.sets?.length ?? 0))
+/** เฉลยของชุดเดียว · ฟังก์ชันคิดคะแนนทุกตัวรับค่านี้ ไม่รับเฉลยรวมหลายชุด */
+export function keyFor({ sets, ...a }: ScanKey, set: SetName): ScanKey {
+  const s = set === 'A' ? null : sets?.[SET_NAMES.indexOf(set) - 1]
+  return s ? { ...a, ...s } : a
+}
 
 export const questionCount = (p: Parts) => p.mc + p.num + p.work
 export const sameParts = (a: Parts, b: Parts) => a.mc === b.mc && a.num === b.num && a.work === b.work
@@ -72,6 +88,9 @@ export const answersOk = (p: Parts, answers: string[]) => answers.length === que
 export const sheetInputSchema = z.object({
   answers: z.array(z.string().max(5)).max(130),
   asks: z.array(z.object({ q: z.number().int().min(0).max(130), why: z.enum(['faint', 'double', 'format', 'empty']), read: z.string().max(10) })).max(131),
+  set: z.enum(SET_NAMES).default('A'),
+  /** สแกนใหม่ (ไม่ใช่ครูแก้คำตอบ) → รูปเดิมไม่ใช่แผ่นนี้แล้ว */
+  scanned: z.boolean().default(false),
   /** แทนคะแนนที่มีอยู่แล้ว (ครูกดยืนยัน) */
   overwrite: z.boolean().default(false),
 })
@@ -118,11 +137,18 @@ export const sameScore = (a: number | null, b: number | null) => (a === null || 
 
 export type ScanStudent = { id: string; zipgradeId: string; name: string; /** คะแนนสอบจริงในสมุดคะแนน (ไม่รวมโบนัส) */ score: number | null; absent: boolean }
 /** applied = คะแนนล่าสุดที่การสแกนลงให้ (null = ยังไม่ได้ลง) */
-export type ScanSheet = SheetAnswers & { studentId: string; applied: number | null }
+export type ScanSheet = SheetAnswers & { studentId: string; set: SetName; applied: number | null; /** รูปกระดาษ (ลบเองเมื่อครบกำหนด) */ photo: string | null }
+/** เก็บรูปกระดาษไว้กี่วันหลังสแกน */
+export const SHEET_PHOTO_DAYS = 30
+/** นักเรียนดูผลรายข้อ: off = ไม่เห็น · marks = เห็นถูก/ผิด · answers = เห็นเฉลยด้วย */
+export const SHARE_LEVELS = ['off', 'marks', 'answers'] as const
+export type ShareLevel = (typeof SHARE_LEVELS)[number]
+export const shareSchema = z.object({ share: z.enum(SHARE_LEVELS) })
 export type ScanBook = {
-  item: { id: string; title: string; maxScore: number }
+  item: { id: string; title: string; maxScore: number; published: boolean }
   class: { id: string; name: string }
   key: ScanKey | null
+  share: ShareLevel
   students: ScanStudent[]
   sheets: ScanSheet[]
   /** รายการอื่นที่มีเฉลยแล้ว (ใช้เฉลยเดียวกันได้) */
@@ -152,4 +178,28 @@ export function parseKeyText(text: string): string[] | null {
     out.push(CHOICES[i])
   }
   return out
+}
+
+/** เฉลยข้อ q เป็นข้อความ ('' = ไม่มีเฉลยให้เทียบ เช่น แสดงวิธีทำ) */
+export function keyTextOf(k: ScanKey, q: number): string {
+  const { kind, i } = slotOf(k.parts, q)
+  if (kind === 'mc') return k.mc[i] === ALL ? 'ให้ทุกคน' : k.mc[i].split('').join(' หรือ ')
+  return kind === 'num' ? (k.num[i]?.answer ?? '').replace('-', '−') : ''
+}
+
+// ---------- นักเรียนดูผลรายข้อของตัวเอง ----------
+/** got = null → ข้อนี้ไม่นับคะแนน · key = null → ครูไม่ได้เปิดเฉลย */
+export type PaperRow = { q: number; kind: PartKind; mine: string; got: number | null; full: number; key: string | null }
+export type StudentPaper = { title: string; set: SetName | null; raw: number; total: number; photo: string | null; rows: PaperRow[] }
+export function paperOf(key: ScanKey, s: { answers: string[]; set: SetName }, share: Exclude<ShareLevel, 'off'>): Pick<StudentPaper, 'set' | 'raw' | 'total' | 'rows'> {
+  const k = keyFor(key, s.set)
+  return {
+    set: key.sets ? s.set : null,
+    raw: rawOf(k, s.answers),
+    total: totalOf(k),
+    rows: s.answers.map((mine, i) => {
+      const q = i + 1
+      return { q, kind: slotOf(k.parts, q).kind, mine, got: earnedAt(k, s.answers, q), full: fullOf(k, q), key: share === 'answers' ? keyTextOf(k, q) : null }
+    }),
+  }
 }

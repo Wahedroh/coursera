@@ -6,8 +6,8 @@ import { getDb, now } from '../db/client'
 import type { AppEnv } from '../env'
 import { parseBody } from '../http'
 import { scoreImportSchema } from '../../shared/zipgrade-results'
-import { scanKeySchema, sheetInputSchema } from '../../shared/scanScore'
-import { regradeScans, saveScanKey, saveScanSheet, scanBook, scanKey } from './scan'
+import { scanKeySchema, shareSchema, sheetInputSchema } from '../../shared/scanScore'
+import { regradeScans, removeScanSheet, saveScanKey, saveScanSheet, saveSheetPhoto, scanBook, scanKey, setScanShare } from './scan'
 import { createScoreItems, importScores, deleteScoreItem, getScoreSheet, listScoreItems, saveScore, scoreBook, setImprovementBonus, setPublished, updateScoreItem } from './service'
 
 export const teacherScoreRoutes = new Hono<AppEnv>()
@@ -62,4 +62,12 @@ teacherScoreRoutes.put('/score-items/:id/scan/key', async (c) => {
   await saveScanKey(getDb(c.env), c.req.param('id'), await parseBody(c, scanKeySchema), now())
   return c.json({ ok: true })
 })
-teacherScoreRoutes.put('/score-items/:id/scan/sheets/:studentId', async (c) => c.json(await saveScanSheet(getDb(c.env), c.req.param('id'), c.req.param('studentId'), await parseBody(c, sheetInputSchema), now())))
+teacherScoreRoutes.put('/score-items/:id/scan/sheets/:studentId', async (c) => c.json(await saveScanSheet(getDb(c.env), c.env.BUCKET, c.req.param('id'), c.req.param('studentId'), await parseBody(c, sheetInputSchema), now())))
+teacherScoreRoutes.delete('/score-items/:id/scan/sheets/:studentId', async (c) => c.json(await removeScanSheet(getDb(c.env), c.env.BUCKET, c.req.param('id'), c.req.param('studentId'), now())))
+teacherScoreRoutes.put('/score-items/:id/scan/sheets/:studentId/photo', async (c) =>
+  c.json(await saveSheetPhoto(getDb(c.env), c.env.BUCKET, c.req.param('id'), c.req.param('studentId'), await c.req.arrayBuffer(), c.req.header('content-type') ?? '', now())),
+)
+teacherScoreRoutes.put('/score-items/:id/scan/share', async (c) => {
+  await setScanShare(getDb(c.env), c.req.param('id'), (await parseBody(c, shareSchema)).share)
+  return c.json({ ok: true })
+})

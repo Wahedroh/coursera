@@ -1,7 +1,7 @@
 /** จำลองภาพถ่ายกระดาษคำตอบ (รันในเบราว์เซอร์ผ่าน run.mjs) แล้ววัดความแม่นของตัวอ่าน */
 import qrcode from 'qrcode-generator'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
-import { SHEET_H, SHEET_W, BUBBLE_R, layoutOf, parseSheetQr, trialQr } from '../../src/shared/omr/layout'
+import { SHEET_H, SHEET_W, BUBBLE_R, layoutOf, parseSheetQr, trialQr, studentQr, type SetName, type Parts } from '../../src/shared/omr/layout'
 import { sheetSvg } from '../../src/shared/omr/svg'
 import { classify, combine, findSquares, items, locate, measure, quality, toGray, type Dark } from '../../src/shared/omr/read'
 import { judge, trialParts, trialTask, type McTask } from '../../src/shared/omr/trial'
@@ -29,11 +29,15 @@ export function qrMatrix(text: string) {
 /** ชื่อการสอบบนหัวกระดาษ (EXAM=… node run.mjs) */
 let exam: string | undefined
 export const setExam = (s: string) => void (exam = s || undefined)
+/** ใช้ QR ของนักเรียนแทน QR แผ่นทดลอง: รหัส หรือ รหัส:ชุด เช่น 10375:B (STUDENT=… node run.mjs) */
+let student: [string, SetName?] | undefined
+export const setStudent = (s: string) => void (student = s ? (s.split(':') as [string, SetName?]) : undefined)
+const qrText = (sheet: number, p: Parts) => (student ? studentQr(student[0], p, student[1]) : trialQr(sheet, p))
 
 type Pen = { grey: number; cover: number; mess: number }
 async function paper(sheet: number, pen: Pen, bw: boolean, demo = false) {
   const layout = layoutOf(trialParts(sheet))!
-  const svg = sheetSvg({ layout, exam, name: `แผ่นทดลองที่ ${sheet}`, detail: demo ? 'ฝนตัวอย่างแล้ว พร้อมสแกน' : 'ทดลอง', qr: qrMatrix(trialQr(sheet, layout.parts)), qrCaption: `แผ่นทดลอง ${sheet}` }).replace('style="display:block;width:100%;height:100%;', `width="${SHEET_W * S}" height="${SHEET_H * S}" style="`)
+  const svg = sheetSvg({ layout, exam, name: `แผ่นทดลองที่ ${sheet}`, detail: demo ? 'ฝนตัวอย่างแล้ว พร้อมสแกน' : 'ทดลอง', set: student?.[1], qr: qrMatrix(qrText(sheet, layout.parts)), qrCaption: `แผ่นทดลอง ${sheet}` }).replace('style="display:block;width:100%;height:100%;', `width="${SHEET_W * S}" height="${SHEET_H * S}" style="`)
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
   await img.decode()
@@ -263,7 +267,7 @@ export async function run(sheet: number, penName: string, shotName: string, fram
     const qr = (await readBarcodes(j.data, { formats: ['QRCode'], maxNumberOfSymbols: 1, tryHarder: true }))[0]
     const fail = (p: string) => (problems[p] = (problems[p] ?? 0) + 1)
     const code = qr && parseSheetQr(qr.text)
-    if (code?.type !== 'trial' || code.sheet !== sheet) {
+    if (!code || qr.text !== qrText(sheet, code.layout.parts)) {
       fail('noqr')
       continue
     }

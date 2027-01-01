@@ -131,7 +131,7 @@ test('สแกนลงคะแนน: ใส่เฉลย → พิมพ�
     if (SHOT) await phone.screenshot({ path: `${SHOT}-list.png`, fullPage: true })
     const row = phone.getByTestId(`scan-row-${a.zipgradeId}`)
     await row.getByRole('button', { name: new RegExp(a.name) }).click()
-    await row.getByRole('button', { name: 'ดูและแก้คำตอบทุกข้อ' }).click()
+    await row.getByRole('button', { name: /แก้คำตอบทุกข้อ/ }).click()
     await expect(row.getByRole('button', { name: /^ลงคะแนน/ })).toHaveCount(0)
     await row.getByRole('button', { name: 'แก้ข้อ 29' }).click()
     await expect(row.getByTestId('fix-one')).toContainText('ข้อ 29 · เฉลย D · ได้ 0/1')

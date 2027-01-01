@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { getDb } from '../src/server/db/client'
 import { classify, type GroupRead } from '../src/shared/omr/read'
 import { layoutOf } from '../src/shared/omr/layout'
+import { purgeSheetPhotos } from '../src/server/scores/scan'
 import { toAnswers } from '../src/client/lib/sheetAnswers'
-import { canBubble, earnedAt, itemScore, parseKeyText, rawOf, scanKeySchema, slotOf, stateOf, todoOf, totalOf, workValues, type ScanBook, type ScanKey, type SheetInput } from '../src/shared/scanScore'
-import { getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass, seedStudent } from './helpers'
+import { canBubble, earnedAt, itemScore, keyFor, paperOf, parseKeyText, rawOf, scanKeySchema, slotOf, stateOf, todoOf, totalOf, workValues, type ScanBook, type ScanKey, type SheetInput } from '../src/shared/scanScore'
+import { getJson, json, loginTeacher, postJson, putJson, resetDb, seedClass, seedStudent, studentCookie } from './helpers'
 
 // ปรนัย 4 (ข้อ 3 ไม่นับ) · อัตนัย 2 · แสดงวิธีทำ 2 (เต็ม 2.5 และ 3)
 const KEY: ScanKey = { parts: { mc: 4, num: 2, work: 2 }, mc: ['A', 'BD', '', 'ABCDE'], num: [{ answer: '0.5' }, { answer: '9.8', tol: 0.1 }], work: [2.5, 3], mcPoints: 1, numPoints: 2 }
@@ -67,6 +68,30 @@ describe('คิดคะแนนจากกระดาษ', () => {
   })
 })
 
+// ชุด B: โจทย์เดียวกันสลับข้อ → เฉลยต่างกัน
+const KEY_AB: ScanKey = { ...KEY, sets: [{ mc: ['B', 'A', 'C', 'E'], num: [{ answer: '7' }, null], work: [2.5, 3] }] }
+
+describe('ข้อสอบหลายชุด', () => {
+  it('คิดคะแนนด้วยเฉลยของชุดนั้น · ชุดที่ไม่มีเฉลยสักข้อหรือจำนวนข้อไม่ตรง บันทึกไม่ได้', () => {
+    expect(rawOf(keyFor(KEY_AB, 'A'), FULL)).toBe(12.5)
+    expect(rawOf(keyFor(KEY_AB, 'B'), ['B', 'A', 'C', 'A', '7', '', '5', '3'])).toBe(10.5)
+    expect(keyFor(KEY_AB, 'B')).not.toHaveProperty('sets')
+    expect(scanKeySchema.safeParse(KEY_AB).success).toBe(true)
+    expect(scanKeySchema.safeParse({ ...KEY, sets: [{ ...KEY_AB.sets![0], mc: ['A'] }] }).success).toBe(false)
+    expect(scanKeySchema.safeParse({ ...KEY, sets: [{ mc: ['', '', '', ''], num: [null, null], work: [0, 0] }] }).success).toBe(false)
+  })
+  it('ผลที่นักเรียนเห็น: เฉลยตามชุดของตัวเอง · ไม่เปิดเฉลย = ไม่มีเฉลยติดไปเลย', () => {
+    const mine = { answers: ['B', 'B', '', 'E', '7', '1', '5', '3'], set: 'B' as const }
+    const open = paperOf(KEY_AB, mine, 'answers')
+    expect(open).toMatchObject({ set: 'B', raw: 9.5, total: 11.5 })
+    expect(open.rows[1]).toEqual({ q: 2, kind: 'mc', mine: 'B', got: 0, full: 1, key: 'A' })
+    expect(open.rows[5]).toMatchObject({ got: null })
+    const closed = paperOf(KEY_AB, mine, 'marks')
+    expect(closed.rows.every((r) => r.key === null)).toBe(true)
+    expect(paperOf(KEY, { ...mine, set: 'A' }, 'marks').set).toBeNull()
+  })
+})
+
 describe('ลงสมุดคะแนน', () => {
   beforeEach(resetDb)
   async function setup() {
@@ -113,7 +138,7 @@ describe('ลงสมุดคะแนน', () => {
     await putJson(`${x.url}/scan/key`, KEY, x.cookie)
     const ask = [{ q: 1, why: 'double', read: 'AB' }] as const
     expect((await json(await x.send(x.a.id, { answers: ['', ...FULL.slice(1)], asks: [...ask] }))).student.score).toBeNull()
-    expect((await x.book()).sheets).toEqual([{ studentId: x.a.id, answers: ['', ...FULL.slice(1)], asks: ask, applied: null }])
+    expect((await x.book()).sheets).toEqual([{ studentId: x.a.id, answers: ['', ...FULL.slice(1)], asks: ask, set: 'A', applied: null, photo: null }])
     expect((await json(await x.send(x.a.id, {}))).student.score).toBe(25)
     await putJson(`${x.url}/scores/${x.b.id}`, { score: null, absent: true, note: '' }, x.cookie)
     expect((await json(await x.send(x.b.id, {}))).student).toEqual({ score: null, absent: true })
@@ -147,6 +172,102 @@ describe('ลงสมุดคะแนน', () => {
     expect((await SELF_DELETE(x.url, x.cookie)).status).toBe(200)
     const left = await env.DB.prepare('SELECT (SELECT count(*) FROM scan_sheets) AS s, (SELECT count(*) FROM scan_keys) AS k').first()
     expect(left).toEqual({ s: 0, k: 1 })
+  })
+
+  const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).buffer
+  async function photo(path: string, cookie: string, type = 'image/jpeg') {
+    const { SELF } = await import('cloudflare:test')
+    return SELF.fetch(`http://x${path}`, { method: 'PUT', headers: { cookie, 'content-type': type }, body: JPG })
+  }
+  const filesLeft = async () => (await env.BUCKET.list({ prefix: 'sheet/' })).objects.length
+
+  it('หลายชุด: ลงคะแนนตามชุดที่ส่งมา · แก้เฉลยชุด B กระทบเฉพาะคนทำชุด B · ลบชุดที่สแกนแล้วไม่ได้', async () => {
+    const x = await setup()
+    await putJson(`${x.url}/scan/key`, KEY, x.cookie)
+    expect((await x.send(x.a.id, { set: 'B' })).status).toBe(400)
+    await putJson(`${x.url}/scan/key`, KEY_AB, x.cookie)
+    const b = ['B', 'A', 'C', 'E', '7', '', '5', '3']
+    expect((await json(await x.send(x.a.id, {}))).student.score).toBe(25)
+    expect((await json(await x.send(x.b.id, { answers: b, set: 'B' }))).student.score).toBe(25)
+    await putJson(`${x.url}/scan/key`, { ...KEY_AB, sets: [{ ...KEY_AB.sets![0], mc: ['A', 'A', 'A', 'A'] }] }, x.cookie)
+    expect((await x.scoreOf(x.a.id)).score).toBe(25)
+    expect((await x.scoreOf(x.b.id)).score).toBeLessThan(25)
+    const res = await putJson(`${x.url}/scan/key`, KEY, x.cookie)
+    expect([res.status, (await json(res)).error.message]).toEqual([409, 'สแกนกระดาษชุด B ไปแล้ว ลบเฉลยชุดนี้ไม่ได้'])
+  })
+
+  it('รูปกระดาษ: เก็บ แทนที่ สแกนใหม่แล้วรูปเก่าหาย · ครบ 30 วันลบเอง คะแนนยังอยู่', async () => {
+    const x = await setup()
+    await putJson(`${x.url}/scan/key`, KEY, x.cookie)
+    const url = `${x.url}/scan/sheets/${x.a.id}/photo`
+    expect((await photo(url, x.cookie)).status).toBe(404)
+    await x.send(x.a.id, {})
+    const first = (await json(await photo(url, x.cookie))).photo
+    expect(first).toMatch(/^sheet\//)
+    expect((await photo(url, x.cookie, 'text/html')).status).toBe(400)
+    const second = (await json(await photo(url, x.cookie))).photo
+    expect(second).not.toBe(first)
+    expect(await filesLeft()).toBe(1)
+    // ครูแก้คำตอบ: รูปยังเป็นแผ่นเดิม · สแกนแผ่นใหม่: รูปเดิมใช้ไม่ได้แล้ว
+    expect((await json(await x.send(x.a.id, {}))).sheet.photo).toBe(second)
+    const day = 86400_000
+    expect(await purgeSheetPhotos(getDb(env), env.BUCKET, Date.now() + 29 * day)).toBe(0)
+    expect(await purgeSheetPhotos(getDb(env), env.BUCKET, Date.now() + 31 * day)).toBe(1)
+    expect(await filesLeft()).toBe(0)
+    expect((await x.book()).sheets[0]).toMatchObject({ photo: null, answers: FULL, applied: 25 })
+    await photo(url, x.cookie)
+    expect((await json(await x.send(x.a.id, { scanned: true }))).sheet.photo).toBeNull()
+    expect(await filesLeft()).toBe(0)
+  })
+
+  it('เลือกชื่อผิด → ลบผลสแกน คะแนนจากแผ่นนั้นหายด้วย · คะแนนที่ครูแก้เองยังอยู่', async () => {
+    const x = await setup()
+    await putJson(`${x.url}/scan/key`, KEY, x.cookie)
+    await x.send(x.a.id, {})
+    await photo(`${x.url}/scan/sheets/${x.a.id}/photo`, x.cookie)
+    expect(await json(await SELF_DELETE(`${x.url}/scan/sheets/${x.a.id}`, x.cookie))).toEqual({ score: null, absent: false })
+    expect(await filesLeft()).toBe(0)
+    await x.send(x.b.id, {})
+    await putJson(`${x.url}/scores/${x.b.id}`, { score: 20, absent: false, note: '' }, x.cookie)
+    expect(await json(await SELF_DELETE(`${x.url}/scan/sheets/${x.b.id}`, x.cookie))).toEqual({ score: 20, absent: false })
+    expect((await x.book()).sheets).toEqual([])
+    expect((await x.scoreOf(x.a.id)).score).toBeNull()
+  })
+
+  it('นักเรียนดูผลรายข้อ: ต้องเผยแพร่และครูเปิดให้ดู · เห็นเฉพาะของตัวเอง · เฉลยเมื่อครูเปิดเท่านั้น', async () => {
+    const x = await setup()
+    await putJson(`${x.url}/scan/key`, KEY, x.cookie)
+    const wrong = ['B', ...FULL.slice(1)]
+    await x.send(x.a.id, { answers: wrong })
+    await x.send(x.b.id, { answers: ['', ...FULL.slice(1)], asks: [{ q: 1, why: 'double', read: 'AB' }] })
+    const key = (await json(await photo(`${x.url}/scan/sheets/${x.a.id}/photo`, x.cookie))).photo as string
+    const a = await studentCookie(x.a.id)
+    const b = await studentCookie(x.b.id)
+    const paper = `/api/student/scores/${x.itemId}/paper`
+    const share = (v: string) => putJson(`${x.url}/scan/share`, { share: v }, x.cookie)
+    const publish = (on: boolean) => putJson(`${x.url}/published`, { published: on }, x.cookie)
+    expect((await share('all')).status).toBe(400)
+    await publish(true)
+    expect((await getJson(paper, a)).status).toBe(404)
+    await publish(false)
+    await share('answers')
+    expect((await getJson(paper, a)).status).toBe(404)
+    expect((await getJson(`/api/files/${key}`, a)).status).toBe(404)
+    await publish(true)
+    await share('marks')
+    const marks = await json(await getJson(paper, a))
+    expect(marks).toMatchObject({ title: 'สอบ', set: null, raw: 11.5, total: 12.5, photo: key })
+    expect(marks.rows[0]).toEqual({ q: 1, kind: 'mc', mine: 'B', got: 0, full: 1, key: null })
+    expect(JSON.stringify(marks)).not.toContain('BD')
+    await share('answers')
+    expect((await json(await getJson(paper, a))).rows[1].key).toBe('B หรือ D')
+    expect((await json(await getJson('/api/student/scores', a)))[0].paper).toBe(true)
+    // ของเพื่อน: รูปเปิดไม่ได้ · ยังรอครูดูอยู่ = ยังไม่เห็น
+    expect((await getJson(`/api/files/${key}`, a)).status).toBe(200)
+    expect((await getJson(`/api/files/${key}`, b)).status).toBe(404)
+    expect((await getJson(paper, b)).status).toBe(404)
+    expect((await json(await getJson('/api/student/scores', b)))[0].paper).toBe(false)
+    expect((await getJson(paper)).status).toBe(401)
   })
 
   async function SELF_DELETE(path: string, cookie: string) {

@@ -14,8 +14,9 @@ export async function deleteStudent(db: Db, bucket: R2Bucket, id: string): Promi
   const mks = await db.select({ id: makeupExams.id, k: makeupExams.imageKey }).from(makeupExams).where(eq(makeupExams.studentId, id))
   const photos = mks.length ? await db.select({ k: makeupPhotos.key }).from(makeupPhotos).where(inArray(makeupPhotos.examId, mks.map((m) => m.id))) : []
   const work = mks.length ? await db.select({ k: makeupWork.key }).from(makeupWork).where(inArray(makeupWork.examId, mks.map((m) => m.id))) : []
+  const papers = await db.select({ k: scanSheets.photo }).from(scanSheets).where(eq(scanSheets.studentId, id))
   const [face] = await db.select({ a: studentFaces.approvedKey, p: studentFaces.pendingKey }).from(studentFaces).where(eq(studentFaces.studentId, id))
-  const keys = [...(face ? [face.a, face.p].filter((k): k is string => !!k) : []), ...subs.flatMap((x) => [...x.imageKeys, ...x.annotatedKeys]), ...leaves.flatMap((x) => (x.k ? [x.k] : [])), ...rems.flatMap((x) => x.keys), ...mks.flatMap((x) => (x.k ? [x.k] : [])), ...photos.map((x) => x.k), ...work.map((x) => x.k)]
+  const keys = [...(face ? [face.a, face.p].filter((k): k is string => !!k) : []), ...subs.flatMap((x) => [...x.imageKeys, ...x.annotatedKeys]), ...leaves.flatMap((x) => (x.k ? [x.k] : [])), ...rems.flatMap((x) => x.keys), ...mks.flatMap((x) => (x.k ? [x.k] : [])), ...photos.map((x) => x.k), ...work.map((x) => x.k), ...papers.flatMap((x) => (x.k ? [x.k] : []))]
   await db.batch([
     db.delete(sessions).where(eq(sessions.studentId, id)),
     db.delete(submissions).where(eq(submissions.studentId, id)),
