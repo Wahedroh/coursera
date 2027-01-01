@@ -304,6 +304,10 @@ export const videos = sqliteTable('videos', {
   published: integer('published', { mode: 'boolean' }).notNull().default(true),
   /** ตั้งเวลาเผยแพร่: published = false จนถึงเวลานี้ แล้วระบบเปิดให้เอง (null = ไม่ได้ตั้งเวลา) */
   publishAt: integer('publish_at'),
+  /** วันที่เรียนเรื่องนี้ (ใช้หาคนที่ไม่ได้มาเรียนจากการเช็กชื่อ) · ใครต้องดู · ควรดูภายในวันไหน */
+  taughtOn: text('taught_on'),
+  audience: text('audience', { enum: ['all', 'absent'] }).notNull().default('all'),
+  dueOn: text('due_on'),
   createdAt: integer('created_at').notNull(),
 }, (t) => [index('videos_class_idx').on(t.classId)])
 
@@ -714,6 +718,9 @@ export const videoProgress = sqliteTable(
     percent: integer('percent').notNull(),
     watchedSeconds: integer('watched_seconds').notNull(),
     durationSeconds: integer('duration_seconds').notNull(),
+    /** ช่วงที่ดูแล้ว [เริ่ม, จบ) สะสมทุกครั้ง (null = บันทึกก่อนมีช่อง) · วินาทีที่ดูค้างไว้ */
+    seen: text('seen', { mode: 'json' }).$type<[number, number][]>(),
+    position: integer('position').notNull().default(0),
     /** คำถามท้ายคลิป: จำนวนครั้งที่ส่ง · ถูกมากสุด · ครั้งล่าสุด · คำตอบล่าสุด (ลำดับตัวเลือก) */
     quizAttempts: integer('quiz_attempts').notNull().default(0),
     quizBest: integer('quiz_best'),

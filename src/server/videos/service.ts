@@ -1,13 +1,19 @@
-import { and, desc, eq, like, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, like, sql } from 'drizzle-orm'
 import { EXP_RULES, VIDEO_WATCH_RATIO } from '../../shared/points'
-import { parseYouTubeId, type StudentVideo, type TeacherVideo, type VideoInput, type VideoViewers, type VideoWatchResult } from '../../shared/videos'
+import { mergeRanges, MISSED_STATUSES, parseYouTubeId, rangeSeconds, seenOf, type StudentVideo, type StudentVideoDetail, type TeacherVideo, type VideoInput, type VideoProgressInput, type VideoViewers, type VideoWatchResult } from '../../shared/videos'
 import { newId, type Db } from '../db/client'
-import { classes, pointEvents, studentAvatars, students, videoProgress, videos } from '../db/schema'
+import { attendanceDays, attendanceRecords, classes, pointEvents, studentAvatars, students, videoProgress, videos } from '../db/schema'
 import { apiError } from '../http'
+import { DONE, missedOn } from './notify'
 
 export const videoNotFound = () => apiError('video_not_found', 'ไม่พบคลิปนี้', 404)
 
 const toRow = (input: VideoInput) => ({ title: input.title, description: input.description, youtubeId: parseYouTubeId(input.url)!, questions: input.questions ?? [] })
+/** วันที่เรียน · ใครต้องดู · กำหนดดู (ไม่ส่งมา = คงเดิม) · "เฉพาะคนที่ขาด" ใช้ได้เมื่อระบุวันที่เรียน */
+function plan(input: VideoInput, old: Pick<typeof videos.$inferSelect, 'taughtOn' | 'audience' | 'dueOn'> = { taughtOn: null, audience: 'all', dueOn: null }) {
+  const taughtOn = input.taughtOn === undefined ? old.taughtOn : input.taughtOn
+  return { taughtOn, audience: taughtOn ? (input.audience ?? old.audience) : ('all' as const), dueOn: input.dueOn === undefined ? old.dueOn : input.dueOn }
+}
 
 export async function createVideos(db: Db, classIds: string[], input: VideoInput, t: number, sched?: Map<string, { published: boolean; publishAt: number | null }>): Promise<string[]> {
   const unique = [...new Set(classIds)]
@@ -15,12 +21,12 @@ export async function createVideos(db: Db, classIds: string[], input: VideoInput
     const [c] = await db.select({ id: classes.id }).from(classes).where(eq(classes.id, id))
     if (!c) throw apiError('class_not_found', 'ไม่พบห้องเรียนนี้', 404)
   }
-  const rows = unique.map((classId) => ({ id: newId(), classId, ...toRow(input), ...(sched?.get(classId) ?? {}), createdAt: t }))
+  const rows = unique.map((classId) => ({ id: newId(), classId, ...toRow(input), ...plan(input), ...(sched?.get(classId) ?? {}), createdAt: t }))
   for (const r of rows) await db.insert(videos).values(r)
   return rows.map((r) => r.id)
 }
 
-const cols = { id: videos.id, title: videos.title, description: videos.description, youtubeId: videos.youtubeId, published: videos.published, publishAt: videos.publishAt, createdAt: videos.createdAt, questions: videos.questions }
+const cols = { id: videos.id, title: videos.title, description: videos.description, youtubeId: videos.youtubeId, published: videos.published, publishAt: videos.publishAt, createdAt: videos.createdAt, questions: videos.questions, taughtOn: videos.taughtOn, audience: videos.audience, dueOn: videos.dueOn }
 
 export async function listVideos(db: Db, classId: string): Promise<TeacherVideo[]> {
   const rows = await db.select(cols).from(videos).where(eq(videos.classId, classId)).orderBy(desc(videos.createdAt))
@@ -37,7 +43,17 @@ export async function listVideos(db: Db, classId: string): Promise<TeacherVideo[
     FROM videos v WHERE v.class_id = ${classId}`)
   const [{ total }] = await db.all<{ total: number }>(sql`SELECT count(*) AS total FROM students WHERE class_id = ${classId} AND active = 1`)
   const by = new Map(stats.map((x) => [x.videoId, x]))
-  return rows.map((r) => ({ ...r, views: { started: by.get(r.id)?.started ?? 0, done: by.get(r.id)?.done ?? 0, total } }))
+  // คนที่ไม่ได้มาเรียนในวันของคลิป ดูครบแล้วกี่คน
+  const missedRows = rows.some((r) => r.taughtOn)
+    ? await db.all<{ videoId: string; total: number; done: number }>(sql`
+        SELECT v.id AS videoId, coalesce(sum(r.status IN (${sql.raw(MISSED_STATUSES.map((x) => `'${x}'`).join(', '))})), 0) AS total,
+          coalesce(sum(r.status IN (${sql.raw(MISSED_STATUSES.map((x) => `'${x}'`).join(', '))}) AND ${DONE}), 0) AS done
+        FROM videos v CROSS JOIN attendance_days d ON d.class_id = v.class_id AND d.date = v.taught_on
+          CROSS JOIN attendance_records r ON r.day_id = d.id CROSS JOIN students s ON s.id = r.student_id AND s.active = 1 AND s.class_id = v.class_id
+        WHERE v.class_id = ${classId} GROUP BY v.id`)
+    : []
+  const missed = new Map(missedRows.map(({ videoId, ...m }) => [videoId, m]))
+  return rows.map((r) => ({ ...r, missed: missed.get(r.id) ?? null, views: { started: by.get(r.id)?.started ?? 0, done: by.get(r.id)?.done ?? 0, total } }))
 }
 
 /** รายชื่อนักเรียนในห้องกับเปอร์เซ็นต์ที่ดูคลิปนี้ (สูงสุดที่เคยดู) — เรียงคนที่ดูมากก่อน คนที่ยังไม่ดูอยู่ท้าย */
@@ -53,15 +69,18 @@ export async function videoViewers(db: Db, id: string): Promise<VideoViewers> {
   const rewarded = new Set(
     (await db.select({ ref: pointEvents.refId }).from(pointEvents).where(and(eq(pointEvents.source, 'video'), like(pointEvents.refId, `${id}:%`)))).map((r) => (r.ref ?? '').split(':')[1]),
   )
+  const missed = v.taughtOn ? await missedOn(db, v.classId, v.taughtOn) : null
+  const pass = Math.round(VIDEO_WATCH_RATIO * 100)
   const viewers = roster.map((s, i) => {
     const p = prog.get(s.id)
     const nq = v.questions.length
     // ได้ EXP จากคลิปที่มีคำถาม = เคยตอบถูกครบ (รวมคนที่ได้ก่อนเริ่มเก็บผลคำตอบ)
     const quiz = nq && p?.quizAttempts ? { attempts: p.quizAttempts, best: p.quizBest ?? 0, last: p.quizLast ?? 0 } : nq && rewarded.has(s.id) ? { attempts: 1, best: nq, last: nq } : null
-    return { id: s.id, no: i + 1, zipgradeId: s.zipgradeId, name: `${s.firstName} ${s.lastName}`.trim(), nickname: s.nickname ?? '', percent: p?.percent ?? null, rewarded: rewarded.has(s.id), updatedAt: p?.updatedAt ?? null, quiz }
+    return { id: s.id, no: i + 1, zipgradeId: s.zipgradeId, name: `${s.firstName} ${s.lastName}`.trim(), nickname: s.nickname ?? '', percent: p?.percent ?? null, rewarded: rewarded.has(s.id), updatedAt: p?.updatedAt ?? null, missed: missed?.get(s.id) ?? null, waiting: !rewarded.has(s.id) && (p?.percent ?? 0) < pass && (v.audience === 'all' || !!missed?.has(s.id)), quiz }
   })
   const pct = (x: (typeof viewers)[number]) => x.percent ?? (x.rewarded ? Math.round(VIDEO_WATCH_RATIO * 100) : -1)
-  viewers.sort((a, b) => pct(b) - pct(a) || a.no - b.no)
+  // คนที่ไม่ได้มาเรียนวันนั้นอยู่บนสุด แล้วเรียงคนที่ดูมากก่อน
+  viewers.sort((a, b) => Number(!!b.missed) - Number(!!a.missed) || pct(b) - pct(a) || a.no - b.no)
   const done = viewers.filter((x) => x.rewarded || (x.percent ?? 0) >= Math.round(VIDEO_WATCH_RATIO * 100)).length
   let quiz: VideoViewers['quiz'] = null
   if (v.questions.length) {
@@ -76,7 +95,7 @@ export async function videoViewers(db: Db, id: string): Promise<VideoViewers> {
       }),
     }
   }
-  return { title: v.title, total: viewers.length, started: viewers.filter((x) => x.percent !== null || x.rewarded).length, done, viewers, quiz }
+  return { title: v.title, published: v.published, taughtOn: v.taughtOn, checked: !!missed, audience: v.audience, dueOn: v.dueOn, total: viewers.length, started: viewers.filter((x) => x.percent !== null || x.rewarded).length, done, viewers, quiz }
 }
 
 async function getVideo(db: Db, id: string) {
@@ -85,9 +104,13 @@ async function getVideo(db: Db, id: string) {
   return v
 }
 
-export async function updateVideo(db: Db, id: string, input: VideoInput): Promise<void> {
-  await getVideo(db, id)
-  await db.update(videos).set(toRow(input)).where(eq(videos.id, id))
+export async function updateVideo(db: Db, id: string, input: VideoInput) {
+  const before = await getVideo(db, id)
+  const set = { ...toRow(input), ...plan(input, before) }
+  await db.update(videos).set(set).where(eq(videos.id, id))
+  // เปลี่ยนเป็นอีกคลิป: ช่วงที่เคยดูใช้กับคลิปใหม่ไม่ได้ (เปอร์เซ็นต์เดิมยังเก็บไว้)
+  if (set.youtubeId !== before.youtubeId) await db.update(videoProgress).set({ seen: [], position: 0 }).where(eq(videoProgress.videoId, id))
+  return { before, after: { ...before, ...set } }
 }
 
 /** คืนสถานะก่อนแก้ (ไว้ตัดสินว่าต้องแจ้งนักเรียนไหม) */
@@ -104,13 +127,27 @@ export async function deleteVideo(db: Db, id: string): Promise<void> {
 }
 
 const visible = (classId: string) => and(eq(videos.classId, classId), eq(videos.published, true))
-const studentCols = { id: videos.id, title: videos.title, description: videos.description, youtubeId: videos.youtubeId, createdAt: videos.createdAt, questions: videos.questions }
-/** ซ่อนเฉลย */
-const forStudent = ({ questions, ...v }: { questions: { q: string; image?: string; choices: string[] }[] } & Omit<StudentVideo, 'quiz' | 'rewarded'>, rewarded: boolean): StudentVideo => ({
+const studentCols = { id: videos.id, title: videos.title, description: videos.description, youtubeId: videos.youtubeId, createdAt: videos.createdAt, questions: videos.questions, taughtOn: videos.taughtOn, audience: videos.audience, dueOn: videos.dueOn }
+type Row = Pick<typeof videos.$inferSelect, keyof typeof studentCols>
+/** ซ่อนเฉลย · กำหนดดูแสดงเฉพาะคนที่ต้องดู */
+const forStudent = ({ questions, audience, dueOn, ...v }: Row, x: { rewarded: boolean; percent: number; missed: boolean }): StudentVideo => ({
   ...v,
-  rewarded,
-  quiz: questions.map(({ q, image, choices }) => ({ q, choices, ...(image ? { image } : {}) })),
+  ...x,
+  dueOn: audience === 'all' || x.missed ? dueOn : null,
+  quiz: (questions as { q: string; image?: string; choices: string[] }[]).map(({ q, image, choices }) => ({ q, choices, ...(image ? { image } : {}) })),
 })
+
+/** วันที่นักเรียนคนนี้ไม่ได้มาเรียน (ในห้องนี้ เฉพาะวันที่ของคลิป) */
+async function missedDates(db: Db, studentId: string, classId: string, dates: (string | null)[]): Promise<Set<string>> {
+  const want = new Set(dates.filter((d): d is string => !!d))
+  if (!want.size) return new Set()
+  const rows = await db
+    .select({ date: attendanceDays.date })
+    .from(attendanceRecords)
+    .innerJoin(attendanceDays, eq(attendanceDays.id, attendanceRecords.dayId))
+    .where(and(eq(attendanceRecords.studentId, studentId), eq(attendanceDays.classId, classId), inArray(attendanceRecords.status, [...MISSED_STATUSES])))
+  return new Set(rows.map((r) => r.date).filter((d) => want.has(d)))
+}
 
 const refOf = (videoId: string, studentId: string) => `${videoId}:${studentId}`
 
@@ -123,8 +160,12 @@ async function rewardedSet(db: Db, studentId: string): Promise<Set<string>> {
 }
 
 export async function videosForStudent(db: Db, classId: string, studentId: string): Promise<StudentVideo[]> {
+  const rows = await db.select(studentCols).from(videos).where(visible(classId)).orderBy(desc(videos.createdAt))
+  if (!rows.length) return []
   const got = await rewardedSet(db, studentId)
-  return (await db.select(studentCols).from(videos).where(visible(classId)).orderBy(desc(videos.createdAt))).map((v) => forStudent(v, got.has(v.id)))
+  const prog = new Map((await db.select({ id: videoProgress.videoId, percent: videoProgress.percent }).from(videoProgress).where(eq(videoProgress.studentId, studentId))).map((p) => [p.id, p.percent]))
+  const missed = await missedDates(db, studentId, classId, rows.map((v) => v.taughtOn))
+  return rows.map((v) => forStudent(v, { rewarded: got.has(v.id), percent: prog.get(v.id) ?? 0, missed: !!v.taughtOn && missed.has(v.taughtOn) }))
 }
 
 async function visibleVideo(db: Db, id: string, classId: string) {
@@ -133,26 +174,46 @@ async function visibleVideo(db: Db, id: string, classId: string) {
   return v
 }
 
-export async function videoForStudent(db: Db, id: string, classId: string, studentId: string): Promise<StudentVideo> {
+const progressOf = async (db: Db, id: string, studentId: string) =>
+  (await db.select().from(videoProgress).where(and(eq(videoProgress.videoId, id), eq(videoProgress.studentId, studentId))))[0]
+
+export async function videoForStudent(db: Db, id: string, classId: string, studentId: string): Promise<StudentVideoDetail> {
   const v = await visibleVideo(db, id, classId)
-  return forStudent(v, (await rewardedSet(db, studentId)).has(v.id))
+  const p = await progressOf(db, id, studentId)
+  const missed = await missedDates(db, studentId, classId, [v.taughtOn])
+  return {
+    ...forStudent(v, { rewarded: (await rewardedSet(db, studentId)).has(v.id), percent: p?.percent ?? 0, missed: missed.size > 0 }),
+    seen: p ? seenOf(p) : [],
+    // บันทึกแบบเก่าไม่มีตำแหน่ง → ต่อจากวินาทีที่เคยดูถึง
+    position: p ? (p.seen ? p.position : p.watchedSeconds) : 0,
+    durationSeconds: p?.durationSeconds ?? null,
+  }
 }
 
-/** บันทึกความคืบหน้า (เก็บเปอร์เซ็นต์สูงสุดที่เคยดู) */
-export async function recordProgress(db: Db, id: string, classId: string, studentId: string, w: { watchedSeconds: number; durationSeconds: number }, t: number): Promise<{ percent: number }> {
-  await visibleVideo(db, id, classId)
+/** บันทึกความคืบหน้า: รวมช่วงที่ดูครั้งนี้กับครั้งก่อน ๆ (ดูหลายวัน/หลายเครื่องนับต่อกัน) · เปอร์เซ็นต์ไม่ลดลง
+ *  แอปที่เปิดค้างจากรุ่นเก่าส่งมาแค่จำนวนวินาที → เก็บค่าสูงสุดแบบเดิม */
+async function saveProgress(db: Db, id: string, studentId: string, w: VideoProgressInput, t: number): Promise<{ percent: number; watched: number }> {
+  const old = await progressOf(db, id, studentId)
+  const d = w.durationSeconds
+  const seen = w.seen ? mergeRanges([...(old ? seenOf(old) : []), ...w.seen], d) : (old?.seen ?? null)
+  const watched = Math.min(d, Math.max(w.seen ? 0 : w.watchedSeconds, seen ? rangeSeconds(seen) : (old?.watchedSeconds ?? 0)))
   // ปัดลง: ดู 89.8% ต้องไม่ขึ้นว่า 90% ทั้งที่ยังไม่ได้ EXP
-  const percent = Math.max(0, Math.min(100, Math.floor((w.watchedSeconds * 100) / w.durationSeconds)))
-  const watchedSeconds = Math.round(Math.min(w.watchedSeconds, w.durationSeconds))
+  const percent = Math.max(0, Math.min(100, Math.floor((watched * 100) / d)))
+  const row = { percent, watchedSeconds: Math.round(watched), durationSeconds: Math.round(d), seen, position: w.position ?? old?.position ?? 0, updatedAt: t }
   const [r] = await db
     .insert(videoProgress)
-    .values({ videoId: id, studentId, percent, watchedSeconds, durationSeconds: Math.round(w.durationSeconds), firstAt: t, updatedAt: t })
+    .values({ videoId: id, studentId, ...row, firstAt: t })
     .onConflictDoUpdate({
       target: [videoProgress.videoId, videoProgress.studentId],
-      set: { percent: sql`max(${videoProgress.percent}, excluded.percent)`, watchedSeconds: sql`max(${videoProgress.watchedSeconds}, excluded.watched_seconds)`, durationSeconds: sql`excluded.duration_seconds`, updatedAt: t },
+      set: { ...row, percent: sql`max(${videoProgress.percent}, excluded.percent)`, watchedSeconds: sql`max(${videoProgress.watchedSeconds}, excluded.watched_seconds)` },
     })
     .returning({ percent: videoProgress.percent })
-  return { percent: r.percent }
+  return { percent: r.percent, watched }
+}
+
+export async function recordProgress(db: Db, id: string, classId: string, studentId: string, w: VideoProgressInput, t: number): Promise<{ percent: number }> {
+  await visibleVideo(db, id, classId)
+  return { percent: (await saveProgress(db, id, studentId, w, t)).percent }
 }
 
 /** ทบทวนคลิปถึงเกณฑ์ VIDEO_WATCH_RATIO (90%) ของความยาว (และตอบคำถามท้ายคลิปถูกทุกข้อ ถ้ามี) → +EXP (คลิปละครั้งต่อคน) */
@@ -161,12 +222,12 @@ export async function recordWatch(
   id: string,
   classId: string,
   studentId: string,
-  w: { watchedSeconds: number; durationSeconds: number; answers?: number[] },
+  w: VideoProgressInput & { answers?: number[] },
   t: number,
 ): Promise<VideoWatchResult> {
   const v = await visibleVideo(db, id, classId)
-  await recordProgress(db, id, classId, studentId, w, t)
-  if (w.watchedSeconds + 1 < w.durationSeconds * VIDEO_WATCH_RATIO) throw apiError('not_enough', `ต้องดูอย่างน้อย ${Math.round(VIDEO_WATCH_RATIO * 100)}% ของคลิป`, 400)
+  const { watched } = await saveProgress(db, id, studentId, w, t)
+  if (watched + 1 < w.durationSeconds * VIDEO_WATCH_RATIO) throw apiError('not_enough', `ต้องดูอย่างน้อย ${Math.round(VIDEO_WATCH_RATIO * 100)}% ของคลิป`, 400)
   if (v.questions.length) {
     const answers = w.answers ?? []
     const correct = v.questions.filter((q, i) => answers[i] === q.answer).length

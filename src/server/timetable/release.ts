@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
-import { enqueueForClasses, newVideoNotice } from '../push/service'
+import { enqueueForClasses } from '../push/service'
+import { announceVideo } from '../videos/notify'
 import { notifyReleased } from '../teacherNotify/service'
 
 /** แคชต่อ isolate: เวลาที่จะมีของถึงกำหนดเผยแพร่ครั้งถัดไป (ตรวจฐานข้อมูลไม่เกินนาทีละครั้ง) */
@@ -40,7 +41,7 @@ export async function releaseDue(db: Db, t: number, force = false): Promise<numb
     UPDATE materials SET published = 1, publish_at = NULL WHERE published = 0 AND publish_at IS NOT NULL AND publish_at <= ${t} RETURNING id, title`)
   await notifyReleased(db, [...asg, ...ann, ...vid, ...mat], t)
   for (const a of asg) await enqueueForClasses(db, [a.classId], { title: '📝 งานใหม่', body: a.title, url: '/me?sheet=pending', dedupeKey: `pub:a:${a.id}` }, t)
-  for (const v of vid) await enqueueForClasses(db, [v.classId], newVideoNotice(v.id, v.title), t)
+  for (const v of vid) await announceVideo(db, v.id, t)
   for (const a of ann) await enqueueForClasses(db, [a.classId], { title: `📢 ${a.title}`, body: a.body, url: '/me', dedupeKey: `pub:n:${a.id}` }, t)
   checkedAt = 0
   return asg.length + ann.length + vid.length + mat.length

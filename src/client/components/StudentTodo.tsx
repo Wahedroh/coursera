@@ -5,7 +5,7 @@ import { Card } from '../ui'
 import Icon, { type IconName } from './Icon'
 import LongText from './LongText'
 
-const ICON: Record<TodoRow['kind'], IconName> = { exam: 'exam', assignment: 'clipboard', returned: 'edit', remedial: 'edit', announcement: 'megaphone', practice: 'target', fee: 'receipt' }
+const ICON: Record<TodoRow['kind'], IconName> = { exam: 'exam', assignment: 'clipboard', returned: 'edit', remedial: 'edit', clip: 'clip', announcement: 'megaphone', practice: 'target', fee: 'receipt' }
 
 function Text({ row, clamp = true }: { row: TodoRow; clamp?: boolean }) {
   return (

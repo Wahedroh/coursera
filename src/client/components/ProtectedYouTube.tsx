@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { mergeRanges, type SeenRange } from '../../shared/videos'
 import Icon from './Icon'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -53,9 +54,15 @@ const RATES = [0.75, 1, 1.25, 1.5, 2]
  * ไม่มีปุ่มของ YouTube (controls=0) + ชั้นโปร่งใสทับทั้งคลิป → คลิกชื่อคลิป/โลโก้/แชร์/"ดูบน YouTube" ไม่ได้
  * ตอนหยุด/จบมีฉากบังคลิปแนะนำ · ปุ่มควบคุมเป็นของเราเอง · เต็มจอทั้งกรอบของเรา (ไม่ใช่ของ YouTube)
  */
-/** onWatch: เรียกทุกครึ่งวินาทีระหว่างเล่น ด้วยจำนวนวินาทีของคลิปที่ดูจริง (ไม่นับช่วงที่ข้าม/ดูซ้ำ) และความยาวคลิป */
-export default function ProtectedYouTube({ videoId, title, onWatch }: { videoId: string; title: string; onWatch?: (watchedSeconds: number, durationSeconds: number) => void }) {
-  const seen = useRef(new Set<number>())
+export type WatchState = { seen: SeenRange[]; position: number; duration: number }
+/** onWatch: เรียกทุกครึ่งวินาทีระหว่างเล่น ด้วยช่วงที่ดูจริง (ไม่นับช่วงที่ข้าม) · วินาทีที่ดูอยู่ · ความยาวคลิป
+ *  startAt: เล่นต่อจากวินาทีนี้ (มีปุ่มให้ดูตั้งแต่ต้น) */
+export default function ProtectedYouTube({ videoId, title, startAt = 0, onWatch }: { videoId: string; title: string; startAt?: number; onWatch?: (w: WatchState) => void }) {
+  const seen = useRef<SeenRange[]>([])
+  // วินาทีล่าสุดที่เล่นถึง (ใช้ต่อช่วงที่ดู) · เลื่อน/ข้าม = เริ่มช่วงใหม่
+  const last = useRef<number | null>(null)
+  const startRef = useRef(startAt)
+  startRef.current = startAt
   const onWatchRef = useRef(onWatch)
   onWatchRef.current = onWatch
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -82,12 +89,13 @@ export default function ProtectedYouTube({ videoId, title, onWatch }: { videoId:
     setReady(false)
     setState('unstarted')
     setError(null)
-    setTime(0)
+    setTime(startRef.current)
     setDuration(0)
     setMuted(false)
     setRate(1)
     setNeedTap(false)
-    seen.current = new Set()
+    seen.current = []
+    last.current = null
     const fail = () => !cancelled && setError('โหลดตัวเล่นคลิปไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วกด "ลองใหม่"')
     loadYouTubeApi()
       .then((YT) => {
@@ -100,7 +108,7 @@ export default function ProtectedYouTube({ videoId, title, onWatch }: { videoId:
           videoId,
           width: '100%',
           height: '100%',
-          playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, origin: location.origin },
+          playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, ...(startRef.current > 0 ? { start: Math.floor(startRef.current) } : {}), origin: location.origin },
           events: {
             onReady: (e: any) => {
               clearTimeout(readyTimer)
@@ -137,13 +145,19 @@ export default function ProtectedYouTube({ videoId, title, onWatch }: { videoId:
   }, [videoId, attempt])
 
   useEffect(() => {
-    if (state !== 'playing') return
+    if (state !== 'playing') {
+      last.current = null
+      return
+    }
     const t = setInterval(() => {
       const now = playerRef.current?.getCurrentTime?.() ?? 0
       setTime(now)
-      seen.current.add(Math.floor(now))
+      // เล่นต่อเนื่อง (รวมเล่นเร็ว 2 เท่า หรือเบราว์เซอร์หน่วงเวลา) ขยับไม่เกิน 3 วินาทีต่อรอบ · มากกว่านั้น = ข้าม
+      const from = last.current !== null && now >= last.current && now - last.current <= 3 ? last.current : now
+      last.current = now
+      seen.current = mergeRanges([...seen.current, [Math.floor(from), Math.floor(now) + 1]])
       const d = playerRef.current?.getDuration?.() ?? 0
-      if (d > 0) onWatchRef.current?.(seen.current.size, d)
+      if (d > 0) onWatchRef.current?.({ seen: mergeRanges(seen.current, d), position: Math.floor(now), duration: d })
     }, 500)
     return () => clearInterval(t)
   }, [state])
@@ -184,6 +198,7 @@ export default function ProtectedYouTube({ videoId, title, onWatch }: { videoId:
 
   function seek(v: number) {
     setTime(v)
+    last.current = null
     playerRef.current?.seekTo(v, true)
   }
   function skip(d: number) {
@@ -272,9 +287,26 @@ export default function ProtectedYouTube({ videoId, title, onWatch }: { videoId:
             <span className="text-sm opacity-70">กำลังโหลดคลิป…</span>
           ) : (
             !playing && (
-              <span className="flex flex-col items-center gap-2">
+              <span className="flex flex-col items-center gap-2 text-center">
                 <span className="w-16 h-16 rounded-full bg-white/90 text-black text-3xl flex items-center justify-center pl-1">{state === 'ended' ? '↺' : '▶'}</span>
                 {state === 'ended' && <span className="text-sm">ดูอีกครั้ง</span>}
+                {state === 'unstarted' && startAt > 0 && (
+                  <>
+                    <b>ดูต่อจาก {fmt(startAt)}</b>
+                    <button
+                      type="button"
+                      className="rounded-full bg-white/20 px-4 py-1.5 text-sm font-semibold"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        seek(0)
+                        playerRef.current?.playVideo()
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
+                      ดูตั้งแต่ต้น
+                    </button>
+                  </>
+                )}
               </span>
             )
           )}

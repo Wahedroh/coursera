@@ -11,6 +11,7 @@ import { remedials, timetableSlots } from '../db/schema'
 import { studentLessons } from '../lessons/service'
 import { isPaused } from '../timetable/service'
 import { termWindow } from '../terms/service'
+import { clipsToWatch } from '../videos/notify'
 import { closedChecker } from '../workload/service'
 
 const LOOKAHEAD_DAYS = 14
@@ -91,6 +92,7 @@ export async function studentHomeCards(db: Db, studentId: string, classId: strin
     attendance: { ...att, pct: attendancePct(att.days, att.absent), left: absencesLeft(att.days, att.absent), min: MIN_ATTENDANCE_PCT },
     feedback,
     remedials: remedialsShown,
+    clips: await clipsToWatch(db, studentId, classId, t),
     lessons: summarizeLessons(await studentLessons(db, classId)),
   }
 }

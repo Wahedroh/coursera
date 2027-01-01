@@ -6,6 +6,8 @@ import { parseYouTubeId, type TeacherVideo, type VideoQuestion, type VideoViewer
 import { VIDEO_WATCH_RATIO } from '../../shared/points'
 import VideoQuestionsEditor from '../components/VideoQuestionsEditor'
 import PublishPicker, { PUBLISH_NOW, publishBody, publishValid, ScheduleChip, type PublishValue } from '../components/PublishPicker'
+import ClipPlanFields, { NO_PLAN, planBody, type ClipPlan } from '../components/ClipPlanFields'
+import { STATUS_LABEL, thaiDay } from '../../shared/attendance'
 import CopyButton from '../components/CopyDialog'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
@@ -33,6 +35,7 @@ export default function TeacherVideos() {
   const [questions, setQuestions] = useState<VideoQuestion[]>([])
   const [classIds, setClassIds] = useState<string[]>([id])
   const [busy, setBusy] = useState(false)
+  const [plan, setPlan] = useState<ClipPlan>(NO_PLAN)
   const [pub, setPub] = useState<PublishValue>(PUBLISH_NOW)
 
   const load = useCallback(() => {
@@ -56,12 +59,13 @@ export default function TeacherVideos() {
     setBusy(true)
     setError(null)
     try {
-      const { ids } = await api<{ ids: string[] }>('/api/teacher/videos', { body: { title, url, description, questions, classIds, ...publishBody(pub) } })
+      const { ids } = await api<{ ids: string[] }>('/api/teacher/videos', { body: { title, url, description, questions, classIds, ...planBody(plan), ...publishBody(pub) } })
       setFlash(`เพิ่มคลิปแล้ว ${ids.length} ห้อง${pub.mode === 'now' ? '' : ' · ตั้งเวลาเผยแพร่แล้ว'}`)
       setTitle('')
       setUrl('')
       setDescription('')
       setQuestions([])
+      setPlan(NO_PLAN)
       load()
     } catch (err) {
       setError(handle(err))
@@ -104,6 +108,13 @@ export default function TeacherVideos() {
                   <div className="mt-1 flex flex-wrap gap-1">
                     {v.published ? <Chip tone="green">นักเรียนเห็น</Chip> : v.publishAt ? <ScheduleChip published={false} publishAt={v.publishAt} /> : <Chip>ซ่อนอยู่</Chip>}
                     {v.questions.length > 0 && <Chip tone="purple">คำถามท้ายคลิป {v.questions.length} ข้อ</Chip>}
+                    {v.taughtOn && <Chip>เรียน {thaiDay(v.taughtOn)}</Chip>}
+                    {v.missed && v.missed.total > 0 && (
+                      <Chip tone={v.missed.done < v.missed.total ? 'red' : 'green'}>
+                        คนที่ไม่ได้มา ดูแล้ว {v.missed.done}/{v.missed.total}
+                      </Chip>
+                    )}
+                    {v.dueOn && <Chip tone="amber">ดูภายใน {thaiDay(v.dueOn)}</Chip>}
                     <button
                       type="button"
                       onClick={() => setViewers(viewers === v.id ? null : v.id)}
@@ -134,6 +145,7 @@ export default function TeacherVideos() {
               {editing === v.id && (
                 <EditVideo
                   video={v}
+                  classId={id}
                   onSave={async (body) => {
                     await act(`/api/teacher/videos/${v.id}`, 'PUT', body)
                     setEditing(null)
@@ -169,6 +181,7 @@ export default function TeacherVideos() {
             คำอธิบาย (ไม่บังคับ)
             <textarea className={input} rows={2} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
           </label>
+          <ClipPlanFields classId={id} value={plan} onChange={setPlan} manyClasses={classIds.length > 1} />
           <VideoQuestionsEditor value={questions} onChange={setQuestions} allowImage />
           <p className="text-xs text-stone-500">
             นักเรียนดูได้ในเว็บนี้เท่านั้น (กดออกไป YouTube หรือกดแชร์ไม่ได้) · แนะนำตั้งคลิปใน YouTube เป็น “ไม่เป็นสาธารณะ (Unlisted)” และเปิด “อนุญาตการฝัง”
@@ -201,10 +214,12 @@ export default function TeacherVideos() {
 
 const seen = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-/** รายชื่อนักเรียนกับเปอร์เซ็นต์ที่ดูคลิป (สูงสุดที่เคยดู) */
+/** รายชื่อนักเรียนกับเปอร์เซ็นต์ที่ดูคลิป (รวมทุกครั้ง) · เตือนคนที่ยังไม่ดู */
 function ViewerList({ videoId }: { videoId: string }) {
   const [d, setD] = useState<VideoViewers | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [reminding, setReminding] = useState(false)
   useEffect(() => {
     api<VideoViewers>(`/api/teacher/videos/${videoId}/viewers`)
       .then(setD)
@@ -212,12 +227,49 @@ function ViewerList({ videoId }: { videoId: string }) {
   }, [videoId])
   if (err) return <ErrorBox message={err} />
   if (!d) return <Loading />
+  const waiting = d.viewers.filter((x) => x.waiting)
+  const missed = d.viewers.filter((x) => x.missed)
+  async function remind() {
+    setReminding(true)
+    setMsg(null)
+    try {
+      const { sent } = await api<{ sent: number }>(`/api/teacher/videos/${videoId}/remind`, { body: {} })
+      setMsg(sent ? `แจ้งเตือนแล้ว ${sent} คน` : 'วันนี้เตือนครบทุกคนแล้ว เตือนได้อีกพรุ่งนี้')
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'แจ้งเตือนไม่สำเร็จ')
+    } finally {
+      setReminding(false)
+    }
+  }
   const goal = Math.round(VIDEO_WATCH_RATIO * 100)
   return (
     <div className="mt-2 rounded-xl border border-line bg-stone-50 p-3" data-testid="video-viewers">
       <p className="text-sm pb-2">
         ดูครบ (≥{goal}%) <b>{d.done}</b> · เริ่มดูแล้ว <b>{d.started}</b> · ยังไม่ดู <b>{d.total - d.started}</b> จาก {d.total} คน
       </p>
+      {d.taughtOn && (
+        <p className="text-sm pb-2" data-testid="video-missed">
+          {!d.checked ? (
+            <>ยังไม่ได้เช็กชื่อวันที่ {thaiDay(d.taughtOn)} จึงยังไม่รู้ว่าใครไม่ได้มา</>
+          ) : missed.length ? (
+            <>
+              ไม่ได้มาเรียนวันที่ {thaiDay(d.taughtOn)} <b>{missed.length}</b> คน · ยังดูไม่ครบ <b className="text-red-700">{missed.filter((x) => x.waiting).length}</b> คน
+            </>
+          ) : (
+            <>วันที่ {thaiDay(d.taughtOn)} มาเรียนครบทุกคน</>
+          )}
+        </p>
+      )}
+      {d.published && waiting.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 pb-3">
+          <Button type="button" disabled={reminding} onClick={() => void remind()}>
+            เตือนคนที่ยังดูไม่ครบ {waiting.length} คน
+          </Button>
+          <span role="status" className="text-sm font-semibold text-ok">
+            {msg}
+          </span>
+        </div>
+      )}
       {d.quiz && (
         <div className="mb-3 rounded-lg bg-white border border-line p-2.5 text-sm" data-testid="video-quiz-summary">
           <b><Icon n="task" /> คำถามท้ายคลิป</b> · ตอบแล้ว <b>{d.quiz.answered}</b> คน · ถูกครบ {d.quiz.total} ข้อ <b>{d.quiz.passed}</b> คน
@@ -259,6 +311,7 @@ function ViewerList({ videoId }: { videoId: string }) {
                 {x.nickname ? <b>{x.nickname}</b> : x.name}
                 {x.nickname && <span className="text-xs text-stone-500"> ({x.name.split(' ')[0]})</span>}
               </span>
+              {x.missed && <span className="rounded-full bg-red-100 px-1.5 text-[11px] font-bold text-red-800">{STATUS_LABEL[x.missed]}</span>}
               {pct === null ? (
                 <span className="text-xs text-stone-400">ยังไม่ดู</span>
               ) : (
@@ -285,29 +338,31 @@ function ViewerList({ videoId }: { videoId: string }) {
         })}
       </ul>
       <p className="text-xs text-stone-500 pt-2">
-        เปอร์เซ็นต์ = ส่วนของคลิปที่ดูจริงสูงสุดในครั้งเดียว (ไม่นับช่วงที่กดข้าม) · ⭐ = ได้ EXP แล้ว (ดูถึง {goal}%{' '}และตอบคำถามถูก ถ้ามี){d.quiz && <> · <Icon n="task" /> = ข้อที่ตอบถูกมากสุด · จำนวนครั้งที่ตอบ</>}
+        เปอร์เซ็นต์ = ส่วนของคลิปที่ดูจริง รวมทุกครั้งที่เปิดดู (ไม่นับช่วงที่กดข้าม) · ⭐ = ได้ EXP แล้ว (ดูถึง {goal}%{' '}และตอบคำถามถูก ถ้ามี){d.quiz && <> · <Icon n="task" /> = ข้อที่ตอบถูกมากสุด · จำนวนครั้งที่ตอบ</>}
       </p>
     </div>
   )
 }
 
-function EditVideo({ video, onSave }: { video: TeacherVideo; onSave: (body: { title: string; url: string; description: string; questions: VideoQuestion[] }) => Promise<void> }) {
+function EditVideo({ video, classId, onSave }: { video: TeacherVideo; classId: string; onSave: (body: { title: string; url: string; description: string; questions: VideoQuestion[] } & ReturnType<typeof planBody>) => Promise<void> }) {
   const [title, setTitle] = useState(video.title)
   const [questions, setQuestions] = useState<VideoQuestion[]>(video.questions)
   const [url, setUrl] = useState(`https://youtu.be/${video.youtubeId}`)
   const [description, setDescription] = useState(video.description)
+  const [plan, setPlan] = useState<ClipPlan>({ taughtOn: video.taughtOn ?? '', audience: video.audience, dueOn: video.dueOn ?? '' })
   const ok = parseYouTubeId(url) !== null
   return (
     <form
       className="flex flex-col gap-2 rounded-xl bg-stone-50 p-3"
       onSubmit={(e) => {
         e.preventDefault()
-        void onSave({ title, url, description, questions })
+        void onSave({ title, url, description, questions, ...planBody(plan) })
       }}
     >
       <input aria-label="แก้ชื่อคลิป" className={input} required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
       <input aria-label="แก้ลิงก์ YouTube" className={`${input} ${ok ? '' : 'border-red-500 bg-red-50'}`} required value={url} onChange={(e) => setUrl(e.target.value)} />
       <textarea aria-label="แก้คำอธิบาย" className={input} rows={2} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
+      <ClipPlanFields classId={classId} value={plan} onChange={setPlan} />
       <VideoQuestionsEditor value={questions} onChange={setQuestions} allowImage />
       <Button type="submit" disabled={!ok}>
         บันทึกการแก้ไข

@@ -456,6 +456,13 @@
       "when": 1798776866014,
       "tag": "0064_sheet_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "6",
+      "when": 1798811376110,
+      "tag": "0065_clip_plan",
+      "breakpoints": true
     }
   ]
 }
