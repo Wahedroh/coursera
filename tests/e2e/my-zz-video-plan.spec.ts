@@ -81,9 +81,16 @@ test('คลิปของวันที่ขาดเรียน · กำ�
   await s.goto('/me/videos')
   const card = s.getByRole('link', { name: /กฎข้อที่ 2 ของนิวตัน/ })
   await expect(card).toContainText('วันที่ไม่ได้มาเรียน')
+  // เน็ตช้า: แตะเล่นตั้งแต่คลิปยังโหลดไม่เสร็จ → เล่นให้เองเมื่อพร้อม
+  await s.route('https://www.youtube.com/iframe_api', async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1500))
+    await r.fulfill({ contentType: 'text/javascript', body: FAKE_YT })
+  })
   await card.click()
   await expect(s.getByTestId('protected-player')).not.toContainText('ดูต่อจาก')
   await s.getByRole('button', { name: 'เล่นคลิป' }).click()
+  await expect(s.getByText('กำลังโหลดคลิป… เสร็จแล้วจะเล่นให้เลย')).toBeVisible()
+  if (SHOT) await s.screenshot({ path: `${SHOT}-queued.png` })
   await expect(s.getByTestId('watch-reward')).toContainText(/ดูแล้ว 1\d%/, { timeout: 15_000 })
   // ข้ามไปช่วง 30–60 (ไม่นับช่วงที่ข้าม)
   await s.evaluate(() => ((window as unknown as { __yt: { t: number } }).__yt.t = 30))

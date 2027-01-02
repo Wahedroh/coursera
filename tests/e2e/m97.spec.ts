@@ -281,8 +281,13 @@ test('วิเคราะห์รายคน + ใบสรุปผล: ค
   const detail = t.getByTestId('student-detail')
   await expect(detail.getByRole('heading', { name: /มานี/ })).toBeVisible()
   await detail.getByLabel(/โน้ตของครู/).fill('ตั้งใจเรียนดี ฝึกโจทย์ประยุกต์เพิ่ม')
+  const reloaded = t.waitForResponse((r) => /\/analysis(\?|$)/.test(r.url()) && r.request().method() === 'GET')
   await detail.getByRole('button', { name: 'บันทึกโน้ต' }).click()
+  // หน้าโหลดข้อมูลห้องใหม่หลังบันทึก: ข้อความต้องยังอยู่ให้ครูเห็น
+  await (await reloaded).finished()
+  await t.waitForTimeout(500)
   await expect(detail.getByText('✓ บันทึกแล้ว')).toBeVisible()
+  await expect(detail.getByLabel(/โน้ตของครู/)).toHaveValue('ตั้งใจเรียนดี ฝึกโจทย์ประยุกต์เพิ่ม')
 
   await t.getByRole('link', { name: 'ใบสรุปผล' }).click()
   await expect(t.getByTestId('report-sheet').first()).toBeVisible()

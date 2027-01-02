@@ -81,6 +81,8 @@ export default function ProtectedYouTube({ videoId, title, startAt = 0, onWatch 
   const [pseudoFull, setPseudoFull] = useState(false)
   // iPhone บางรุ่นไม่ยอมเล่นถ้าแตะไม่โดนตัวคลิปเอง → เปิดช่องกลางคลิปให้แตะได้ชั่วคราว
   const [needTap, setNeedTap] = useState(false)
+  // แตะเล่นตั้งแต่คลิปยังโหลดไม่เสร็จ → เล่นให้เองเมื่อพร้อม (แตะซ้ำ = ยกเลิก)
+  const [queued, setQueued] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -94,6 +96,7 @@ export default function ProtectedYouTube({ videoId, title, startAt = 0, onWatch 
     setMuted(false)
     setRate(1)
     setNeedTap(false)
+    setQueued(false)
     seen.current = []
     last.current = null
     const fail = () => !cancelled && setError('โหลดตัวเล่นคลิปไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วกด "ลองใหม่"')
@@ -170,7 +173,7 @@ export default function ProtectedYouTube({ videoId, title, startAt = 0, onWatch 
 
   const toggle = useCallback(() => {
     const p = playerRef.current
-    if (!p || !ready) return
+    if (!p || !ready) return setQueued((q) => !q)
     if (state === 'playing' || state === 'buffering') p.pauseVideo()
     else {
       if (state === 'ended') p.seekTo(0, true)
@@ -182,6 +185,12 @@ export default function ProtectedYouTube({ videoId, title, startAt = 0, onWatch 
         }, 1500)
     }
   }, [ready, state])
+
+  useEffect(() => {
+    if (!ready || !queued) return
+    setQueued(false)
+    toggle()
+  }, [ready, queued, toggle])
 
   // เต็มจอแบบ CSS (iPhone): กด Esc ออก และล็อกไม่ให้หน้าหลังเลื่อน
   useEffect(() => {
@@ -284,7 +293,7 @@ export default function ProtectedYouTube({ videoId, title, startAt = 0, onWatch 
               </button>
             </span>
           ) : !ready ? (
-            <span className="text-sm opacity-70">กำลังโหลดคลิป…</span>
+            <span className="text-sm opacity-70">{queued ? 'กำลังโหลดคลิป… เสร็จแล้วจะเล่นให้เลย' : 'กำลังโหลดคลิป…'}</span>
           ) : (
             !playing && (
               <span className="flex flex-col items-center gap-2 text-center">
