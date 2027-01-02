@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
+import { big } from '../fixtures/exif-photos'
 import { teacherNav } from './nav'
 
 /** รูปตัวอย่าง (ไม่ใช่ภาพจริง) */
@@ -164,6 +165,46 @@ test('สรุปสอนชดเชย: ชดไม่เกินที่
     await ev.getByRole('button', { name: 'ลบคลิป 2' }).click()
     await expect(clips).toHaveCount(2)
     await expect(clips.first().getByRole('link')).toHaveAttribute('href', 'https://youtu.be/dQw4w9WgXcQ')
+    // รูปที่โรงเรียน: แปะเวลา + พิกัดลงในรูป (ดักข้อความที่วาดลงรูป)
+    const drawn = () => t.evaluate(() => (window as unknown as { drawn: string[] }).drawn.splice(0))
+    await t.evaluate(() => {
+      const w = window as unknown as { drawn: string[] }
+      w.drawn = []
+      const fill = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (...a) {
+        w.drawn.push(a[0])
+        return fill.apply(this, a)
+      }
+    })
+    const startBox = t.getByTestId('evidence-start')
+    const endBox = t.getByTestId('evidence-end')
+    const snap = async () => {
+      const b64 = await photo(t, 'ตัวอย่าง: ในห้องเรียน', 1600, 1200)
+      await drawn()
+      return { name: 'IMG.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') }
+    }
+    // ไม่อนุญาตตำแหน่ง → รูปยังแนบได้ มีเวลา และบอกว่าทำไมไม่มีพิกัด
+    await t.context().clearPermissions()
+    await startBox.getByLabel(/^ถ่าย /).setInputFiles(await snap())
+    await expect(startBox.getByRole('alert')).toContainText('ยังไม่ได้อนุญาต')
+    await expect(startBox.getByRole('img')).toBeVisible()
+    expect(await drawn()).toEqual([expect.stringMatching(/^ถ่ายเมื่อ \d+ .+ 25\d\d \d\d:\d\d น\.$/)])
+    // อนุญาตแล้วถ่ายใหม่ → มีพิกัดของเครื่อง
+    await t.context().grantPermissions(['geolocation'])
+    await t.context().setGeolocation({ latitude: 6.541234, longitude: 101.280123, accuracy: 12 })
+    await startBox.getByLabel(/^ถ่าย /).setInputFiles(await snap())
+    await expect(startBox.getByRole('alert')).toHaveCount(0)
+    await expect(startBox.getByText('ถ่ายใหม่')).toBeVisible()
+    expect(await drawn()).toEqual([expect.stringContaining('ถ่ายเมื่อ'), 'พิกัด 6.541234, 101.280123 (±12 ม.)'])
+    // เลือกรูปเก่า: ใช้เวลาและพิกัดที่ติดมากับรูป ไม่ใช่ของตอนนี้ · ไม่มีติดมา = ไม่แปะตำแหน่งปัจจุบัน
+    await endBox.getByLabel(/^แนบ /).setInputFiles(await snap())
+    await expect(endBox.getByRole('alert')).toContainText('ไม่มีพิกัดติดมา')
+    expect(await drawn()).toEqual([expect.stringContaining('เวลาของไฟล์')])
+    await endBox.getByLabel(/^แนบ /).setInputFiles({ name: 'old.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(big, 'base64') })
+    await expect(endBox.getByRole('alert')).toHaveCount(0)
+    await expect(endBox.getByRole('button', { name: /^ลบ/ })).toBeEnabled()
+    expect(await drawn()).toEqual(['ถ่ายเมื่อ 4 ธ.ค. 2569 09:12 น.', 'พิกัด 6.541000, 101.280100'])
+    if (shot) await t.screenshot({ path: `${shot}-stamp.png`, fullPage: true })
     const onsite = await make('สร้าง PDF', `${shot ?? test.info().outputPath('x')}-onsite.pdf`)
     expect(onsite.raw).toContain('https://youtu.be/dQw4w9WgXcQ')
     expect(onsite.raw).toContain('https://youtu.be/ccccccccccc')

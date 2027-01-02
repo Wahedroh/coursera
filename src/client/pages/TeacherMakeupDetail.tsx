@@ -6,7 +6,8 @@ import { isMeetLink, MAX_LINKS, type MakeupMode } from '../../shared/workload'
 import { useFileViewer } from '../components/FileViewer'
 import Icon from '../components/Icon'
 import MakeupPdfButton from '../components/MakeupPdfButton'
-import { resizeImage } from '../lib/image'
+import { readPhotoInfo } from '../lib/exif'
+import { currentPlace, photoTime, stampImage, stampLines, type Place } from '../lib/stamp'
 import { fileUrl, uploadImage } from '../lib/upload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
@@ -100,6 +101,49 @@ function LinksField({ mode, links, busy, save }: { mode: MakeupMode; links: stri
   )
 }
 
+const NO_PLACE = {
+  denied: 'แนบรูปแล้ว แต่ไม่มีพิกัด เพราะยังไม่ได้อนุญาตให้เว็บนี้ใช้ตำแหน่ง เปิดที่ การตั้งค่า > ความเป็นส่วนตัว > บริการหาตำแหน่ง แล้วถ่ายใหม่',
+  unavailable: 'แนบรูปแล้ว แต่ไม่มีพิกัด เพราะเครื่องหาตำแหน่งไม่เจอ ลองถ่ายใหม่ใกล้หน้าต่างหรือที่โล่ง',
+  old: 'แนบรูปแล้ว แต่ไม่มีพิกัด เพราะรูปนี้ไม่มีพิกัดติดมา ถ้ากด “ถ่ายรูป” จากหน้านี้ จะใช้ตำแหน่งตอนถ่าย',
+}
+/** แปะเวลาถ่าย (และพิกัดตอนถ่าย เมื่อสอนที่โรงเรียน) ลงในรูป */
+async function stamped(file: File, mode: MakeupMode, camera: boolean): Promise<{ blob: Blob; note: string | null }> {
+  const info = await readPhotoInfo(file)
+  const time = photoTime(info, file.lastModified, camera, Date.now())
+  const online = mode === 'online'
+  let place: Place | null = null
+  let note: string | null = null
+  if (!online) {
+    const found = info.lat !== null && info.lng !== null ? { lat: info.lat, lng: info.lng, accuracy: null } : time.live ? await currentPlace() : 'old'
+    if (typeof found === 'string') note = NO_PLACE[found]
+    else place = found
+  }
+  return { blob: await stampImage(file, stampLines(time, online ? 'แคปเมื่อ' : 'ถ่ายเมื่อ', place), online), note }
+}
+
+function PhotoButton({ label, name, camera, primary, disabled, onPick }: { label: string; name: string; camera?: boolean; primary: boolean; disabled: boolean; onPick: (file: File) => void }) {
+  return (
+    <label
+      className={`inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-2xl px-3 py-2 font-bold focus-within:outline-2 focus-within:outline-offset-2 ${primary ? 'bg-board text-white' : 'border-2 border-line bg-white'} ${disabled ? 'opacity-60' : ''}`}
+    >
+      <Icon n={camera ? 'camera' : 'image'} /> {label}
+      <input
+        type="file"
+        accept="image/*"
+        capture={camera ? 'environment' : undefined}
+        className="sr-only"
+        aria-label={name}
+        disabled={disabled}
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) onPick(file)
+        }}
+      />
+    </label>
+  )
+}
+
 /** หลักฐานของคาบสอนชดหนึ่งครั้ง (แจ้งเตือนเปิดมาที่หน้านี้) */
 export default function TeacherMakeupDetail() {
   const { id = '' } = useParams()
@@ -107,6 +151,7 @@ export default function TeacherMakeupDetail() {
   const [m, setM] = useState<MakeupReportItem | null>(null)
   const [busy, setBusy] = useState<EvidenceKind | 'link' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<{ kind: EvidenceKind; text: string } | null>(null)
   const viewer = useFileViewer()
   const fail = useCallback((e: unknown) => setError(handle(e)), [handle])
   useEffect(() => {
@@ -119,6 +164,7 @@ export default function TeacherMakeupDetail() {
   async function run(what: EvidenceKind | 'link', work: () => Promise<MakeupReportItem>) {
     setBusy(what)
     setError(null)
+    setNote(null)
     try {
       setM(await work())
     } catch (e) {
@@ -128,11 +174,13 @@ export default function TeacherMakeupDetail() {
     }
   }
   const saveLink = (path: 'meet' | 'video', body: object) => void run('link', () => api<MakeupReportItem>(`/api/teacher/makeup-report/${id}/${path}`, { method: 'PUT', body }))
-  const attach = (kind: EvidenceKind, file: File | undefined) =>
-    file &&
+  const attach = (kind: EvidenceKind, mode: MakeupMode, file: File, camera: boolean) =>
     void run(kind, async () => {
-      const key = await uploadImage(await resizeImage(file), 'evidence')
-      return api<MakeupReportItem>(`/api/teacher/makeup-report/${id}/evidence/${kind}`, { method: 'PUT', body: { key } })
+      const { blob, note } = await stamped(file, mode, camera)
+      const key = await uploadImage(blob, 'evidence')
+      const saved = await api<MakeupReportItem>(`/api/teacher/makeup-report/${id}/evidence/${kind}`, { method: 'PUT', body: { key } })
+      if (note) setNote({ kind, text: note })
+      return saved
     })
   const remove = (kind: EvidenceKind) => window.confirm('ลบรูปนี้?') && void run(kind, () => api<MakeupReportItem>(`/api/teacher/makeup-report/${id}/evidence/${kind}`, { method: 'DELETE' }))
 
@@ -170,6 +218,7 @@ export default function TeacherMakeupDetail() {
               busy={busy === 'link'}
               save={(urls) => (m.mode === 'online' ? saveLink('meet', { meetUrls: urls }) : saveLink('video', { videoUrls: urls }))}
             />
+            <p className="text-sm text-stone-600">{m.mode === 'online' ? 'ระบบแปะวันเวลาที่แคปใต้รูปให้เอง' : 'ระบบแปะวันเวลาและพิกัดที่ถ่ายลงในรูปให้เอง'}</p>
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {evidenceKinds(m.mode).map((k) => {
                 const key = m.evidence[k]
@@ -186,26 +235,29 @@ export default function TeacherMakeupDetail() {
                       </button>
                     ) : null}
                     <div className="flex items-center gap-3">
-                      <label className={`inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl px-4 py-2 font-bold focus-within:outline-2 focus-within:outline-offset-2 ${key ? 'border-2 border-line bg-white' : 'bg-board text-white'} ${busy ? 'opacity-60' : ''}`}>
-                        <Icon n="camera" /> {busy === k ? 'กำลังแนบ…' : key ? 'เปลี่ยนรูป' : 'ถ่าย / เลือกรูป'}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="sr-only"
-                          aria-label={`แนบ ${name}`}
-                          disabled={busy !== null}
-                          onChange={(e) => {
-                            attach(k, e.target.files?.[0])
-                            e.target.value = ''
-                          }}
-                        />
-                      </label>
+                      {busy === k ? (
+                        <span role="status" className="flex min-h-11 flex-1 items-center justify-center font-bold">
+                          กำลังแนบ…
+                        </span>
+                      ) : (
+                        <>
+                          {m.mode === 'onsite' && (
+                            <PhotoButton camera label={key ? 'ถ่ายใหม่' : 'ถ่ายรูป'} name={`ถ่าย ${name}`} primary={!key} disabled={busy !== null} onPick={(f) => attach(k, m.mode, f, true)} />
+                          )}
+                          <PhotoButton label={key && m.mode === 'online' ? 'เปลี่ยนรูป' : 'เลือกรูป'} name={`แนบ ${name}`} primary={!key && m.mode === 'online'} disabled={busy !== null} onPick={(f) => attach(k, m.mode, f, false)} />
+                        </>
+                      )}
                       {key && (
                         <button type="button" aria-label={`ลบ ${name}`} className="min-h-11 text-sm text-rose-700 underline" disabled={busy !== null} onClick={() => remove(k)}>
                           ลบ
                         </button>
                       )}
                     </div>
+                    {note?.kind === k && (
+                      <p role="alert" className="text-sm text-amber-800">
+                        {note.text}
+                      </p>
+                    )}
                   </li>
                 )
               })}
