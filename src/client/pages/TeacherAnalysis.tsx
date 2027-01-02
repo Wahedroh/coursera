@@ -111,18 +111,16 @@ function Detail({
   onError: (e: unknown) => void;
 }) {
   const [note, setNote] = useState(s.note);
-  const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    setNote(s.note);
-    setSaved(false);
-  }, [s]);
+  // ข้อความที่บันทึกล่าสุด: แก้ต่อแล้ว "บันทึกแล้ว" หายไป · โหลดข้อมูลห้องใหม่หลังบันทึกไม่ล้างทั้งสองอย่าง
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  const saved = savedNote === note;
   const save = async () => {
     try {
       await api(`/api/teacher/students/${s.id}/note`, {
         method: "PUT",
         body: { note, termId },
       });
-      setSaved(true);
+      setSavedNote(note);
       onSaved();
     } catch (e) {
       onError(e);
@@ -196,7 +194,7 @@ function Detail({
             rows={3}
             maxLength={1000}
             value={note}
-            onChange={(e) => (setNote(e.target.value), setSaved(false))}
+            onChange={(e) => setNote(e.target.value)}
           />
         </label>
         <div className="no-print flex gap-2 items-center">
@@ -386,6 +384,7 @@ export default function TeacherAnalysis() {
           </Card>
           {selected ? (
             <Detail
+              key={`${data.term.id}|${selected.id}`}
               s={selected}
               termId={data.term.id}
               onSaved={load}
