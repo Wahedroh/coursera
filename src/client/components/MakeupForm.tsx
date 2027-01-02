@@ -32,7 +32,7 @@ export default function MakeupForm({
   const [key, setKey] = useState(preset ? dayKey(preset) : '')
   const [picked, setPicked] = useState<string[]>([])
   const [mode, setMode] = useState<'onsite' | 'online'>('onsite')
-  const [date, setDate] = useState(preset ? nextDay(preset.date) : todayStr())
+  const [date, setDate] = useState(preset && nextDay(preset.date) > todayStr() ? nextDay(preset.date) : todayStr())
   const [start, setStart] = useState('09:00')
   const [end, setEnd] = useState('')
   const [manual, setManual] = useState('')
