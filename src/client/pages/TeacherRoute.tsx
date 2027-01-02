@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
+import { missedLeft, type MissedDay } from '../../shared/makeupReport'
 import { WEEKDAY_LABEL } from '../../shared/timetable'
 import { CLOSURE_LABEL, CLOSURE_REASONS, NAV_LEAD_OPTIONS, makeupLeft, navLeadLabel, type Appointment, type Closure, type ClosureReason, type DayPlan, type MakeupItem, type OwedMakeups, type SchoolPlace, type Stop } from '../../shared/workload'
 import { Button, Card, ErrorBox, Loading } from '../ui'
@@ -22,6 +23,7 @@ const short = (d: string) => new Intl.DateTimeFormat('th-TH', { day: 'numeric', 
 /** คาบที่ปิดนี้ยังขาดรวมกี่คาบ */
 const owedPeriods = (s: Stop) => makeupLeft(s).reduce((n, c) => n + c.left, 0)
 
+type MakeupTarget = { closureId: string; date: string; classIds: string[] }
 type CloseTarget = { schoolId: string | null; name: string }
 
 /** เส้นทางรายวัน · ปิดโรงเรียน (พร้อมหมายเหตุ) · นัดพิเศษ · ตำแหน่งโรงเรียน */
@@ -40,7 +42,7 @@ export default function TeacherRoute() {
   useEffect(() => {
     api<Prep>('/api/teacher/prep-checklists').then(setPrep).catch(() => {})
   }, [])
-  const [makingUp, setMakingUp] = useState<{ closureId: string; date: string; classIds: string[] } | null>(null)
+  const [makingUp, setMakingUp] = useState<MakeupTarget | null>(null)
 
   const fail = useCallback((e: unknown) => setError(handle(e)), [handle])
   // เปลี่ยนวันเร็ว ๆ: รับเฉพาะผลของวันที่เลือกล่าสุด (คำตอบของวันก่อนหน้าที่มาช้าไม่ทับ)
@@ -63,6 +65,10 @@ export default function TeacherRoute() {
     api<SchoolPlace[]>('/api/teacher/places').then(setPlaces).catch(fail)
   }, [loadLists, fail])
   const [tick, setTick] = useState(0)
+  const [missed, setMissed] = useState<MissedDay[]>([])
+  useEffect(() => {
+    api<MissedDay[]>('/api/teacher/makeup-report/missed').then(setMissed).catch(fail)
+  }, [tick, fail])
   const reload = () => {
     void loadDay()
     loadLists()
@@ -115,7 +121,7 @@ export default function TeacherRoute() {
       </div>
       <ErrorBox message={error} />
       {flash && <p className="rounded-xl bg-board-soft text-board px-3 py-2 text-sm font-semibold">{flash}</p>}
-      <OwedCard refresh={tick} onPick={(d) => { setDate(d); window.scrollTo({ top: 0, behavior: 'smooth' }) }} onError={fail} />
+      <OwedCard refresh={tick} missed={missed} onSaved={reload} onError={fail} />
       <div className="grid gap-4 xl:grid-cols-[1fr_420px] items-start">
         <div className="flex flex-col gap-4">
           <Card className="p-4 flex flex-col gap-3">
@@ -302,21 +308,7 @@ export default function TeacherRoute() {
           <Card className="p-4">
             <b>วันที่ปิด (30 วันที่ผ่านมา – ล่วงหน้า)</b>
             {!closures.length && <p className="text-sm text-stone-500 py-2">ยังไม่มี</p>}
-            <ul className="flex flex-col" data-testid="closures">
-              {closures.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center gap-2 border-t border-stone-100 py-2 text-sm">
-                  <b>{c.from === c.to ? short(c.from) : `${short(c.from)} – ${short(c.to)}`}</b>
-                  <span>{c.className ? `${c.className} (ลา ${c.periods ? `${c.periods} คาบ` : 'ทั้งวัน'})` : (c.schoolName ?? 'ทุกโรงเรียน')}</span>
-                  <span className="text-rose-800">
-                    {CLOSURE_LABEL[c.reason]}
-                    {c.note ? ` · ${c.note}` : ''}
-                  </span>
-                  <button type="button" className="ml-auto text-xs underline" onClick={() => void removeClosure(c.id)}>
-                    ยกเลิก
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <ClosureList closures={closures} missed={missed} onSaved={reload} onRemove={(id) => void removeClosure(id)} />
             {appts.length > 0 && (
               <>
                 <b className="block pt-3">นัดพิเศษที่จะถึง</b>
@@ -358,9 +350,115 @@ const shortDay = (d: string) => new Intl.DateTimeFormat('th-TH', { weekday: 'sho
 /** คาบสอนชดเชยทั้งหมด (60 วันย้อนหลัง – ล่วงหน้า) + เพิ่มเองได้ทั้งย้อนหลังและล่วงหน้า */
 const span = (from: string, to: string) => (from === to ? shortDay(from) : `${shortDay(from)} – ${shortDay(to)}`)
 
-/** ยังต้องสอนชดเชยอีกกี่คาบ ที่ไหนบ้าง (ทั้งเทอม) · แตะวันที่ปิด → ไปวันนั้นเพื่อนัดชดเชย */
-function OwedCard({ refresh, onPick, onError }: { refresh: number; onPick: (date: string) => void; onError: (e: unknown) => void }) {
+/** ฟอร์มกำหนดวันชดที่เปิดตรงรายการที่แตะ: ข้อผิดพลาดแสดงติดกับฟอร์ม ไม่ต้องเลื่อนขึ้นไปดูบนสุด */
+function InlineMakeup({ target, onCancel, onDone }: { target: MakeupTarget; onCancel: () => void; onDone: (msg: string) => void }) {
+  const handle = useTeacherErrorHandler()
+  const [error, setError] = useState<string | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  // เว้นที่ด้านบนให้ยังเห็นแถวที่แตะ
+  useEffect(() => {
+    // ต้องมีปีกกา: Chrome รุ่นใหม่คืน Promise ซึ่ง React จะเข้าใจผิดว่าเป็นตัวเก็บกวาดแล้วหน้าล่ม
+    box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [])
+  return (
+    <div ref={box} className="flex w-full scroll-mt-40 flex-col gap-2 py-2">
+      <ErrorBox message={error} />
+      <MakeupForm preset={target} onCancel={onCancel} onDone={onDone} onError={(e) => setError(handle(e))} />
+    </div>
+  )
+}
+const Saved = ({ msg }: { msg: string }) => (
+  <p role="status" className="my-1 w-full rounded-xl bg-board-soft px-3 py-2 text-sm font-semibold text-board">
+    ✓ {msg}
+  </p>
+)
+
+/** วันที่ปิด แยกรายชั้น: แตะชั้นที่ยังขาด → กำหนดวันชดได้ตรงนั้น */
+function ClosureList({ closures, missed, onSaved, onRemove }: { closures: Closure[]; missed: MissedDay[]; onSaved: () => void; onRemove: (id: string) => void }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const [saved, setSaved] = useState<{ key: string; msg: string } | null>(null)
+  return (
+    <ul className="flex flex-col" data-testid="closures">
+      {closures.map((c) => {
+        const when = c.from === c.to ? short(c.from) : `${short(c.from)} – ${short(c.to)}`
+        const where = c.className ?? c.schoolName ?? 'ทุกโรงเรียน'
+        return (
+          <li key={c.id} className="border-t border-stone-100 py-2 text-sm">
+            <div className="flex items-start gap-2">
+              <p className="mr-auto min-w-0">
+                <b>{when}</b> {c.className ? `${c.className} (ลา ${c.periods ? `${c.periods} คาบ` : 'ทั้งวัน'})` : where}{' '}
+                <span className="text-rose-800">
+                  {CLOSURE_LABEL[c.reason]}
+                  {c.note ? ` · ${c.note}` : ''}
+                </span>
+              </p>
+              <button type="button" className="min-h-9 shrink-0 px-1 text-xs underline" aria-label={`ยกเลิก วันปิด ${when} ${where}`} onClick={() => onRemove(c.id)}>
+                ยกเลิก
+              </button>
+            </div>
+            <ul className="mt-1 flex flex-col gap-1.5 empty:hidden">
+              {missed
+                .filter((m) => m.closureId === c.id)
+                .map((m) => {
+                  const key = `${m.closureId}|${m.date}|${m.classId}`
+                  const left = missedLeft(m)
+                  // ชื่อโรงเรียนอยู่ในหัวรายการแล้ว เหลือแค่ชั้น
+                  const room = (c.schoolId && m.className.replace(m.schoolName, '').trim()) || m.className
+                  const name = `${c.from === c.to ? '' : `${short(m.date)} · `}${room}`
+                  const made = m.madeUp > 0 ? ` (ชดแล้ว ${m.madeUp}/${m.closed})` : ''
+                  return (
+                    <li key={key} data-testid="closure-class">
+                      {left > 0 && m.needed ? (
+                        <button
+                          type="button"
+                          aria-expanded={open === key}
+                          aria-label={`กำหนดวันชด ${m.className} ${short(m.date)}`}
+                          className={`flex min-h-11 w-full items-center gap-2 rounded-xl border-2 px-3 py-1 text-left ${open === key ? 'border-board bg-board-soft' : 'border-line bg-white'}`}
+                          onClick={() => {
+                            setSaved(null)
+                            setOpen(open === key ? null : key)
+                          }}
+                        >
+                          <span className="mr-auto min-w-0">
+                            <b>{name}</b> <span className="text-red-700">ขาดอีก {left} คาบ</span>
+                            <span className="text-stone-500">{made}</span>
+                          </span>
+                          <span className="shrink-0 font-bold text-board">กำหนดวันชด</span>
+                        </button>
+                      ) : (
+                        <p className="px-3 py-1">
+                          <b>{name}</b> {left > 0 ? <span className="text-stone-500">ไม่ต้องชดเชย</span> : <span className="font-semibold text-green-700">✓ ชดครบ {m.closed} คาบ</span>}
+                        </p>
+                      )}
+                      {open === key && (
+                        <InlineMakeup
+                          target={{ closureId: m.closureId, date: m.date, classIds: [m.classId] }}
+                          onCancel={() => setOpen(null)}
+                          onDone={(msg) => {
+                            setOpen(null)
+                            setSaved({ key, msg })
+                            onSaved()
+                          }}
+                        />
+                      )}
+                      {saved?.key === key && <Saved msg={saved.msg} />}
+                    </li>
+                  )
+                })}
+            </ul>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** ยังต้องสอนชดเชยอีกกี่คาบ ที่ไหนบ้าง (ทั้งเทอม) · แตะวันที่ปิด → กำหนดวันชดได้ตรงนั้น */
+function OwedCard({ refresh, missed, onSaved, onError }: { refresh: number; missed: MissedDay[]; onSaved: () => void; onError: (e: unknown) => void }) {
   const [o, setO] = useState<OwedMakeups | null>(null)
+  const [open, setOpen] = useState<MakeupTarget | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
+  const isOpen = (closureId: string, classId: string) => open?.closureId === closureId && open.classIds[0] === classId
   useEffect(() => {
     api<OwedMakeups>('/api/teacher/makeups/owed').then(setO).catch(onError)
   }, [refresh, onError])
@@ -377,6 +475,7 @@ function OwedCard({ refresh, onPick, onError }: { refresh: number; onPick: (date
         <b className="text-lg">↺ ยังต้องสอนชดเชย <span className="text-red-700" data-testid="owed-total">{o.total} คาบ</span></b>
         <span className="text-sm text-stone-600">{o.schools.map((s) => `${s.name} ${s.owed}`).join(' · ')}</span>
       </div>
+      {saved && <Saved msg={saved} />}
       <div className="grid gap-3 sm:grid-cols-2">
         {o.schools.map((s) => (
           <div key={s.name} className="rounded-xl border-2 border-line bg-white p-3 text-sm" data-testid={`owed-school-${s.name}`}>
@@ -392,22 +491,41 @@ function OwedCard({ refresh, onPick, onError }: { refresh: number; onPick: (date
                       <button
                         key={c.id}
                         type="button"
-                        className="rounded-lg bg-rose-50 border border-rose-200 px-2 py-0.5 text-xs text-rose-900"
-                        aria-label={`ดูวันปิด ${span(c.from, c.to)} ${k.name}`}
-                        onClick={() => onPick(c.from)}
+                        aria-expanded={isOpen(c.id, k.id)}
+                        className={`min-h-11 rounded-lg border px-2.5 py-1 text-left text-xs ${isOpen(c.id, k.id) ? 'border-board bg-board-soft text-board' : 'border-rose-200 bg-rose-50 text-rose-900'}`}
+                        aria-label={`กำหนดวันชดของ ${span(c.from, c.to)} ${k.name}`}
+                        onClick={() => {
+                          setSaved(null)
+                          if (isOpen(c.id, k.id)) return setOpen(null)
+                          // ปิดหลายวัน: เริ่มที่วันแรกที่ยังขาด (เปลี่ยนวันได้ในฟอร์ม)
+                          const first = missed.find((m) => m.closureId === c.id && m.classId === k.id && missedLeft(m) > 0)
+                          setOpen({ closureId: c.id, date: first?.date ?? c.from, classIds: [k.id] })
+                        }}
                       >
                         ปิด {span(c.from, c.to)} · {c.note || CLOSURE_LABEL[c.reason]}
                         {c.madeUp > 0 ? ` (ชดแล้ว ${c.madeUp}/${c.closed})` : ''}
                       </button>
                     ))}
                   </span>
+                  {open && k.closures.some((c) => isOpen(c.id, k.id)) && (
+                    <InlineMakeup
+                      key={`${open.closureId}|${open.classIds[0]}`}
+                      target={open}
+                      onCancel={() => setOpen(null)}
+                      onDone={(msg) => {
+                        setOpen(null)
+                        setSaved(msg)
+                        onSaved()
+                      }}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
           </div>
         ))}
       </div>
-      <p className="text-xs text-stone-500">นับตั้งแต่เปิดเทอม รวมวันปิดที่ตั้งไว้ล่วงหน้า · ไม่นับวันที่ตั้ง "ไม่ต้องชดเชย" · แตะวันที่ปิดเพื่อไปนัดสอนชดเชย</p>
+      <p className="text-xs text-stone-500">นับตั้งแต่เปิดเทอม รวมวันปิดที่ตั้งไว้ล่วงหน้า · ไม่นับวันที่ตั้ง "ไม่ต้องชดเชย" · แตะวันที่ปิดเพื่อกำหนดวันชดได้เลย</p>
     </Card>
   )
 }
