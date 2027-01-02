@@ -8,6 +8,8 @@ import VideoQuestionsEditor from '../components/VideoQuestionsEditor'
 import PublishPicker, { PUBLISH_NOW, publishBody, publishValid, ScheduleChip, type PublishValue } from '../components/PublishPicker'
 import ClipPlanFields, { NO_PLAN, planBody, type ClipPlan } from '../components/ClipPlanFields'
 import { STATUS_LABEL, thaiDay } from '../../shared/attendance'
+import ClipTopics, { useLessonPlans } from '../components/ClipTopics'
+import { topicName, type ClassProgress } from '../../shared/lessons'
 import CopyButton from '../components/CopyDialog'
 import { Button, Card, Chip, ErrorBox, Loading } from '../ui'
 import TeacherLayout from './TeacherLayout'
@@ -36,6 +38,10 @@ export default function TeacherVideos() {
   const [classIds, setClassIds] = useState<string[]>([id])
   const [busy, setBusy] = useState(false)
   const [plan, setPlan] = useState<ClipPlan>(NO_PLAN)
+  const [topicIds, setTopicIds] = useState<string[]>([])
+  const fail = useCallback((e: unknown) => setError(handle(e)), [handle])
+  const plans = useLessonPlans(fail)
+  const topicsOf = (ids: string[]) => plans?.find((p) => p.classId === id)?.topics.filter((t) => ids.includes(t.id)) ?? []
   const [pub, setPub] = useState<PublishValue>(PUBLISH_NOW)
 
   const load = useCallback(() => {
@@ -44,6 +50,7 @@ export default function TeacherVideos() {
   useEffect(load, [load])
   useEffect(() => {
     setClassIds([id])
+    setTopicIds([])
     api<School[]>('/api/teacher/classes')
       .then((s) => {
         setSchools(s)
@@ -59,13 +66,14 @@ export default function TeacherVideos() {
     setBusy(true)
     setError(null)
     try {
-      const { ids } = await api<{ ids: string[] }>('/api/teacher/videos', { body: { title, url, description, questions, classIds, ...planBody(plan), ...publishBody(pub) } })
+      const { ids } = await api<{ ids: string[] }>('/api/teacher/videos', { body: { title, url, description, questions, classIds, topicIds, ...planBody(plan), ...publishBody(pub) } })
       setFlash(`เพิ่มคลิปแล้ว ${ids.length} ห้อง${pub.mode === 'now' ? '' : ' · ตั้งเวลาเผยแพร่แล้ว'}`)
       setTitle('')
       setUrl('')
       setDescription('')
       setQuestions([])
       setPlan(NO_PLAN)
+      setTopicIds([])
       load()
     } catch (err) {
       setError(handle(err))
@@ -104,6 +112,7 @@ export default function TeacherVideos() {
                 <img src={`https://i.ytimg.com/vi/${v.youtubeId}/mqdefault.jpg`} alt="" className="w-28 aspect-video object-cover rounded-lg bg-stone-200" />
                 <div className="flex-1 min-w-40">
                   <div className="font-bold">{v.title}</div>
+                  {topicsOf(v.topicIds).length > 0 && <div className="text-sm text-stone-600" data-testid="clip-topic-names">เรื่อง: {topicsOf(v.topicIds).map(topicName).join(', ')}</div>}
                   {v.description && <div className="text-xs text-stone-500 line-clamp-2">{v.description}</div>}
                   <div className="mt-1 flex flex-wrap gap-1">
                     {v.published ? <Chip tone="green">นักเรียนเห็น</Chip> : v.publishAt ? <ScheduleChip published={false} publishAt={v.publishAt} /> : <Chip>ซ่อนอยู่</Chip>}
@@ -145,6 +154,7 @@ export default function TeacherVideos() {
               {editing === v.id && (
                 <EditVideo
                   video={v}
+                  plans={plans}
                   classId={id}
                   onSave={async (body) => {
                     await act(`/api/teacher/videos/${v.id}`, 'PUT', body)
@@ -173,6 +183,17 @@ export default function TeacherVideos() {
             />
             {!urlOk && <span className="text-xs text-red-600">ไม่ใช่ลิงก์คลิป YouTube</span>}
           </label>
+          <ClipTopics
+            plans={plans}
+            classId={id}
+            value={topicIds}
+            otherClasses={schools.flatMap((s) => s.classes).filter((c) => classIds.includes(c.id))}
+            onChange={(ids, picked) => {
+              setTopicIds(ids)
+              // ยังไม่ได้ตั้งชื่อ → ใช้ชื่อหัวข้อ (แก้ได้)
+              if (picked && !title.trim()) setTitle(picked)
+            }}
+          />
           <label className="text-sm font-semibold">
             ชื่อคลิป
             <input className={input} required maxLength={200} placeholder="เช่น ทบทวนบทที่ 3" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -344,24 +365,26 @@ function ViewerList({ videoId }: { videoId: string }) {
   )
 }
 
-function EditVideo({ video, classId, onSave }: { video: TeacherVideo; classId: string; onSave: (body: { title: string; url: string; description: string; questions: VideoQuestion[] } & ReturnType<typeof planBody>) => Promise<void> }) {
+function EditVideo({ video, classId, plans, onSave }: { video: TeacherVideo; classId: string; plans: ClassProgress[] | null; onSave: (body: { topicIds: string[]; title: string; url: string; description: string; questions: VideoQuestion[] } & ReturnType<typeof planBody>) => Promise<void> }) {
   const [title, setTitle] = useState(video.title)
   const [questions, setQuestions] = useState<VideoQuestion[]>(video.questions)
   const [url, setUrl] = useState(`https://youtu.be/${video.youtubeId}`)
   const [description, setDescription] = useState(video.description)
   const [plan, setPlan] = useState<ClipPlan>({ taughtOn: video.taughtOn ?? '', audience: video.audience, dueOn: video.dueOn ?? '' })
+  const [topicIds, setTopicIds] = useState(video.topicIds)
   const ok = parseYouTubeId(url) !== null
   return (
     <form
       className="flex flex-col gap-2 rounded-xl bg-stone-50 p-3"
       onSubmit={(e) => {
         e.preventDefault()
-        void onSave({ title, url, description, questions, ...planBody(plan) })
+        void onSave({ title, url, description, questions, topicIds, ...planBody(plan) })
       }}
     >
       <input aria-label="แก้ชื่อคลิป" className={input} required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
       <input aria-label="แก้ลิงก์ YouTube" className={`${input} ${ok ? '' : 'border-red-500 bg-red-50'}`} required value={url} onChange={(e) => setUrl(e.target.value)} />
       <textarea aria-label="แก้คำอธิบาย" className={input} rows={2} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
+      <ClipTopics plans={plans} classId={classId} value={topicIds} onChange={setTopicIds} />
       <ClipPlanFields classId={classId} value={plan} onChange={setPlan} />
       <VideoQuestionsEditor value={questions} onChange={setQuestions} allowImage />
       <Button type="submit" disabled={!ok}>

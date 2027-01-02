@@ -154,6 +154,7 @@ describe('นักเรียนเห็นความคืบหน้า�
     const mine = await getJson('/api/student/lessons', cookies[0])
     const text = await mine.clone().text()
     expect(await json(mine)).toEqual({
+      clips: [],
       total: 3,
       done: 1,
       nextId: ids[1],
@@ -161,7 +162,7 @@ describe('นักเรียนเห็นความคืบหน้า�
     })
     for (const x of ['ห้องนี้คุยเก่ง', 'แผนลับครู', 'behind']) expect(text).not.toContain(x)
     expect(await json(await getJson('/api/student/lessons', cookies[1]))).toMatchObject({ total: 3, done: 0, nextId: ids[0] })
-    expect(await json(await getJson('/api/student/lessons', cookies[2]))).toEqual({ total: 0, done: 0, nextId: null, topics: [] })
+    expect(await json(await getJson('/api/student/lessons', cookies[2]))).toEqual({ total: 0, done: 0, nextId: null, topics: [], clips: [] })
 
     // การ์ดหน้าแรก
     const card = async (i: number) => (await json(await getJson('/api/student/home-cards', cookies[i]))).lessons

@@ -61,6 +61,7 @@ export default function StudentVideos() {
                     {v.rewarded ? '✓ ได้ EXP แล้ว' : `+${EXP_RULES.video} EXP`}
                   </span>
                 </div>
+                {v.topics.length > 0 && <p className="text-sm text-stone-600">เรื่อง: {v.topics.join(', ')}</p>}
                 <ClipWhy video={v} />
                 {v.percent > 0 && v.percent < GOAL && !v.rewarded && <p className="text-sm font-semibold text-amber-800">ดูแล้ว {v.percent}% · แตะเพื่อดูต่อ</p>}
                 {v.description && <p className="text-sm text-stone-500 line-clamp-2">{v.description}</p>}

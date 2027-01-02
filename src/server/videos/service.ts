@@ -1,9 +1,11 @@
-import { and, desc, eq, inArray, like, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, like, ne, sql } from 'drizzle-orm'
 import { EXP_RULES, VIDEO_WATCH_RATIO } from '../../shared/points'
 import { mergeRanges, MISSED_STATUSES, parseYouTubeId, rangeSeconds, seenOf, type StudentVideo, type StudentVideoDetail, type TeacherVideo, type VideoInput, type VideoProgressInput, type VideoViewers, type VideoWatchResult } from '../../shared/videos'
+import { topicName, type LessonClip } from '../../shared/lessons'
 import { newId, type Db } from '../db/client'
 import { attendanceDays, attendanceRecords, classes, pointEvents, studentAvatars, students, videoProgress, videos } from '../db/schema'
 import { apiError } from '../http'
+import { keepTopics, planTopics } from '../lessons/service'
 import { DONE, missedOn } from './notify'
 
 export const videoNotFound = () => apiError('video_not_found', 'ไม่พบคลิปนี้', 404)
@@ -21,12 +23,14 @@ export async function createVideos(db: Db, classIds: string[], input: VideoInput
     const [c] = await db.select({ id: classes.id }).from(classes).where(eq(classes.id, id))
     if (!c) throw apiError('class_not_found', 'ไม่พบห้องเรียนนี้', 404)
   }
-  const rows = unique.map((classId) => ({ id: newId(), classId, ...toRow(input), ...plan(input), ...(sched?.get(classId) ?? {}), createdAt: t }))
+  const topics = input.topicIds?.length ? await planTopics(db, unique) : null
+  const inPlan = (classId: string) => (topics ? keepTopics(topics.get(classId), input.topicIds!).map((x) => x.id) : [])
+  const rows = unique.map((classId) => ({ id: newId(), classId, ...toRow(input), ...plan(input), topicIds: inPlan(classId), ...(sched?.get(classId) ?? {}), createdAt: t }))
   for (const r of rows) await db.insert(videos).values(r)
   return rows.map((r) => r.id)
 }
 
-const cols = { id: videos.id, title: videos.title, description: videos.description, youtubeId: videos.youtubeId, published: videos.published, publishAt: videos.publishAt, createdAt: videos.createdAt, questions: videos.questions, taughtOn: videos.taughtOn, audience: videos.audience, dueOn: videos.dueOn }
+const cols = { id: videos.id, title: videos.title, description: videos.description, youtubeId: videos.youtubeId, published: videos.published, publishAt: videos.publishAt, createdAt: videos.createdAt, questions: videos.questions, taughtOn: videos.taughtOn, audience: videos.audience, dueOn: videos.dueOn, topicIds: videos.topicIds }
 
 export async function listVideos(db: Db, classId: string): Promise<TeacherVideo[]> {
   const rows = await db.select(cols).from(videos).where(eq(videos.classId, classId)).orderBy(desc(videos.createdAt))
@@ -106,7 +110,8 @@ async function getVideo(db: Db, id: string) {
 
 export async function updateVideo(db: Db, id: string, input: VideoInput) {
   const before = await getVideo(db, id)
-  const set = { ...toRow(input), ...plan(input, before) }
+  const topicIds = input.topicIds ? keepTopics((await planTopics(db, [before.classId])).get(before.classId), input.topicIds).map((x) => x.id) : before.topicIds
+  const set = { ...toRow(input), ...plan(input, before), topicIds }
   await db.update(videos).set(set).where(eq(videos.id, id))
   // เปลี่ยนเป็นอีกคลิป: ช่วงที่เคยดูใช้กับคลิปใหม่ไม่ได้ (เปอร์เซ็นต์เดิมยังเก็บไว้)
   if (set.youtubeId !== before.youtubeId) await db.update(videoProgress).set({ seen: [], position: 0 }).where(eq(videoProgress.videoId, id))
@@ -127,15 +132,38 @@ export async function deleteVideo(db: Db, id: string): Promise<void> {
 }
 
 const visible = (classId: string) => and(eq(videos.classId, classId), eq(videos.published, true))
-const studentCols = { id: videos.id, title: videos.title, description: videos.description, youtubeId: videos.youtubeId, createdAt: videos.createdAt, questions: videos.questions, taughtOn: videos.taughtOn, audience: videos.audience, dueOn: videos.dueOn }
+const studentCols = { id: videos.id, title: videos.title, description: videos.description, youtubeId: videos.youtubeId, createdAt: videos.createdAt, questions: videos.questions, taughtOn: videos.taughtOn, audience: videos.audience, dueOn: videos.dueOn, topicIds: videos.topicIds }
 type Row = Pick<typeof videos.$inferSelect, keyof typeof studentCols>
 /** ซ่อนเฉลย · กำหนดดูแสดงเฉพาะคนที่ต้องดู */
-const forStudent = ({ questions, audience, dueOn, ...v }: Row, x: { rewarded: boolean; percent: number; missed: boolean }): StudentVideo => ({
+const forStudent = ({ questions, audience, dueOn, topicIds: _, ...v }: Row, x: { rewarded: boolean; percent: number; missed: boolean; topics: string[] }): StudentVideo => ({
   ...v,
   ...x,
   dueOn: audience === 'all' || x.missed ? dueOn : null,
   quiz: (questions as { q: string; image?: string; choices: string[] }[]).map(({ q, image, choices }) => ({ q, choices, ...(image ? { image } : {}) })),
 })
+
+/** ชื่อหัวข้อในแผนของคลิป (อ่านแผนเฉพาะเมื่อมีคลิปที่ผูกไว้) */
+async function topicNames(db: Db, classId: string, rows: { topicIds: string[] }[]): Promise<(ids: string[]) => string[]> {
+  const topics = rows.some((r) => r.topicIds.length) ? (await planTopics(db, [classId])).get(classId) : undefined
+  return (ids) => keepTopics(topics, ids).map(topicName)
+}
+
+/** คลิปที่ผูกกับหัวข้อในแผน สำหรับหน้า "เนื้อหาที่เรียน" ของนักเรียน (เก่าก่อน = ตามลำดับที่สอน) */
+export async function lessonClips(db: Db, classId: string, studentId: string): Promise<LessonClip[]> {
+  const rows = await db
+    .select({ id: videos.id, title: videos.title, topicIds: videos.topicIds })
+    .from(videos)
+    .where(and(visible(classId), ne(videos.topicIds, sql`'[]'`)))
+    .orderBy(asc(videos.createdAt))
+  if (!rows.length) return []
+  const [got, prog] = await Promise.all([rewardedSet(db, studentId), percentOf(db, studentId)])
+  return rows.map((v) => {
+    const percent = prog.get(v.id) ?? 0
+    return { ...v, percent, done: got.has(v.id) || percent >= Math.round(VIDEO_WATCH_RATIO * 100) }
+  })
+}
+const percentOf = async (db: Db, studentId: string) =>
+  new Map((await db.select({ id: videoProgress.videoId, percent: videoProgress.percent }).from(videoProgress).where(eq(videoProgress.studentId, studentId))).map((p) => [p.id, p.percent]))
 
 /** วันที่นักเรียนคนนี้ไม่ได้มาเรียน (ในห้องนี้ เฉพาะวันที่ของคลิป) */
 async function missedDates(db: Db, studentId: string, classId: string, dates: (string | null)[]): Promise<Set<string>> {
@@ -163,9 +191,10 @@ export async function videosForStudent(db: Db, classId: string, studentId: strin
   const rows = await db.select(studentCols).from(videos).where(visible(classId)).orderBy(desc(videos.createdAt))
   if (!rows.length) return []
   const got = await rewardedSet(db, studentId)
-  const prog = new Map((await db.select({ id: videoProgress.videoId, percent: videoProgress.percent }).from(videoProgress).where(eq(videoProgress.studentId, studentId))).map((p) => [p.id, p.percent]))
+  const prog = await percentOf(db, studentId)
+  const names = await topicNames(db, classId, rows)
   const missed = await missedDates(db, studentId, classId, rows.map((v) => v.taughtOn))
-  return rows.map((v) => forStudent(v, { rewarded: got.has(v.id), percent: prog.get(v.id) ?? 0, missed: !!v.taughtOn && missed.has(v.taughtOn) }))
+  return rows.map((v) => forStudent(v, { rewarded: got.has(v.id), percent: prog.get(v.id) ?? 0, missed: !!v.taughtOn && missed.has(v.taughtOn), topics: names(v.topicIds) }))
 }
 
 async function visibleVideo(db: Db, id: string, classId: string) {
@@ -182,7 +211,7 @@ export async function videoForStudent(db: Db, id: string, classId: string, stude
   const p = await progressOf(db, id, studentId)
   const missed = await missedDates(db, studentId, classId, [v.taughtOn])
   return {
-    ...forStudent(v, { rewarded: (await rewardedSet(db, studentId)).has(v.id), percent: p?.percent ?? 0, missed: missed.size > 0 }),
+    ...forStudent(v, { rewarded: (await rewardedSet(db, studentId)).has(v.id), percent: p?.percent ?? 0, missed: missed.size > 0, topics: (await topicNames(db, classId, [v]))(v.topicIds) }),
     seen: p ? seenOf(p) : [],
     // บันทึกแบบเก่าไม่มีตำแหน่ง → ต่อจากวินาทีที่เคยดูถึง
     position: p ? (p.seen ? p.position : p.watchedSeconds) : 0,

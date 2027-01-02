@@ -1,10 +1,11 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { lessonLogInputSchema, lessonPlanInputSchema, topicTickSchema } from '../../shared/lessons'
+import { lessonLogInputSchema, lessonPlanInputSchema, topicTickSchema, type StudentLessonPage } from '../../shared/lessons'
 import { requireStudent, requireTeacher } from '../auth/middleware'
 import { getDb, now } from '../db/client'
 import type { AppEnv, SessionInfo } from '../env'
 import { parseBody } from '../http'
+import { lessonClips } from '../videos/service'
 import { addLog, classBrief, createPlan, deleteLog, deletePlan, listPlans, progressOf, setPlanClasses, studentLessons, tickTopic, updatePlan } from './service'
 
 export const teacherLessonRoutes = new Hono<AppEnv>()
@@ -41,5 +42,7 @@ export const studentLessonRoutes = new Hono<AppEnv>()
 studentLessonRoutes.use('*', requireStudent)
 studentLessonRoutes.get('/', async (c) => {
   const s = c.get('session') as Extract<SessionInfo, { kind: 'student' }>
-  return c.json(await studentLessons(getDb(c.env), s.classId))
+  const db = getDb(c.env)
+  const [lessons, clips] = await Promise.all([studentLessons(db, s.classId), lessonClips(db, s.classId, s.studentId)])
+  return c.json({ ...lessons, clips } satisfies StudentLessonPage)
 })
