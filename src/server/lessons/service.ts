@@ -75,6 +75,23 @@ export async function setPlanClasses(db: Db, id: string, classIds: string[]): Pr
   if (classIds.length) await db.update(classes).set({ lessonPlanId: id }).where(inArray(classes.id, classIds))
 }
 
+/** หัวข้อในแผนของแต่ละห้อง (ตามลำดับ · ห้องที่ไม่มีแผน = ไม่มีในผลลัพธ์) */
+export async function planTopics(db: Db, classIds: string[]): Promise<Map<string, LessonTopic[]>> {
+  const out = new Map<string, LessonTopic[]>()
+  for (let i = 0; i < classIds.length; i += 90) {
+    const rows = await db
+      .select({ classId: classes.id, id: lessonTopics.id, title: lessonTopics.title, chapter: lessonTopics.chapter })
+      .from(classes)
+      .innerJoin(lessonTopics, eq(lessonTopics.planId, classes.lessonPlanId))
+      .where(inArray(classes.id, classIds.slice(i, i + 90)))
+      .orderBy(asc(lessonTopics.position))
+    for (const { classId, ...t } of rows) out.set(classId, [...(out.get(classId) ?? []), t])
+  }
+  return out
+}
+/** เก็บเฉพาะหัวข้อที่อยู่ในแผนของห้อง เรียงตามแผน */
+export const keepTopics = (topics: LessonTopic[] | undefined, ids: string[]) => (topics ?? []).filter((t) => ids.includes(t.id))
+
 // ---------- บันทึกหลังคาบ ----------
 async function classRow(db: Db, classId: string) {
   const [c] = await db.select({ id: classes.id, name: classes.name, planId: classes.lessonPlanId, schoolId: classes.schoolId }).from(classes).where(eq(classes.id, classId))

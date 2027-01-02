@@ -1,0 +1,1 @@
+ALTER TABLE `videos` ADD `topic_ids` text DEFAULT '[]' NOT NULL;

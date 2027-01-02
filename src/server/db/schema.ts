@@ -308,6 +308,8 @@ export const videos = sqliteTable('videos', {
   taughtOn: text('taught_on'),
   audience: text('audience', { enum: ['all', 'absent'] }).notNull().default('all'),
   dueOn: text('due_on'),
+  /** หัวข้อในแผนการสอนที่คลิปนี้สอน (หัวข้อที่ถูกลบหรือห้องเปลี่ยนแผนแล้ว = ข้ามตอนอ่าน) */
+  topicIds: text('topic_ids', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
   createdAt: integer('created_at').notNull(),
 }, (t) => [index('videos_class_idx').on(t.classId)])
 

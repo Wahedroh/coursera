@@ -129,6 +129,9 @@ export type StudentLessons = {
   nextId: string | null
   topics: (LessonTopic & { doneOn: string | null })[]
 }
+/** คลิปย้อนหลังที่ครูผูกกับหัวข้อในแผน */
+export type LessonClip = { id: string; title: string; topicIds: string[]; percent: number; done: boolean }
+export type StudentLessonPage = StudentLessons & { clips: LessonClip[] }
 export type LessonSummary = { total: number; done: number; next: TopicLine | null }
 export const summarizeLessons = (l: StudentLessons): LessonSummary | null => {
   if (!l.total) return null

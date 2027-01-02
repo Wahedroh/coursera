@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { fileUrl } from '../lib/upload'
 import { api, ApiClientError } from '../api'
 import ProtectedYouTube, { type WatchState } from '../components/ProtectedYouTube'
@@ -12,6 +12,7 @@ import MathText from '../components/MathText'
 
 export default function StudentVideo() {
   const { id = '' } = useParams()
+  const fromLessons = useSearchParams()[0].get('from') === 'lessons'
   const navigate = useNavigate()
   const [v, setV] = useState<Video | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -125,8 +126,8 @@ export default function StudentVideo() {
   return (
     <main className="min-h-screen max-w-3xl mx-auto pb-8">
       <header className="px-5 pt-5 pb-3">
-        <Link to="/me/videos" className="text-sm text-stone-500">
-          ← คลิปทั้งหมด
+        <Link to={fromLessons ? '/me/lessons' : '/me/videos'} className="inline-flex min-h-11 items-center text-sm text-stone-500">
+          {fromLessons ? '← เนื้อหาที่เรียน' : '← คลิปทั้งหมด'}
         </Link>
       </header>
       <section className="px-3 sm:px-5 flex flex-col gap-3">
@@ -181,6 +182,7 @@ export default function StudentVideo() {
             <h1 className="text-xl font-extrabold px-2" data-testid="video-title">
               {v.title}
             </h1>
+            {v.topics.length > 0 && <p className="px-2 text-sm text-stone-600">เรื่อง: {v.topics.join(', ')}</p>}
             <ClipWhy video={{ ...v, rewarded: v.rewarded || got === 'yes' }} className="px-2" />
             {v.description && <p className="text-sm text-stone-600 whitespace-pre-line px-2">{v.description}</p>}
           </>

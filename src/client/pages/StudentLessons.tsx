@@ -1,10 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiClientError } from '../api'
-import { groupTopics, type StudentLessons as Data } from '../../shared/lessons'
+import { groupTopics, type LessonClip, type StudentLessonPage as Data } from '../../shared/lessons'
+import Icon from '../components/Icon'
 import LessonBar from '../components/LessonBar'
 import { lessonDateLabel } from '../lib/materials'
 import { Card, ErrorBox, Loading } from '../ui'
+
+/** คลิปย้อนหลังของหัวข้อ: กดไปดูได้เลย */
+function ClipLinks({ clips }: { clips: LessonClip[] }) {
+  return (
+    <div className="flex flex-col gap-1.5 pb-2 pl-11 pr-2">
+      {clips.map((c) => (
+        <Link key={c.id} to={`/me/videos/${c.id}?from=lessons`} className="flex min-h-11 items-center gap-2 rounded-xl border-2 border-line bg-white px-3 py-1.5">
+          <Icon n="video" className="shrink-0" />
+          <span className="min-w-0 flex-1 break-words text-sm font-semibold">{clips.length > 1 ? c.title : 'ดูคลิปย้อนหลัง'}</span>
+          {(c.done || c.percent > 0) && <span className={`shrink-0 text-xs font-bold ${c.done ? 'text-ok' : 'text-amber-800'}`}>{c.done ? '✓ ดูแล้ว' : `ดูแล้ว ${c.percent}%`}</span>}
+        </Link>
+      ))}
+    </div>
+  )
+}
 
 /** นักเรียนดูว่าห้องของเราเรียนถึงไหนแล้ว (ดูอย่างเดียว ครูเป็นคนติ๊ก) */
 export default function StudentLessons() {
@@ -20,20 +36,25 @@ export default function StudentLessons() {
       .catch((e) => (e instanceof ApiClientError && e.status === 401 ? navigate('/', { replace: true }) : setError(e.message)))
   }, [navigate])
 
+  const clipsOf = (topics: { id: string }[]) => data?.clips.filter((c) => topics.some((t) => c.topicIds.includes(t.id))) ?? []
   const row = (t: Data['topics'][number], no: string) => {
     const next = t.id === data?.nextId
+    const clips = clipsOf([t])
     return (
-      <li key={t.id} className={`flex min-h-12 items-center gap-3 rounded-xl px-2 py-2 ${next ? 'bg-board-soft' : ''}`}>
-        <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${t.doneOn ? 'bg-ok text-white' : next ? 'border-2 border-board' : 'border-2 border-stone-300'}`}>
-          {t.doneOn && '✓'}
-        </span>
-        <span className="min-w-0 flex-1 break-words">
-          <span className={t.doneOn || next ? 'font-semibold' : 'text-stone-600'}>
-            {no} {t.title}
+      <li key={t.id} className={`rounded-xl ${next ? 'bg-board-soft' : ''}`}>
+        <div className="flex min-h-12 items-center gap-3 px-2 py-2">
+          <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${t.doneOn ? 'bg-ok text-white' : next ? 'border-2 border-board' : 'border-2 border-stone-300'}`}>
+            {t.doneOn && '✓'}
           </span>
-          {t.doneOn && <span className="block text-xs text-stone-500">เรียนแล้ว {lessonDateLabel(t.doneOn)}</span>}
-        </span>
-        {next && <span className="shrink-0 text-xs font-bold text-board">ต่อไป</span>}
+          <span className="min-w-0 flex-1 break-words">
+            <span className={t.doneOn || next ? 'font-semibold' : 'text-stone-600'}>
+              {no} {t.title}
+            </span>
+            {t.doneOn && <span className="block text-xs text-stone-500">เรียนแล้ว {lessonDateLabel(t.doneOn)}</span>}
+          </span>
+          {next && <span className="shrink-0 text-xs font-bold text-board">ต่อไป</span>}
+        </div>
+        {clips.length > 0 && <ClipLinks clips={clips} />}
       </li>
     )
   }
@@ -71,6 +92,7 @@ export default function StudentLessons() {
                       <button type="button" aria-expanded={open} className="flex min-h-12 w-full items-center gap-2 rounded-xl px-2 py-2 text-left" onClick={() => setToggled((x) => ({ ...x, [id]: !open }))}>
                         <span className="min-w-0 flex-1 break-words font-extrabold">
                           {gi + 1}. {g.chapter}
+                          {!open && clipsOf(g.topics).length > 0 && <span className="block text-xs font-semibold text-stone-600">มีคลิปย้อนหลัง {clipsOf(g.topics).length} คลิป</span>}
                         </span>
                         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${all ? 'bg-ok-soft text-ok' : 'bg-stone-100 text-stone-600'}`}>{all ? '✓ เรียนจบแล้ว' : `${done}/${g.topics.length}`}</span>
                         <span aria-hidden className="shrink-0 text-stone-500">

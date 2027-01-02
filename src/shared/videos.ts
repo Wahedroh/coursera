@@ -51,6 +51,9 @@ export type MissedStatus = (typeof MISSED_STATUSES)[number]
 /** เช็กชื่อช้ากว่าวันที่ลงคลิปได้กี่วัน แล้วระบบยังแจ้งคนที่ขาดให้เอง */
 export const MISSED_DAYS = 14
 
+/** คลิปหนึ่งสอนได้หลายหัวข้อ */
+export const MAX_VIDEO_TOPICS = 20
+
 export const videoInputSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(2000),
@@ -61,6 +64,8 @@ export const videoInputSchema = z.object({
   audience: z.enum(VIDEO_AUDIENCES).optional(),
   /** ควรดูภายในวันนี้ (เตือนเฉพาะคนที่ยังไม่ดู · เลยแล้วยังดูได้) */
   dueOn: dateSchema.nullable().optional(),
+  /** หัวข้อในแผนการสอน (ไม่ส่งมา = ไม่แก้ · ห้องที่ใช้คนละแผนไม่ผูก) */
+  topicIds: z.array(z.string().min(1).max(40)).max(MAX_VIDEO_TOPICS).optional(),
 })
 export type VideoInput = z.infer<typeof videoInputSchema>
 export const createVideosSchema = videoInputSchema.extend({ classIds: z.array(z.string()).min(1).max(50) })
@@ -78,6 +83,7 @@ export type TeacherVideo = {
   taughtOn: string | null
   audience: VideoAudience
   dueOn: string | null
+  topicIds: string[]
   /** คนที่ขาด/ลาในวันที่เรียน: ทั้งหมด · ดูครบแล้ว (null = ไม่ได้ระบุวัน หรือยังไม่ได้เช็กชื่อวันนั้น) */
   missed: { total: number; done: number } | null
   /** จำนวนนักเรียนที่เริ่มดู / ดูครบเกณฑ์ (ได้ EXP หรือดูถึงเกณฑ์ 90%) / ทั้งห้อง */
@@ -165,6 +171,8 @@ export type StudentVideo = {
   missed: boolean
   /** ควรดูภายในวันนี้ (null = ไม่มีกำหนดสำหรับนักเรียนคนนี้) */
   dueOn: string | null
+  /** ชื่อหัวข้อในแผนการสอน */
+  topics: string[]
 }
 export type StudentVideoDetail = StudentVideo & { seen: SeenRange[]; position: number; durationSeconds: number | null }
 /** รายชื่อคนที่ไม่ได้มาเรียนในวันหนึ่ง (ตอนครูลงคลิป) */

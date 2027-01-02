@@ -1,6 +1,7 @@
 import { inArray, sql } from 'drizzle-orm'
 import type { CopyInput, CopyType, LibraryItem, LibraryPreview } from '../../shared/copy'
 import { newId, type Db } from '../db/client'
+import { keepTopics, planTopics } from '../lessons/service'
 import { announcements, assignments, classes, examSets, materials, scanKeys, scoreItems, videos } from '../db/schema'
 import { eq } from 'drizzle-orm'
 import { CATEGORY_LABEL } from '../../shared/scores'
@@ -64,11 +65,13 @@ export async function copyItems(db: Db, input: CopyInput, t: number): Promise<{ 
   } else if (input.type === 'video') {
     const src = await db.select().from(videos).where(inArray(videos.id, input.ids))
     if (!src.length) throw notFound()
+    // หัวข้อในแผนตามไปเฉพาะห้องที่ใช้แผนเดียวกัน
+    const topics = src.some((v) => v.topicIds.length) ? await planTopics(db, classIds) : null
     for (const v of src)
       for (const classId of classIds) {
         const id = newId()
         const p = pub(classId)
-        await db.insert(videos).values({ id, classId, title: v.title, description: v.description, youtubeId: v.youtubeId, questions: v.questions, ...p, createdAt: t })
+        await db.insert(videos).values({ id, classId, title: v.title, description: v.description, youtubeId: v.youtubeId, questions: v.questions, topicIds: keepTopics(topics?.get(classId), v.topicIds).map((x) => x.id), ...p, createdAt: t })
         created.push({ id, classId, title: v.title, published: p.published })
       }
   } else if (input.type === 'material') {
